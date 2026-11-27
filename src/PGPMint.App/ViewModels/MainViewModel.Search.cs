@@ -5,15 +5,42 @@ namespace PGPMint.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private bool _suppressDraftRowEvents;
+
     public void SyncDraftFromActive()
     {
-        DraftTargetInput = ActiveTargetSuffix;
+        LoadDraftRowsFromSerialized(ActiveTargetSuffix);
+    }
+
+    public void AddDraftTargetRow()
+    {
+        if (!CanEditTarget || DraftTargetRows.Count >= KeyIdPattern.MaxInputEntries)
+        {
+            return;
+        }
+
+        DraftTargetRows.Add(new DraftTargetRowViewModel(string.Empty, true, CanEditTarget, Loc, OnDraftRowTextChanged));
+        SyncDraftRowStates();
         ValidateDraftTarget();
+    }
+
+    public void RemoveDraftTargetRow(DraftTargetRowViewModel row)
+    {
+        if (!CanEditTarget || DraftTargetRows.Count <= 1)
+        {
+            return;
+        }
+
+        if (DraftTargetRows.Remove(row))
+        {
+            SyncDraftRowStates();
+            ValidateDraftTarget();
+        }
     }
 
     public bool ApplyDraftTargetFromSettings()
     {
-        if (!CanEditTarget || !KeyIdPattern.TryParse(DraftTargetInput, out KeyIdPattern? parsed, out _) || parsed is null)
+        if (!CanEditTarget || !TryParseDraft(out KeyIdPattern? parsed, out _) || parsed is null)
         {
             ValidateDraftTarget();
             return false;
@@ -22,7 +49,8 @@ public sealed partial class MainViewModel
         _activePatternObj = parsed;
         ActiveTargetSuffix = parsed.Suffix;
         ActiveFormattedPreview = parsed.FormattedDisplay;
-        DraftTargetInput = parsed.Suffix;
+        ActiveTargetTooltip = parsed.FullSummaryDisplay;
+        LoadDraftRowsFromSerialized(parsed.Suffix);
 
         _stateStore.Update(s => s.TargetInput = parsed.Suffix);
         _coordinator.SetTargetPattern(parsed);
@@ -34,12 +62,100 @@ public sealed partial class MainViewModel
 
     partial void OnDraftTargetInputChanged(string value)
     {
+        if (!_suppressDraftRowEvents)
+        {
+            LoadDraftRowsFromSerialized(value);
+        }
+    }
+
+    partial void OnDraftMatchAnywhereInKeyIdChanged(bool value)
+    {
+        if (!_suppressDraftRowEvents)
+        {
+            ValidateDraftTarget();
+        }
+    }
+
+    partial void OnCanEditTargetChanged(bool value)
+    {
+        SyncDraftRowStates();
+    }
+
+    private void OnDraftRowTextChanged()
+    {
+        if (!_suppressDraftRowEvents)
+        {
+            ValidateDraftTarget();
+        }
+    }
+
+    private void LoadDraftRowsFromSerialized(string? raw)
+    {
+        _suppressDraftRowEvents = true;
+        try
+        {
+            var (entries, matchAnywhere) = KeyIdPattern.SplitSerializedInput(raw);
+            DraftMatchAnywhereInKeyId = matchAnywhere;
+
+            DraftTargetRows.Clear();
+            bool canRemove = entries.Length > 1;
+            foreach (string entry in entries)
+            {
+                DraftTargetRows.Add(new DraftTargetRowViewModel(entry, canRemove, CanEditTarget, Loc, OnDraftRowTextChanged));
+            }
+
+            if (DraftTargetRows.Count == 0)
+            {
+                DraftTargetRows.Add(new DraftTargetRowViewModel(string.Empty, false, CanEditTarget, Loc, OnDraftRowTextChanged));
+            }
+
+            DraftTargetInput = KeyIdPattern.SerializeInputs(entries, matchAnywhere);
+            SyncDraftRowStates();
+        }
+        finally
+        {
+            _suppressDraftRowEvents = false;
+        }
+
         ValidateDraftTarget();
+    }
+
+    private void SyncDraftRowStates()
+    {
+        bool canRemove = DraftTargetRows.Count > 1;
+        foreach (DraftTargetRowViewModel row in DraftTargetRows)
+        {
+            row.CanRemove = canRemove;
+            row.IsEditable = CanEditTarget;
+        }
+
+        CanAddDraftTargetRow = CanEditTarget && DraftTargetRows.Count < KeyIdPattern.MaxInputEntries;
+    }
+
+    private bool TryParseDraft(out KeyIdPattern? parsed, out KeyIdValidationError error)
+    {
+        string[] entries = new string[DraftTargetRows.Count];
+        for (int i = 0; i < DraftTargetRows.Count; i++)
+        {
+            entries[i] = DraftTargetRows[i].Text;
+        }
+
+        return KeyIdPattern.TryParse(entries, DraftMatchAnywhereInKeyId, out parsed, out error);
     }
 
     private void ValidateDraftTarget()
     {
-        bool ok = KeyIdPattern.TryParse(DraftTargetInput, out KeyIdPattern? parsed, out KeyIdValidationError error);
+        string[] entries = new string[DraftTargetRows.Count];
+        for (int i = 0; i < DraftTargetRows.Count; i++)
+        {
+            entries[i] = DraftTargetRows[i].Text;
+        }
+
+        _suppressDraftRowEvents = true;
+        DraftTargetInput = KeyIdPattern.SerializeInputs(entries, DraftMatchAnywhereInKeyId);
+        _suppressDraftRowEvents = false;
+
+        bool ok = KeyIdPattern.TryParse(entries, DraftMatchAnywhereInKeyId, out KeyIdPattern? parsed, out KeyIdValidationError error);
         if (ok && parsed is not null)
         {
             IsDraftValid = true;
@@ -50,11 +166,14 @@ public sealed partial class MainViewModel
         else
         {
             IsDraftValid = false;
-            HasDraftError = error is KeyIdValidationError.InvalidCharacters or KeyIdValidationError.TooLong;
+            HasDraftError = error is KeyIdValidationError.InvalidCharacters
+                or KeyIdValidationError.TooLong
+                or KeyIdValidationError.TooManyRules;
             DraftErrorText = HasDraftError ? Loc.GetKeyIdValidationMessage(error) : string.Empty;
             DraftFormattedPreview = "**** **** **** ****";
         }
 
+        CanAddDraftTargetRow = CanEditTarget && DraftTargetRows.Count < KeyIdPattern.MaxInputEntries;
         CanApplyDraftTarget = CanEditTarget && IsDraftValid &&
             !string.Equals(parsed?.Suffix, ActiveTargetSuffix, StringComparison.OrdinalIgnoreCase);
     }

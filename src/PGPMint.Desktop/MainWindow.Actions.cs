@@ -12,7 +12,9 @@ public sealed partial class MainWindow
         await RunAsync(() =>
         {
             if (_session.Coordinator is not { } coordinator) return Task.CompletedTask;
-            KeyIdPattern parsed = KeyIdPattern.Parse(SetupTargetBox.Text ?? string.Empty);
+            KeyIdPattern parsed = KeyIdPattern.Parse(
+                CollectSetupTargetInputs(),
+                SetupMatchAnywhereToggle.IsChecked == true);
             coordinator.SetTargetPattern(parsed);
             _session.StateStore.Update(s =>
             {

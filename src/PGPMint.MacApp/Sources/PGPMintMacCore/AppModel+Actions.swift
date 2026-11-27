@@ -10,6 +10,7 @@ private struct ApplySettingsPayload: Encodable {
     let minCreationTimestamp: UInt32?
     let maxCreationTimestamp: UInt32?
     let clearTimestampRange: Bool?
+    let matchAnywhereInKeyId: Bool?
 
     init(
         targetInput: String? = nil,
@@ -19,7 +20,8 @@ private struct ApplySettingsPayload: Encodable {
         hasCompletedSetup: Bool? = nil,
         minCreationTimestamp: UInt32? = nil,
         maxCreationTimestamp: UInt32? = nil,
-        clearTimestampRange: Bool? = nil
+        clearTimestampRange: Bool? = nil,
+        matchAnywhereInKeyId: Bool? = nil
     ) {
         self.targetInput = targetInput
         self.language = language
@@ -29,11 +31,19 @@ private struct ApplySettingsPayload: Encodable {
         self.minCreationTimestamp = minCreationTimestamp
         self.maxCreationTimestamp = maxCreationTimestamp
         self.clearTimestampRange = clearTimestampRange
+        self.matchAnywhereInKeyId = matchAnywhereInKeyId
     }
 }
 private struct SetPowerTierPayload: Encodable { let tier: String }
 private struct SetDeviceEnabledPayload: Encodable { let deviceKey: String; let enabled: Bool }
-private struct TargetPayload: Encodable { let targetInput: String? }
+private struct TargetPayload: Encodable {
+    let targetInput: String?
+    let matchAnywhereInKeyId: Bool?
+    init(targetInput: String? = nil, matchAnywhereInKeyId: Bool? = nil) {
+        self.targetInput = targetInput
+        self.matchAnywhereInKeyId = matchAnywhereInKeyId
+    }
+}
 private struct RecordIdPayload: Encodable { let recordId: String }
 private struct ExportMatchPayload: Encodable {
     let recordId: String
@@ -142,7 +152,8 @@ extension AppModel {
 
     public func completeSetupAndStart() async {
         guard canFinishSetup else { return }
-        let target = draftTargetInput
+        let target = Formatting.serializeTargetInputs(draftTargetRows, matchAnywhere: draftMatchAnywhereInKeyId)
+        let matchAnywhere = draftMatchAnywhereInKeyId
         await runAction {
             let saved = try await self.transport.send(
                 method: "applySettings",
@@ -151,14 +162,15 @@ extension AppModel {
                     language: self.loc.settingValue,
                     autoPauseOnHit: self.autoPauseOnHit,
                     minimizeToTrayOnClose: self.minimizeToTrayOnClose,
-                    hasCompletedSetup: true
+                    hasCompletedSetup: true,
+                    matchAnywhereInKeyId: matchAnywhere
                 ),
                 as: HostStatusSnapshot.self
             )
             self.applyStatus(saved)
             let started = try await self.transport.send(
                 method: "startSearch",
-                params: TargetPayload(targetInput: saved.settings.targetInput),
+                params: TargetPayload(targetInput: saved.settings.targetInput, matchAnywhereInKeyId: saved.settings.matchAnywhereInKeyId),
                 as: HostStatusSnapshot.self
             )
             self.applyStatus(started)
@@ -167,7 +179,8 @@ extension AppModel {
 
     public func applyDraftTarget() async {
         guard canApplyDraftTarget else { return }
-        let target = draftTargetInput
+        let target = Formatting.serializeTargetInputs(draftTargetRows, matchAnywhere: draftMatchAnywhereInKeyId)
+        let matchAnywhere = draftMatchAnywhereInKeyId
         await runAction {
             let status = try await self.transport.send(
                 method: "applySettings",
@@ -176,7 +189,8 @@ extension AppModel {
                     language: nil,
                     autoPauseOnHit: nil,
                     minimizeToTrayOnClose: nil,
-                    hasCompletedSetup: true
+                    hasCompletedSetup: true,
+                    matchAnywhereInKeyId: matchAnywhere
                 ),
                 as: HostStatusSnapshot.self
             )
@@ -553,18 +567,25 @@ extension AppModel {
         draftMinCreationDate = Self.formatUtcDate(status.settings.minCreationTimestamp)
         draftMaxCreationDate = Self.formatUtcDate(status.settings.maxCreationTimestamp)
 
-        if case .valid(let suffix, _, let formatted, let len) = Formatting.validateKeyIdSuffix(status.settings.targetInput) {
+        if case .valid(let parsed) = Formatting.validateTargetPatterns(
+            [status.settings.targetInput],
+            matchAnywhere: status.settings.matchAnywhereInKeyId ?? false
+        ) {
             let previousSuffix = activeTargetSuffix
-            activeTargetSuffix = suffix
-            activeFormattedPreview = formatted
-            activeFixedHexLength = len
-            if draftTargetInput.isEmpty || (!showSetupWizard && suffix != previousSuffix) {
-                draftTargetInput = suffix
+            activeParsedPattern = parsed
+            activeTargetSuffix = parsed.serializedInput
+            activeFormattedPreview = status.settings.formattedTargetPreview ?? parsed.formattedDisplay
+            activeTargetTooltip = parsed.fullSummaryDisplay
+            activeFixedHexLength = parsed.fixedHexLength
+            if draftTargetInput.isEmpty || (!showSetupWizard && parsed.serializedInput != previousSuffix) {
+                loadDraftRows(from: parsed.serializedInput, matchAnywhereOverride: parsed.matchAnywhereInKeyId)
             }
             showSetupWizard = status.isUnlocked && !status.settings.hasCompletedSetup
         } else {
+            activeParsedPattern = nil
             activeTargetSuffix = ""
             activeFormattedPreview = "**** **** **** ****"
+            activeTargetTooltip = ""
             activeFixedHexLength = 0
             showSetupWizard = status.isUnlocked
         }

@@ -290,6 +290,7 @@ public sealed class LocalizationService : ObservableObject
     {
         KeyIdValidationError.InvalidCharacters => Get("ValidationInvalidChars"),
         KeyIdValidationError.TooLong => Get("ValidationTooLong"),
+        KeyIdValidationError.TooManyRules => Get("ValidationTooManyRules"),
         _ => string.Empty
     };
 
@@ -352,6 +353,10 @@ public sealed class LocalizationService : ObservableObject
     public string NoResults => Get("NoResults");
     public string SuffixRuleHint => Get("SuffixRuleHint");
     public string TargetPlaceholder => Get("TargetPlaceholder");
+    public string TargetAddButton => Get("TargetAddButton");
+    public string TargetRemoveTooltip => Get("TargetRemoveTooltip");
+    public string TargetMatchAnywhereLabel => Get("TargetMatchAnywhereLabel");
+    public string TargetMatchAnywhereHint => Get("TargetMatchAnywhereHint");
     public string SetupTitle => Get("SetupTitle");
     public string Finish => Get("Finish");
     public string Apply => Get("Apply");

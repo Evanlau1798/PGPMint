@@ -80,15 +80,59 @@
                                        Margin="0,4,0,0" />
 
                             <StackPanel Spacing="6">
-                                <Border x:Name="SetupInputFrame" CornerRadius="6" BorderThickness="1.5" BorderBrush="Transparent">
-                                    <TextBox x:Name="SetupTargetInputBox"
-                                             Text="{x:Bind ViewModel.DraftTargetInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             PlaceholderText="{x:Bind ViewModel.Loc.TargetPlaceholder, Mode=OneWay}"
-                                             FontFamily="{StaticResource MonoFont}"
-                                             FontSize="15"
-                                             MaxLength="24"
-                                             TextAlignment="Center" />
+                                <Border x:Name="SetupInputFrame" CornerRadius="6" BorderThickness="1.5" BorderBrush="Transparent" Padding="2">
+                                    <ItemsControl ItemsSource="{x:Bind ViewModel.DraftTargetRows}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:DraftTargetRowViewModel">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <TextBox Grid.Column="0"
+                                                             Text="{x:Bind Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             PlaceholderText="{x:Bind Loc.TargetPlaceholder, Mode=OneWay}"
+                                                             FontFamily="{StaticResource MonoFont}"
+                                                             FontSize="15"
+                                                             MaxLength="64"
+                                                             TextAlignment="Center" />
+                                                    <Button Grid.Column="1"
+                                                            Style="{StaticResource IconGhostButtonStyle}"
+                                                            Visibility="{x:Bind RemoveButtonVisibility, Mode=OneWay}"
+                                                            ToolTipService.ToolTip="{x:Bind Loc.TargetRemoveTooltip, Mode=OneWay}"
+                                                            AutomationProperties.Name="{x:Bind Loc.TargetRemoveTooltip, Mode=OneWay}"
+                                                            Tag="{x:Bind}"
+                                                            Click="OnRemoveDraftTargetRowClick">
+                                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </Border>
+
+                                <Button HorizontalAlignment="Center"
+                                        Padding="10,4"
+                                        IsEnabled="{x:Bind ViewModel.CanAddDraftTargetRow, Mode=OneWay}"
+                                        Click="OnAddDraftTargetRowClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE710;" FontSize="11" />
+                                        <TextBlock Text="{x:Bind ViewModel.Loc.TargetAddButton, Mode=OneWay}" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"
+                                      ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetMatchAnywhereHint, Mode=OneWay}">
+                                    <TextBlock Grid.Column="0"
+                                               Text="{x:Bind ViewModel.Loc.TargetMatchAnywhereLabel, Mode=OneWay}"
+                                               FontSize="12.5"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                    <ToggleSwitch Grid.Column="1"
+                                                  IsOn="{x:Bind ViewModel.DraftMatchAnywhereInKeyId, Mode=TwoWay}"
+                                                  OnContent="" OffContent="" MinWidth="0" Padding="0" />
+                                </Grid>
 
                                 <TextBlock x:Name="SetupValidationErrorText"
                                            Text="{x:Bind ViewModel.DraftErrorText, Mode=OneWay}"
@@ -189,6 +233,7 @@
                 <Border Grid.Row="0" Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
                         <TextBlock Text="{x:Bind ViewModel.ActiveFormattedPreview, Mode=OneWay}"
+                                   ToolTipService.ToolTip="{x:Bind ViewModel.ActiveTargetTooltip, Mode=OneWay}"
                                    FontFamily="{StaticResource MonoFont}"
                                    FontSize="18"
                                    FontWeight="SemiBold"

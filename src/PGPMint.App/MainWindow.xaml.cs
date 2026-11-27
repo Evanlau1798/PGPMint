@@ -173,7 +173,7 @@ public sealed partial class MainWindow : Window
         TraySpeedupHintTextBlock.Visibility = ViewModel.ShowTraySpeedupHint ? Visibility.Visible : Visibility.Collapsed;
 
         SetupValidationErrorText.Visibility = ViewModel.HasDraftError ? Visibility.Visible : Visibility.Collapsed;
-        ApplyTextBoxValidationVisual(SetupInputFrame, SetupTargetInputBox, ViewModel.HasDraftError);
+        ApplyFrameValidationVisual(SetupInputFrame, ViewModel.HasDraftError);
 
         SyncSetupLanguageCombo();
 
@@ -316,40 +316,30 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static void ApplyTextBoxValidationVisual(Border frame, TextBox textBox, bool hasError)
+    private static void ApplyFrameValidationVisual(Border frame, bool hasError)
     {
         if (hasError)
         {
-            var red = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-            frame.BorderBrush = red;
+            frame.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
             frame.Background = new SolidColorBrush(Color.FromArgb(28, 239, 68, 68));
-            textBox.BorderBrush = red;
-            textBox.Foreground = red;
-            SetInnerTextBoxForeground(textBox, red);
         }
         else
         {
             frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
             frame.Background = null;
-            textBox.ClearValue(Control.BorderBrushProperty);
-            textBox.ClearValue(Control.ForegroundProperty);
-            SetInnerTextBoxForeground(textBox, null);
         }
     }
 
-    private static void SetInnerTextBoxForeground(DependencyObject root, Brush? brush)
+    private void OnAddDraftTargetRowClick(object sender, RoutedEventArgs e)
     {
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int i = 0; i < count; i++)
+        ViewModel.AddDraftTargetRow();
+    }
+
+    private void OnRemoveDraftTargetRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is DraftTargetRowViewModel row)
         {
-            DependencyObject child = VisualTreeHelper.GetChild(root, i);
-            if (child is ScrollViewer sv && sv.Name == "ContentElement")
-            {
-                if (brush is not null) sv.Foreground = brush;
-                else sv.ClearValue(Control.ForegroundProperty);
-                return;
-            }
-            SetInnerTextBoxForeground(child, brush);
+            ViewModel.RemoveDraftTargetRow(row);
         }
     }
 

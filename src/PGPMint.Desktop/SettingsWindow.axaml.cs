@@ -20,6 +20,7 @@ public sealed partial class SettingsWindow : Window
     private readonly LocalizationService _strings;
     private readonly MainWindow _ownerWindow;
     private readonly Dictionary<string, (CheckBox Enabled, TextBlock Rate)> _gpuRows = [];
+    private readonly List<(Grid Row, TextBox Box, Button RemoveBtn)> _extraTargetRows = [];
     private bool _syncing;
 
     [Obsolete("Designer only", true)]
@@ -52,8 +53,14 @@ public sealed partial class SettingsWindow : Window
             LanguageHeading.Text = _strings["SectionLanguage"];
             TargetHeading.Text = _strings["SectionTarget"];
             ApplyTargetButton.Content = _strings["Apply"];
+            AddTargetButton.Content = "+ " + _strings["TargetAddButton"];
             TargetInputBox.PlaceholderText = _strings["TargetPlaceholder"];
             AutomationProperties.SetName(TargetInputBox, _strings["SectionTarget"]);
+            ToolTip.SetTip(TargetRow0RemoveButton, _strings["TargetRemoveTooltip"]);
+            AutomationProperties.SetName(TargetRow0RemoveButton, _strings["TargetRemoveTooltip"]);
+            MatchAnywhereLabel.Text = _strings["TargetMatchAnywhereLabel"];
+            ToolTip.SetTip(MatchAnywhereRow, _strings["TargetMatchAnywhereHint"]);
+            AutomationProperties.SetName(MatchAnywhereToggle, _strings["TargetMatchAnywhereLabel"]);
             TargetRuleHintText.Text = _strings["SuffixRuleHint"];
             StopToEditText.Text = _strings["StopToEditHint"];
             TimestampRangeHeading.Text = _strings["SettingTimestampRange"];
@@ -100,7 +107,7 @@ public sealed partial class SettingsWindow : Window
                 ?? options.FirstOrDefault();
             AutomationProperties.SetName(LanguageCombo, _strings["SettingLanguage"]);
 
-            TargetInputBox.Text = state.TargetInput;
+            LoadTargetRows(state.TargetInput);
             TimestampSinceBox.Text = CreationTimestampRange.FormatUtcDate(_session.Coordinator?.MinCreationTimestamp ?? state.MinCreationTimestamp);
             TimestampUntilBox.Text = CreationTimestampRange.FormatUtcDate(_session.Coordinator?.MaxCreationTimestamp ?? state.MaxCreationTimestamp);
             AutoPauseCheckBox.IsChecked = state.AutoPauseOnHit;
@@ -129,6 +136,14 @@ public sealed partial class SettingsWindow : Window
         bool multiGpu = coordinator.Devices.Count > 1;
 
         TargetInputBox.IsEnabled = editable;
+        TargetRow0RemoveButton.IsEnabled = editable;
+        MatchAnywhereToggle.IsEnabled = editable;
+        foreach (var extra in _extraTargetRows)
+        {
+            extra.Box.IsEnabled = editable;
+            extra.RemoveBtn.IsEnabled = editable;
+        }
+        SyncTargetRowControls(editable);
         TimestampSinceBox.IsEnabled = editable;
         TimestampUntilBox.IsEnabled = editable;
         ApplyTimestampRangeButton.IsEnabled = editable;
@@ -212,12 +227,138 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void LoadTargetRows(string? serialized)
+    {
+        bool wasSyncing = _syncing;
+        _syncing = true;
+        try
+        {
+            var (entries, matchAnywhere) = KeyIdPattern.SplitSerializedInput(serialized);
+            TargetInputBox.Text = entries.Length > 0 ? entries[0] : string.Empty;
+            _extraTargetRows.Clear();
+            ExtraTargetRowsPanel.Children.Clear();
+            for (int i = 1; i < entries.Length && i < KeyIdPattern.MaxInputEntries; i++)
+            {
+                AddExtraTargetRowCore(entries[i]);
+            }
+
+            MatchAnywhereToggle.IsChecked = matchAnywhere;
+        }
+        finally
+        {
+            _syncing = wasSyncing;
+        }
+    }
+
+    private void AddExtraTargetRowCore(string initialText)
+    {
+        var row = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,Auto"), ColumnSpacing = 6 };
+        var box = new TextBox
+        {
+            Text = initialText,
+            PlaceholderText = _strings["TargetPlaceholder"],
+            FontSize = 14.5,
+            MaxLength = 64,
+            TextAlignment = TextAlignment.Center
+        };
+        if (this.TryFindResource("MonoFont", out object? monoFont) && monoFont is FontFamily ff)
+        {
+            box.FontFamily = ff;
+        }
+        AutomationProperties.SetName(box, _strings["SectionTarget"]);
+        box.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty && !_syncing && _session.Coordinator is not null)
+                ValidateDraft(_session.Coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted);
+        };
+        Grid.SetColumn(box, 0);
+
+        var removeBtn = new Button
+        {
+            Classes = { "icon-ghost" },
+            Content = "-",
+            FontSize = 14
+        };
+        if (monoFont is FontFamily ffBtn) removeBtn.FontFamily = ffBtn;
+        ToolTip.SetTip(removeBtn, _strings["TargetRemoveTooltip"]);
+        AutomationProperties.SetName(removeBtn, _strings["TargetRemoveTooltip"]);
+        Grid.SetColumn(removeBtn, 1);
+
+        var entry = (row, box, removeBtn);
+        removeBtn.Click += (_, _) =>
+        {
+            if (_extraTargetRows.Remove(entry))
+            {
+                ExtraTargetRowsPanel.Children.Remove(row);
+                bool editable = _session.Coordinator?.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted;
+                SyncTargetRowControls(editable);
+                ValidateDraft(editable);
+            }
+        };
+
+        row.Children.Add(box);
+        row.Children.Add(removeBtn);
+        _extraTargetRows.Add(entry);
+        ExtraTargetRowsPanel.Children.Add(row);
+    }
+
+    private void OnAddTargetRowClick(object? sender, RoutedEventArgs e)
+    {
+        bool editable = _session.Coordinator?.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted;
+        if (!editable || 1 + _extraTargetRows.Count >= KeyIdPattern.MaxInputEntries) return;
+        AddExtraTargetRowCore(string.Empty);
+        SyncTargetRowControls(editable);
+        ValidateDraft(editable);
+    }
+
+    private void OnRemoveTargetRow0Click(object? sender, RoutedEventArgs e)
+    {
+        if (_extraTargetRows.Count == 0) return;
+        var firstExtra = _extraTargetRows[0];
+        _syncing = true;
+        TargetInputBox.Text = firstExtra.Box.Text;
+        _syncing = false;
+        _extraTargetRows.RemoveAt(0);
+        ExtraTargetRowsPanel.Children.Remove(firstExtra.Row);
+        bool editable = _session.Coordinator?.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted;
+        SyncTargetRowControls(editable);
+        ValidateDraft(editable);
+    }
+
+    private void OnMatchAnywhereChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_syncing && _session.Coordinator is not null)
+            ValidateDraft(_session.Coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted);
+    }
+
+    private void SyncTargetRowControls(bool editable)
+    {
+        TargetRow0RemoveButton.IsVisible = _extraTargetRows.Count > 0;
+        AddTargetButton.IsEnabled = editable && (1 + _extraTargetRows.Count) < KeyIdPattern.MaxInputEntries;
+    }
+
+    private string[] CollectTargetInputs()
+    {
+        string[] inputs = new string[1 + _extraTargetRows.Count];
+        inputs[0] = TargetInputBox.Text ?? string.Empty;
+        for (int i = 0; i < _extraTargetRows.Count; i++)
+        {
+            inputs[i + 1] = _extraTargetRows[i].Box.Text ?? string.Empty;
+        }
+
+        return inputs;
+    }
+
     private void ValidateDraft(bool editable)
     {
-        DraftValidation v = DesktopDisplayMapper.ValidateDraft(TargetInputBox.Text, _strings);
+        DraftValidation v = DesktopDisplayMapper.ValidateDraft(
+            CollectTargetInputs(),
+            MatchAnywhereToggle.IsChecked == true,
+            _strings);
         DraftPreviewText.Text = v.FormattedPreview;
         TargetValidationText.Text = v.ErrorText;
         TargetValidationText.IsVisible = v.HasError;
+        SyncTargetRowControls(editable);
         string active = _session.StateStore.Load().TargetInput ?? string.Empty;
         ApplyTargetButton.IsEnabled = editable && v.IsValid && v.Pattern is not null &&
             !string.Equals(v.Pattern.Suffix, active, StringComparison.OrdinalIgnoreCase);
@@ -229,14 +370,14 @@ public sealed partial class SettingsWindow : Window
         try
         {
             ClearError();
-            KeyIdPattern parsed = KeyIdPattern.Parse(TargetInputBox.Text ?? string.Empty);
+            KeyIdPattern parsed = KeyIdPattern.Parse(CollectTargetInputs(), MatchAnywhereToggle.IsChecked == true);
             coordinator.SetTargetPattern(parsed);
             _session.StateStore.Update(s =>
             {
                 s.TargetInput = parsed.Suffix;
                 s.HasCompletedSetup = true;
             });
-            TargetInputBox.Text = parsed.Suffix;
+            LoadTargetRows(parsed.Suffix);
             _ownerWindow.OnSettingsChangedFromDialog(flashApplied: true);
             RefreshDynamicState();
         }

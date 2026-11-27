@@ -28,19 +28,57 @@ struct SetupWizardView: View {
                             .padding(.top, 4)
 
                         VStack(spacing: 6) {
-                            TextField(model.loc.text("TargetPlaceholder"), text: $model.draftTargetInput)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.system(size: 15, design: .monospaced))
-                                .multilineTextAlignment(.center)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .strokeBorder(model.hasDraftError ? Color.red : Color.clear, lineWidth: 1.5)
-                                )
-                                .onSubmit {
-                                    if model.canFinishSetup {
-                                        Task { await model.completeSetupAndStart() }
+                            VStack(spacing: 6) {
+                                ForEach(Array(model.draftTargetRows.indices), id: \.self) { index in
+                                    HStack(spacing: 6) {
+                                        TextField(
+                                            model.loc.text("TargetPlaceholder"),
+                                            text: Binding(
+                                                get: { index < model.draftTargetRows.count ? model.draftTargetRows[index] : "" },
+                                                set: { model.updateDraftTargetRow(at: index, text: $0) }
+                                            )
+                                        )
+                                        .textFieldStyle(.roundedBorder)
+                                        .font(.system(size: 15, design: .monospaced))
+                                        .multilineTextAlignment(.center)
+                                        .onSubmit {
+                                            if model.canFinishSetup {
+                                                Task { await model.completeSetupAndStart() }
+                                            }
+                                        }
+
+                                        if model.draftTargetRows.count > 1 {
+                                            Button {
+                                                model.removeDraftTargetRow(at: index)
+                                            } label: {
+                                                Image(systemName: "minus.circle")
+                                                    .font(.system(size: 13))
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .help(model.loc.text("TargetRemoveTooltip"))
+                                        }
                                     }
                                 }
+                            }
+                            .padding(2)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .strokeBorder(model.hasDraftError ? Color.red : Color.clear, lineWidth: 1.5)
+                            )
+
+                            Button {
+                                model.addDraftTargetRow()
+                            } label: {
+                                Label(model.loc.text("TargetAddButton"), systemImage: "plus")
+                                    .font(.system(size: 12))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(!model.canAddDraftTargetRow)
+
+                            Toggle(model.loc.text("TargetMatchAnywhereLabel"), isOn: $model.draftMatchAnywhereInKeyId)
+                                .font(.system(size: 12.5))
+                                .help(model.loc.text("TargetMatchAnywhereHint"))
 
                             if model.hasDraftError && !model.draftErrorText.isEmpty {
                                 Text(model.draftErrorText)

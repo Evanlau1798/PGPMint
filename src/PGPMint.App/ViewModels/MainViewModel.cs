@@ -69,6 +69,39 @@ public sealed class MatchedKeyItemViewModel
     }
 }
 
+public sealed partial class DraftTargetRowViewModel : ObservableObject
+{
+    private readonly Action _onChanged;
+
+    public LocalizationService Loc { get; }
+
+    [ObservableProperty] private string _text;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoveButtonVisibility))]
+    private bool _canRemove;
+
+    [ObservableProperty] private bool _isEditable;
+
+    public Visibility RemoveButtonVisibility => CanRemove ? Visibility.Visible : Visibility.Collapsed;
+
+    public DraftTargetRowViewModel(
+        string text,
+        bool canRemove,
+        bool isEditable,
+        LocalizationService loc,
+        Action onChanged)
+    {
+        _text = text;
+        _canRemove = canRemove;
+        _isEditable = isEditable;
+        Loc = loc;
+        _onChanged = onChanged;
+    }
+
+    partial void OnTextChanged(string value) => _onChanged();
+}
+
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private const long NotificationThrottleMs = 5000;
@@ -110,6 +143,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<MatchedKeyItemViewModel> Matches { get; } = new();
     public ObservableCollection<LanguageOption> LanguageOptions { get; } = new();
     public ObservableCollection<MaxGpuTempOption> MaxGpuTempOptions { get; } = new();
+    public ObservableCollection<DraftTargetRowViewModel> DraftTargetRows { get; } = new();
 
     // Setup Wizard vs Main Dashboard visibility
     [ObservableProperty]
@@ -121,9 +155,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Active committed target (read-only on Main Dashboard)
     [ObservableProperty] private string _activeTargetSuffix = string.Empty;
     [ObservableProperty] private string _activeFormattedPreview = "**** **** **** ****";
+    [ObservableProperty] private string _activeTargetTooltip = string.Empty;
 
     // Draft target edited in Setup Wizard and SettingsWindow
     [ObservableProperty] private string _draftTargetInput = string.Empty;
+    [ObservableProperty] private bool _draftMatchAnywhereInKeyId;
+    [ObservableProperty] private bool _canAddDraftTargetRow = true;
     [ObservableProperty] private string _draftFormattedPreview = "**** **** **** ****";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanFinishSetup))]
@@ -207,6 +244,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         RebuildLanguageOptions();
         RebuildMaxGpuTempOptions();
+        LoadDraftRowsFromSerialized(string.Empty);
     }
 
     public async Task InitializeAsync(bool startedMinimized)
@@ -254,7 +292,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _activePatternObj = savedPattern;
             ActiveTargetSuffix = savedPattern.Suffix;
             ActiveFormattedPreview = savedPattern.FormattedDisplay;
-            DraftTargetInput = savedPattern.Suffix;
+            ActiveTargetTooltip = savedPattern.FullSummaryDisplay;
+            LoadDraftRowsFromSerialized(savedPattern.Suffix);
             _coordinator.SetTargetPattern(savedPattern);
         }
         else
@@ -262,7 +301,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _activePatternObj = null;
             ActiveTargetSuffix = string.Empty;
             ActiveFormattedPreview = "**** **** **** ****";
-            DraftTargetInput = persisted.TargetInput ?? string.Empty;
+            ActiveTargetTooltip = string.Empty;
+            LoadDraftRowsFromSerialized(persisted.TargetInput);
         }
 
         ShowSetupWizard = !(persisted.HasCompletedSetup && hasSavedValidTarget);
@@ -301,7 +341,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CompleteSetup()
     {
-        if (!HasHardwareGpu || !KeyIdPattern.TryParse(DraftTargetInput, out KeyIdPattern? parsed, out _) || parsed is null)
+        if (!HasHardwareGpu || !TryParseDraft(out KeyIdPattern? parsed, out _) || parsed is null)
         {
             ValidateDraftTarget();
             return false;
@@ -310,7 +350,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _activePatternObj = parsed;
         ActiveTargetSuffix = parsed.Suffix;
         ActiveFormattedPreview = parsed.FormattedDisplay;
-        DraftTargetInput = parsed.Suffix;
+        ActiveTargetTooltip = parsed.FullSummaryDisplay;
+        LoadDraftRowsFromSerialized(parsed.Suffix);
         ShowSetupWizard = false;
         _miniHud.SetSetupActive(false);
         SyncSmoothProgressTimer();

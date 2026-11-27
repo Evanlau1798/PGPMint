@@ -401,6 +401,66 @@ public sealed class UiTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task SetupWizardSupportsMultiTargetRowsAndSlidingToggle()
+    {
+        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex", "tmp",
+            "pgpmint-desktop-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using var session = new DesktopSession(new EmptyBackend(), directory);
+            session.Unlock("test password");
+            var strings = new LocalizationService();
+            strings.Apply("en-US");
+            var window = new MainWindow(session, strings);
+            window.Show();
+            window.Refresh();
+
+            var setupBox = window.FindControl<TextBox>("SetupTargetBox")!;
+            var addBtn = window.FindControl<Button>("SetupAddTargetButton")!;
+            var extraPanel = window.FindControl<StackPanel>("SetupExtraTargetRowsPanel")!;
+            var slideToggle = window.FindControl<ToggleSwitch>("SetupMatchAnywhereToggle")!;
+            var finishBtn = window.FindControl<Button>("SetupStartButton")!;
+
+            setupBox.Text = "DEADBEEF";
+            addBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var secondBox = extraPanel.GetLogicalDescendants().OfType<TextBox>().Single();
+            secondBox.Text = "CAFEBABE";
+            slideToggle.IsChecked = true;
+
+            Assert.True(finishBtn.IsEnabled);
+            finishBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(50);
+
+            Assert.Equal("~DEADBEEF,CAFEBABE", session.StateStore.Load().TargetInput);
+            Assert.True(session.StateStore.Load().HasCompletedSetup);
+            await window.QuitAsync();
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void DisplayMapperValidatesMultiTargetSlidingAndTooManyRules()
+    {
+        var strings = new LocalizationService();
+        strings.Apply("en-US");
+
+        DraftValidation sliding = DesktopDisplayMapper.ValidateDraft(["1145141919810"], matchAnywhere: true, strings);
+        Assert.True(sliding.IsValid);
+        Assert.False(sliding.HasError);
+        Assert.NotNull(sliding.Pattern);
+        Assert.Equal(4, sliding.Pattern!.EffectiveRuleCount);
+        Assert.Equal("~1145141919810", sliding.Pattern.Suffix);
+
+        DraftValidation tooMany = DesktopDisplayMapper.ValidateDraft(
+            ["AA", "BB", "CC", "DD", "EE"],
+            matchAnywhere: true,
+            strings);
+        Assert.False(tooMany.IsValid);
+        Assert.True(tooMany.HasError);
+        Assert.Equal(strings["ValidationTooManyRules"], tooMany.ErrorText);
+    }
+
     private sealed class FailedSystemStore : PGPMint.Core.Storage.IVaultSecretStore
     {
         public string Kind => "test-failure";

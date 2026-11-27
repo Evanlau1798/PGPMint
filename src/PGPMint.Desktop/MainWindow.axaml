@@ -80,11 +80,40 @@
                    Text="**** **** **** ****" />
 
         <StackPanel Spacing="6">
-          <TextBox x:Name="SetupTargetBox"
-                   FontFamily="{StaticResource MonoFont}"
-                   FontSize="14.5"
-                   MaxLength="24"
-                   TextAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="SetupTargetBox"
+                     Grid.Column="0"
+                     FontFamily="{StaticResource MonoFont}"
+                     FontSize="14.5"
+                     MaxLength="64"
+                     TextAlignment="Center" />
+            <Button x:Name="SetupTargetRow0RemoveButton"
+                    Grid.Column="1"
+                    Classes="icon-ghost"
+                    Content="-"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="14"
+                    IsVisible="False"
+                    Click="OnSetupRemoveRow0Click" />
+          </Grid>
+          <StackPanel x:Name="SetupExtraTargetRowsPanel" Spacing="6" />
+          <Button x:Name="SetupAddTargetButton"
+                  HorizontalAlignment="Center"
+                  FontSize="12"
+                  Padding="10,4"
+                  Click="OnSetupAddTargetClick" />
+          <Grid x:Name="SetupMatchAnywhereRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock x:Name="SetupMatchAnywhereLabel"
+                       Grid.Column="0"
+                       FontSize="12.5"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="SetupMatchAnywhereToggle"
+                          Grid.Column="1"
+                          OnContent=""
+                          OffContent=""
+                          IsCheckedChanged="OnSetupMatchAnywhereChanged" />
+          </Grid>
           <TextBlock x:Name="SetupValidationText"
                      IsVisible="False"
                      Foreground="#EF4444"

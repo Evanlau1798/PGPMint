@@ -28,19 +28,48 @@
                      LetterSpacing="1.1"
                      HorizontalAlignment="Center"
                      Text="**** **** **** ****" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox x:Name="TargetInputBox"
                      Grid.Column="0"
                      FontFamily="{StaticResource MonoFont}"
                      FontSize="14.5"
-                     MaxLength="24"
+                     MaxLength="64"
                      TextAlignment="Center" />
-            <Button x:Name="ApplyTargetButton"
+            <Button x:Name="TargetRow0RemoveButton"
                     Grid.Column="1"
+                    Classes="icon-ghost"
+                    Content="-"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="14"
+                    IsVisible="False"
+                    Click="OnRemoveTargetRow0Click" />
+          </Grid>
+          <StackPanel x:Name="ExtraTargetRowsPanel" Spacing="6" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Button x:Name="AddTargetButton"
+                    Grid.Column="0"
+                    FontSize="12"
+                    Padding="10,4"
+                    Height="34"
+                    Click="OnAddTargetRowClick" />
+            <Button x:Name="ApplyTargetButton"
+                    Grid.Column="2"
                     Classes="accent"
                     MinWidth="76"
                     Height="34"
                     Click="OnApplyTargetClick" />
+          </Grid>
+          <Grid x:Name="MatchAnywhereRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock x:Name="MatchAnywhereLabel"
+                       Grid.Column="0"
+                       FontSize="12.5"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="MatchAnywhereToggle"
+                          Grid.Column="1"
+                          OnContent=""
+                          OffContent=""
+                          IsCheckedChanged="OnMatchAnywhereChanged" />
           </Grid>
           <TextBlock x:Name="TargetValidationText" IsVisible="False" Foreground="#EF4444" FontSize="12" TextWrapping="Wrap" />
           <TextBlock x:Name="StopToEditText" IsVisible="False" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />

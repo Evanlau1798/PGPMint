@@ -34,6 +34,31 @@ struct PGPMintMacCoreTests {
         #expect(Formatting.validateKeyIdSuffix("****") == .invalidCharacters)
         #expect(Formatting.validateKeyIdSuffix("XYZ") == .invalidCharacters)
         #expect(Formatting.validateKeyIdSuffix("0123456789ABCDEF0") == .tooLong)
+
+        if case .valid(let sliding) = Formatting.validateTargetPatterns(["1145141919810"], matchAnywhere: true) {
+            #expect(sliding.serializedInput == "~1145141919810")
+            #expect(sliding.effectiveRuleCount == 4)
+            #expect(sliding.matchAnywhereInKeyId)
+            #expect(sliding.matchesKeyIdHex("1145141919810ABC"))
+            #expect(sliding.matchesKeyIdHex("ABC1145141919810"))
+            #expect(!sliding.matchesKeyIdHex("0000000000000000"))
+        } else {
+            Issue.record("Expected valid sliding pattern")
+        }
+
+        if case .valid(let multi) = Formatting.validateTargetPatterns(["DEADBEEF", "CAFEBABE"], matchAnywhere: false) {
+            #expect(multi.serializedInput == "DEADBEEF,CAFEBABE")
+            #expect(multi.effectiveRuleCount == 2)
+            #expect(multi.matchesKeyIdHex("00000000DEADBEEF"))
+            #expect(multi.matchesKeyIdHex("11111111CAFEBABE"))
+        } else {
+            Issue.record("Expected valid multi-target pattern")
+        }
+
+        #expect(Formatting.validateTargetPatterns(["AA", "BB", "CC", "DD", "EE"], matchAnywhere: true) == .tooManyRules)
+        let split = Formatting.splitSerializedInput("~DEADBEEF,CAFEBABE")
+        #expect(split.matchAnywhere)
+        #expect(split.entries == ["DEADBEEF", "CAFEBABE"])
     }
 
     @Test

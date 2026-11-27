@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly SemaphoreSlim _actions = new(1, 1);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly Dictionary<string, CheckBox> _setupGpuChecks = [];
+    private readonly List<(Grid Row, TextBox Box, Button RemoveBtn)> _setupExtraTargetRows = [];
     private PlatformServices? _platform;
     private SettingsWindow? _settingsWindow;
     private DispatcherTimer? _noticeTimer;
@@ -122,9 +123,7 @@ public sealed partial class MainWindow : Window
 
         if (SetupWizardPanel.IsVisible)
         {
-            _syncing = true;
-            SetupTargetBox.Text = state!.TargetInput;
-            _syncing = false;
+            LoadSetupTargetRows(state!.TargetInput);
             SyncLanguageCombos();
             RebuildSetupGpus();
             ValidateSetupDraft();
@@ -171,6 +170,19 @@ public sealed partial class MainWindow : Window
         SetupTitleText.Text = L("SetupTitle");
         SetupTargetBox.PlaceholderText = L("TargetPlaceholder");
         AutomationProperties.SetName(SetupTargetBox, L("SectionTarget"));
+        ToolTip.SetTip(SetupTargetRow0RemoveButton, L("TargetRemoveTooltip"));
+        AutomationProperties.SetName(SetupTargetRow0RemoveButton, L("TargetRemoveTooltip"));
+        SetupAddTargetButton.Content = "+ " + L("TargetAddButton");
+        SetupMatchAnywhereLabel.Text = L("TargetMatchAnywhereLabel");
+        ToolTip.SetTip(SetupMatchAnywhereRow, L("TargetMatchAnywhereHint"));
+        AutomationProperties.SetName(SetupMatchAnywhereToggle, L("TargetMatchAnywhereLabel"));
+        foreach (var extra in _setupExtraTargetRows)
+        {
+            extra.Box.PlaceholderText = L("TargetPlaceholder");
+            AutomationProperties.SetName(extra.Box, L("SectionTarget"));
+            ToolTip.SetTip(extra.RemoveBtn, L("TargetRemoveTooltip"));
+            AutomationProperties.SetName(extra.RemoveBtn, L("TargetRemoveTooltip"));
+        }
         SetupRuleHintText.Text = L("SuffixRuleHint");
         SetupGpusHeading.Text = L("SectionGpus");
         SetupNoGpuText.Text = L("NoGpuError");
@@ -226,12 +238,134 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void LoadSetupTargetRows(string? serialized)
+    {
+        bool wasSyncing = _syncing;
+        _syncing = true;
+        try
+        {
+            var (entries, matchAnywhere) = KeyIdPattern.SplitSerializedInput(serialized);
+            SetupTargetBox.Text = entries.Length > 0 ? entries[0] : string.Empty;
+            _setupExtraTargetRows.Clear();
+            SetupExtraTargetRowsPanel.Children.Clear();
+            for (int i = 1; i < entries.Length && i < KeyIdPattern.MaxInputEntries; i++)
+            {
+                AddSetupExtraTargetRowCore(entries[i]);
+            }
+
+            SetupMatchAnywhereToggle.IsChecked = matchAnywhere;
+            SyncSetupTargetRowControls();
+        }
+        finally
+        {
+            _syncing = wasSyncing;
+        }
+    }
+
+    private void AddSetupExtraTargetRowCore(string initialText)
+    {
+        var row = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,Auto"), ColumnSpacing = 6 };
+        var box = new TextBox
+        {
+            Text = initialText,
+            PlaceholderText = L("TargetPlaceholder"),
+            FontSize = 14.5,
+            MaxLength = 64,
+            TextAlignment = TextAlignment.Center
+        };
+        if (this.TryFindResource("MonoFont", out object? monoFont) && monoFont is FontFamily ff)
+        {
+            box.FontFamily = ff;
+        }
+        AutomationProperties.SetName(box, L("SectionTarget"));
+        box.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty && !_syncing) ValidateSetupDraft();
+        };
+        Grid.SetColumn(box, 0);
+
+        var removeBtn = new Button
+        {
+            Classes = { "icon-ghost" },
+            Content = "-",
+            FontSize = 14
+        };
+        if (monoFont is FontFamily ffBtn) removeBtn.FontFamily = ffBtn;
+        ToolTip.SetTip(removeBtn, L("TargetRemoveTooltip"));
+        AutomationProperties.SetName(removeBtn, L("TargetRemoveTooltip"));
+        Grid.SetColumn(removeBtn, 1);
+
+        var entry = (row, box, removeBtn);
+        removeBtn.Click += (_, _) =>
+        {
+            if (_setupExtraTargetRows.Remove(entry))
+            {
+                SetupExtraTargetRowsPanel.Children.Remove(row);
+                SyncSetupTargetRowControls();
+                ValidateSetupDraft();
+            }
+        };
+
+        row.Children.Add(box);
+        row.Children.Add(removeBtn);
+        _setupExtraTargetRows.Add(entry);
+        SetupExtraTargetRowsPanel.Children.Add(row);
+    }
+
+    private void OnSetupAddTargetClick(object? sender, RoutedEventArgs e)
+    {
+        if (1 + _setupExtraTargetRows.Count >= KeyIdPattern.MaxInputEntries) return;
+        AddSetupExtraTargetRowCore(string.Empty);
+        SyncSetupTargetRowControls();
+        ValidateSetupDraft();
+    }
+
+    private void OnSetupRemoveRow0Click(object? sender, RoutedEventArgs e)
+    {
+        if (_setupExtraTargetRows.Count == 0) return;
+        var firstExtra = _setupExtraTargetRows[0];
+        _syncing = true;
+        SetupTargetBox.Text = firstExtra.Box.Text;
+        _syncing = false;
+        _setupExtraTargetRows.RemoveAt(0);
+        SetupExtraTargetRowsPanel.Children.Remove(firstExtra.Row);
+        SyncSetupTargetRowControls();
+        ValidateSetupDraft();
+    }
+
+    private void OnSetupMatchAnywhereChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_syncing) ValidateSetupDraft();
+    }
+
+    private void SyncSetupTargetRowControls()
+    {
+        SetupTargetRow0RemoveButton.IsVisible = _setupExtraTargetRows.Count > 0;
+        SetupAddTargetButton.IsEnabled = !_busy && (1 + _setupExtraTargetRows.Count) < KeyIdPattern.MaxInputEntries;
+    }
+
+    private string[] CollectSetupTargetInputs()
+    {
+        string[] inputs = new string[1 + _setupExtraTargetRows.Count];
+        inputs[0] = SetupTargetBox.Text ?? string.Empty;
+        for (int i = 0; i < _setupExtraTargetRows.Count; i++)
+        {
+            inputs[i + 1] = _setupExtraTargetRows[i].Box.Text ?? string.Empty;
+        }
+
+        return inputs;
+    }
+
     private void ValidateSetupDraft()
     {
-        DraftValidation v = DesktopDisplayMapper.ValidateDraft(SetupTargetBox.Text, _strings);
+        DraftValidation v = DesktopDisplayMapper.ValidateDraft(
+            CollectSetupTargetInputs(),
+            SetupMatchAnywhereToggle.IsChecked == true,
+            _strings);
         SetupPreviewText.Text = v.FormattedPreview;
         SetupValidationText.Text = v.ErrorText;
         SetupValidationText.IsVisible = v.HasError;
+        SyncSetupTargetRowControls();
         SetupStartButton.IsEnabled = !_busy && v.IsValid;
     }
 
@@ -271,6 +405,7 @@ public sealed partial class MainWindow : Window
         TelemetryDisplay d = DesktopDisplayMapper.BuildDisplay(coordinator, t, activePattern, matches, _strings, _busy);
 
         ActivePreviewText.Text = activePattern?.FormattedDisplay ?? "**** **** **** ****";
+        ToolTip.SetTip(ActivePreviewText, activePattern?.FullSummaryDisplay);
         RateNumberText.Text = d.RateNumber;
         RateUnitText.Text = d.RateUnit;
         EfficiencyBadgeText.Text = d.BadgeText;

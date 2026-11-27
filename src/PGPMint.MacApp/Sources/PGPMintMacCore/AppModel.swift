@@ -43,9 +43,22 @@ public final class AppModel {
 
     public var activeTargetSuffix = ""
     public var activeFormattedPreview = "**** **** **** ****"
+    public var activeTargetTooltip = ""
     public var activeFixedHexLength = 0
+    public var activeParsedPattern: ParsedTargetPattern?
 
-    public var draftTargetInput = "" { didSet { validateDraftTarget() } }
+    internal var suppressDraftSync = false
+    public var draftTargetRows: [String] = [""]
+    public var draftMatchAnywhereInKeyId = false {
+        didSet {
+            if !suppressDraftSync { validateDraftTarget() }
+        }
+    }
+    public var draftTargetInput = "" {
+        didSet {
+            if !suppressDraftSync { loadDraftRows(from: draftTargetInput) }
+        }
+    }
     public var draftFormattedPreview = "**** **** **** ****"
     public var isDraftValid = false
     public var hasDraftError = false
@@ -102,10 +115,14 @@ public final class AppModel {
         hasHardwareGpu && !isBusy && telemetry.state != "Calibrating" && telemetry.state != "Stopping" && hasMeasuredBaseline
     }
 
+    public var canAddDraftTargetRow: Bool {
+        canEditTarget && draftTargetRows.count < Formatting.maxInputEntries
+    }
+
     public var canApplyDraftTarget: Bool {
         guard canEditTarget && !isBusy && isDraftValid else { return false }
-        if case .valid(let suffix, _, _, _) = Formatting.validateKeyIdSuffix(draftTargetInput) {
-            return suffix.caseInsensitiveCompare(activeTargetSuffix) != .orderedSame
+        if case .valid(let parsed) = Formatting.validateTargetPatterns(draftTargetRows, matchAnywhere: draftMatchAnywhereInKeyId) {
+            return parsed.serializedInput.caseInsensitiveCompare(activeTargetSuffix) != .orderedSame
         }
         return false
     }
@@ -116,10 +133,10 @@ public final class AppModel {
 
     public var activeTargetFound: Bool {
         guard telemetry.state != "Calibrating" && telemetry.state != "Faulted" else { return false }
-        guard case .valid(_, let mask, _, _) = Formatting.validateKeyIdSuffix(activeTargetSuffix) else { return false }
+        guard let pattern = activeParsedPattern else { return false }
         return matches.contains { m in
-            m.matchedPattern.caseInsensitiveCompare(mask) == .orderedSame
-                || m.keyId.uppercased().hasSuffix(activeTargetSuffix.uppercased())
+            m.matchedPattern.caseInsensitiveCompare(pattern.canonicalMask) == .orderedSame
+                || pattern.matchesKeyIdHex(m.keyId)
         }
     }
 
@@ -142,6 +159,9 @@ public final class AppModel {
     }
 
     public var singleHashProbabilityTooltip: String {
+        if let pattern = activeParsedPattern {
+            return loc.format("SingleHashProbabilityFormat", Formatting.formatSingleHashProbabilityDetail(pattern))
+        }
         guard activeFixedHexLength > 0 else { return "" }
         return loc.format("SingleHashProbabilityFormat", Formatting.formatSingleHashProbabilityDetail(activeFixedHexLength))
     }
@@ -218,10 +238,44 @@ public final class AppModel {
         }
     }
 
+    public func addDraftTargetRow() {
+        guard canAddDraftTargetRow else { return }
+        draftTargetRows.append("")
+        validateDraftTarget()
+    }
+
+    public func removeDraftTargetRow(at index: Int) {
+        guard canEditTarget && draftTargetRows.count > 1 && draftTargetRows.indices.contains(index) else { return }
+        draftTargetRows.remove(at: index)
+        validateDraftTarget()
+    }
+
+    public func updateDraftTargetRow(at index: Int, text: String) {
+        guard draftTargetRows.indices.contains(index) else { return }
+        if draftTargetRows[index] != text {
+            draftTargetRows[index] = text
+            validateDraftTarget()
+        }
+    }
+
+    internal func loadDraftRows(from raw: String, matchAnywhereOverride: Bool? = nil) {
+        suppressDraftSync = true
+        let split = Formatting.splitSerializedInput(raw)
+        draftTargetRows = split.entries.isEmpty ? [""] : split.entries
+        draftMatchAnywhereInKeyId = matchAnywhereOverride ?? split.matchAnywhere
+        draftTargetInput = Formatting.serializeTargetInputs(draftTargetRows, matchAnywhere: draftMatchAnywhereInKeyId)
+        suppressDraftSync = false
+        validateDraftTarget()
+    }
+
     public func validateDraftTarget() {
-        switch Formatting.validateKeyIdSuffix(draftTargetInput) {
-        case .valid(_, _, let formatted, _):
-            draftFormattedPreview = formatted
+        suppressDraftSync = true
+        draftTargetInput = Formatting.serializeTargetInputs(draftTargetRows, matchAnywhere: draftMatchAnywhereInKeyId)
+        suppressDraftSync = false
+
+        switch Formatting.validateTargetPatterns(draftTargetRows, matchAnywhere: draftMatchAnywhereInKeyId) {
+        case .valid(let parsed):
+            draftFormattedPreview = parsed.formattedDisplay
             isDraftValid = true
             hasDraftError = false
             draftErrorText = ""
@@ -240,6 +294,11 @@ public final class AppModel {
             isDraftValid = false
             hasDraftError = true
             draftErrorText = loc.text("ValidationTooLong")
+        case .tooManyRules:
+            draftFormattedPreview = "**** **** **** ****"
+            isDraftValid = false
+            hasDraftError = true
+            draftErrorText = loc.text("ValidationTooManyRules")
         }
     }
 

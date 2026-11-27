@@ -101,6 +101,7 @@ struct DashboardView: View {
                     .tracking(1.1)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
+                    .help(model.activeTargetTooltip)
 
                 HStack(alignment: .lastTextBaseline) {
                     HStack(alignment: .lastTextBaseline, spacing: 5) {

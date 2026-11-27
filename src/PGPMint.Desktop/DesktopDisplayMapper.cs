@@ -37,11 +37,29 @@ internal static class DesktopDisplayMapper
             return new DraftValidation(true, false, parsed.FormattedDisplay, string.Empty, parsed);
         }
 
-        bool hasError = error is KeyIdValidationError.InvalidCharacters or KeyIdValidationError.TooLong;
+        return BuildValidationError(error, strings);
+    }
+
+    public static DraftValidation ValidateDraft(IReadOnlyList<string> inputs, bool matchAnywhere, LocalizationService strings)
+    {
+        if (KeyIdPattern.TryParse(inputs, matchAnywhere, out KeyIdPattern? parsed, out KeyIdValidationError error) && parsed is not null)
+        {
+            return new DraftValidation(true, false, parsed.FormattedDisplay, string.Empty, parsed);
+        }
+
+        return BuildValidationError(error, strings);
+    }
+
+    private static DraftValidation BuildValidationError(KeyIdValidationError error, LocalizationService strings)
+    {
+        bool hasError = error is KeyIdValidationError.InvalidCharacters
+            or KeyIdValidationError.TooLong
+            or KeyIdValidationError.TooManyRules;
         string errorText = error switch
         {
             KeyIdValidationError.InvalidCharacters => strings["ValidationInvalidChars"],
             KeyIdValidationError.TooLong => strings["ValidationTooLong"],
+            KeyIdValidationError.TooManyRules => strings["ValidationTooManyRules"],
             _ => string.Empty
         };
         return new DraftValidation(false, hasError, "**** **** **** ****", errorText, null);
@@ -95,7 +113,7 @@ internal static class DesktopDisplayMapper
             ? strings["Found"]
             : FormattingHelpers.FormatLabeledProbability(t.CumulativeProbability, strings["ProbabilityPrefix"]);
         string singleHashTooltip = activePattern is not null
-            ? Format(strings["SingleHashProbabilityFormat"], FormattingHelpers.FormatSingleHashProbabilityDetail(activePattern.FixedHexLength))
+            ? Format(strings["SingleHashProbabilityFormat"], FormattingHelpers.FormatSingleHashProbabilityDetail(activePattern))
             : string.Empty;
         string checkedText = FormattingHelpers.FormatCheckedCount(t.TotalChecked);
         string checkedTooltip = FormattingHelpers.FormatCheckedCountExact(t.TotalChecked);

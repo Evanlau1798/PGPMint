@@ -9,6 +9,9 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
     public let powerTier: String
     public let minCreationTimestamp: UInt32?
     public let maxCreationTimestamp: UInt32?
+    public let matchAnywhereInKeyId: Bool?
+    public let formattedTargetPreview: String?
+    public let effectiveRuleCount: Int?
 
     public init(
         hasCompletedSetup: Bool = false,
@@ -18,7 +21,10 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
         minimizeToTrayOnClose: Bool = true,
         powerTier: String = "Max",
         minCreationTimestamp: UInt32? = nil,
-        maxCreationTimestamp: UInt32? = nil
+        maxCreationTimestamp: UInt32? = nil,
+        matchAnywhereInKeyId: Bool? = nil,
+        formattedTargetPreview: String? = nil,
+        effectiveRuleCount: Int? = nil
     ) {
         self.hasCompletedSetup = hasCompletedSetup
         self.targetInput = targetInput
@@ -28,6 +34,9 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
         self.powerTier = powerTier
         self.minCreationTimestamp = minCreationTimestamp
         self.maxCreationTimestamp = maxCreationTimestamp
+        self.matchAnywhereInKeyId = matchAnywhereInKeyId
+        self.formattedTargetPreview = formattedTargetPreview
+        self.effectiveRuleCount = effectiveRuleCount
     }
 }
 

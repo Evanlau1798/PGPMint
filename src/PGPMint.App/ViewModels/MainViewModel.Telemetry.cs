@@ -72,7 +72,7 @@ public sealed partial class MainViewModel
             ? Loc.Found
             : FormattingHelpers.FormatLabeledProbability(t.CumulativeProbability, Loc.ProbabilityPrefix);
         SingleHashProbabilityTooltip = _activePatternObj is not null
-            ? Loc.FormatSingleHashProbability(FormattingHelpers.FormatSingleHashProbabilityDetail(_activePatternObj.FixedHexLength))
+            ? Loc.FormatSingleHashProbability(FormattingHelpers.FormatSingleHashProbabilityDetail(_activePatternObj))
             : string.Empty;
         CheckedCountText = FormattingHelpers.FormatCheckedCount(t.TotalChecked);
         CheckedCountTooltip = FormattingHelpers.FormatCheckedCountExact(t.TotalChecked);
