@@ -75,6 +75,7 @@ public static class VulkanSpirvSource
     private const uint ExecutionModeLocalSize = 17;
     private const uint ExecutionModelGlCompute = 5;
     private const uint CapabilityShader = 1;
+    private const uint LoopControlDontUnroll = 2u;
 
     public static byte[] BuildFourKeySpirv(int workgroupSize = DefaultWorkgroupSize)
     {
@@ -228,11 +229,9 @@ public static class VulkanSpirvSource
             ks[comp] = kv;
         }
 
-        var wVecs = new uint[Sha1ScheduleHelper.ScheduleRounds][];
-        for (int t = 5; t < Sha1ScheduleHelper.ScheduleRounds; t++)
+        uint[] LoadSchedule(int round)
         {
-            if (t is 14 or 15) continue;
-            uint pw = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pw, vUbo, c0, Cu((uint)t));
+            uint pw = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pw, vUbo, c0, Cu((uint)round));
             uint wv = b.NewId(); b.EmitFunc(OpLoad, tUVec4, wv, pw);
             uint[] comps = new uint[4];
             for (uint comp = 0; comp < 4u; comp++)
@@ -241,28 +240,41 @@ public static class VulkanSpirvSource
                 b.EmitFunc(OpCompositeExtract, tU32, ce, wv, comp);
                 comps[comp] = ce;
             }
-            wVecs[t] = comps;
+            return comps;
         }
 
         b.EmitFunc(OpBranch, lblHdr);
         b.EmitFunc(OpLabel, lblHdr);
         uint curOff = b.NewId(); b.EmitFunc(OpLoad, tU32, curOff, vOff);
         uint cond = BinOp(OpULessThan, tBool, curOff, pCount);
-        b.EmitFunc(OpLoopMerge, lblExit, lblCont, 0u);
+        b.EmitFunc(OpLoopMerge, lblExit, lblCont, LoopControlDontUnroll);
         b.EmitFunc(OpBranchConditional, cond, lblBody, lblExit);
 
         b.EmitFunc(OpLabel, lblBody);
         uint ts = IAdd(pFirst, curOff);
 
         var twMap = new Dictionary<uint, uint> { [1u] = ts };
-        foreach (int shift in xorPlan.RequiredRotations)
+        var xorSteps = xorPlan.Steps.ToDictionary(step => step.ResultMask);
+        uint GetTimestampWord(uint mask)
         {
-            twMap[1u << shift] = Rotl(ts, shift);
-        }
+            if (twMap.TryGetValue(mask, out uint existing))
+            {
+                return existing;
+            }
 
-        foreach (TimestampXorStep step in xorPlan.Steps)
-        {
-            twMap[step.ResultMask] = BXor(twMap[step.LeftMask], twMap[step.RightMask]);
+            uint computed;
+            if (BitOperations.IsPow2(mask))
+            {
+                computed = Rotl(ts, BitOperations.TrailingZeroCount(mask));
+            }
+            else
+            {
+                TimestampXorStep step = xorSteps[mask];
+                computed = BXor(GetTimestampWord(step.LeftMask), GetTimestampWord(step.RightMask));
+            }
+
+            twMap[mask] = computed;
+            return computed;
         }
 
         uint shA = Cu(0x67452301u);
@@ -289,6 +301,7 @@ public static class VulkanSpirvSource
         uint[] le = { shE, shE, shE, shE };
 
         // Round 5 shared base5 & c5
+        uint[] schedule5 = LoadSchedule(5);
         uint base5 = IAdd(IAdd(shE, MixOp(0, shB, shC, shD)), Rotl(shA, 5));
         uint c5 = Rotl(shB, 30);
         for (int lane = 0; lane < 4; lane++)
@@ -297,15 +310,16 @@ public static class VulkanSpirvSource
             ld[lane] = shC;
             lc[lane] = c5;
             lb[lane] = shA;
-            la[lane] = IAdd(base5, wVecs[5][lane]);
+            la[lane] = IAdd(base5, schedule5[lane]);
         }
 
         // Round 6 shared base6 & c6
+        uint[] schedule6 = LoadSchedule(6);
         uint base6 = IAdd(le[0], MixOp(0, lb[0], lc[0], ld[0]));
         uint c6 = Rotl(lb[0], 30);
         for (int lane = 0; lane < 4; lane++)
         {
-            uint nx = IAdd(IAdd(base6, Rotl(la[lane], 5)), wVecs[6][lane]);
+            uint nx = IAdd(IAdd(base6, Rotl(la[lane], 5)), schedule6[lane]);
             le[lane] = ld[lane];
             ld[lane] = lc[lane];
             lc[lane] = c6;
@@ -318,15 +332,27 @@ public static class VulkanSpirvSource
             uint mask = masks[t];
             int phase = t / 20;
             uint kv = ks[phase];
+            uint[] schedule = t is 14 or 15 ? [] : LoadSchedule(t);
+            uint tw = mask == 0u ? c0 : GetTimestampWord(mask);
 
-            for (int lane = 0; lane < 4; lane++)
+            if (t == 75)
             {
-                uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
-                uint bw = t is 14 or 15 ? Cu(templateFixed[t]) : wVecs[t][lane];
-
-                if (t == 75)
+                // Materialize rotations needed by round 76 in lblBody so they dominate every lane's lHitChk.
+                uint mask76Remaining = masks[76];
+                var mask76Shifts = new List<uint>(4);
+                while (mask76Remaining != 0u)
                 {
-                    uint a76Nk = IAdd(t1, BXor(bw, twMap[masks[75]]));
+                    uint bit = mask76Remaining & (~mask76Remaining + 1u);
+                    mask76Remaining ^= bit;
+                    mask76Shifts.Add(GetTimestampWord(bit));
+                }
+
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
+                    uint bw = schedule[lane];
+
+                    uint a76Nk = IAdd(t1, BXor(bw, tw));
                     uint isFullLow = BinOp(OpIEqual, tBool, pMaskLow, cAllOnes);
                     uint eqFast = BinOp(OpIEqual, tBool, a76Nk, tLowNoK3);
                     uint a76Full = IAdd(a76Nk, kv);
@@ -343,9 +369,15 @@ public static class VulkanSpirvSource
                     b.EmitFunc(OpLabel, lHitChk);
                     uint isZeroHigh = BinOp(OpIEqual, tBool, pMaskHigh, c0);
                     uint c76 = Rotl(lb[lane], 30);
+                    uint w76Lane = LoadSchedule(76)[lane];
+                    uint tw76 = mask76Shifts[0];
+                    for (int sIdx = 1; sIdx < mask76Shifts.Count; sIdx++)
+                    {
+                        tw76 = BXor(tw76, mask76Shifts[sIdx]);
+                    }
                     uint a77 = IAdd(
                         IAdd(IAdd(ld[lane], MixOp(3, la[lane], c76, lc[lane])), Rotl(a76Full, 5)),
-                        IAdd(BXor(wVecs[76][lane], twMap[masks[76]]), kv));
+                        IAdd(BXor(w76Lane, tw76), kv));
                     uint h3 = IAdd(Rotl(a77, 30), Cu(0x10325476u));
                     uint highEq = BinOp(OpIEqual, tBool, BAnd(h3, pMaskHigh), pTargetHigh);
                     uint allOk = BinOp(OpLogicalOr, tBool, isZeroHigh, highEq);
@@ -398,12 +430,17 @@ public static class VulkanSpirvSource
                     b.EmitFunc(OpBranch, lAfterLane);
 
                     b.EmitFunc(OpLabel, lAfterLane);
-                    continue;
                 }
+                continue;
+            }
 
+            for (int lane = 0; lane < 4; lane++)
+            {
+                uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
+                uint bw = t is 14 or 15 ? Cu(templateFixed[t]) : schedule[lane];
                 uint nx = mask == 0u
                     ? IAdd(t1, bw)
-                    : IAdd(t1, IAdd(BXor(bw, twMap[mask]), kv));
+                    : IAdd(t1, IAdd(BXor(bw, tw), kv));
 
                 le[lane] = ld[lane];
                 ld[lane] = lc[lane];

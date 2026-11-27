@@ -59,14 +59,28 @@ public static class OpenClKernelSource
 
         sb.AppendLine("        Sha1State s0 = shared, s1 = shared, s2 = shared, s3 = shared;");
 
-        foreach (int shift in xorPlan.RequiredRotations)
+        var emittedMasks = new HashSet<uint> { 1u };
+        var xorSteps = xorPlan.Steps.ToDictionary(step => step.ResultMask);
+        void EnsureMaskEmitted(uint m)
         {
-            sb.AppendLine($"        const uint r{shift} = rotate(ts, {shift}u);");
-        }
+            if (m == 0u || emittedMasks.Contains(m))
+            {
+                return;
+            }
 
-        foreach (TimestampXorStep step in xorPlan.Steps)
-        {
-            sb.AppendLine($"        const uint {MaskVarName(step.ResultMask)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            if (BitOperations.IsPow2(m))
+            {
+                int shift = BitOperations.TrailingZeroCount(m);
+                sb.AppendLine($"        const uint r{shift} = rotate(ts, {shift}u);");
+                emittedMasks.Add(m);
+                return;
+            }
+
+            TimestampXorStep step = xorSteps[m];
+            EnsureMaskEmitted(step.LeftMask);
+            EnsureMaskEmitted(step.RightMask);
+            sb.AppendLine($"        const uint {MaskVarName(m)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            emittedMasks.Add(m);
         }
 
         // Round 5: shares (e + Ch + rotl(a, 5)) and rotl(b, 30) across all 4 lanes.
@@ -90,11 +104,21 @@ public static class OpenClKernelSource
             int phase = t / 20;
             string mix = PhaseMixExpressions[phase];
             uint mask = masks[t];
+            EnsureMaskEmitted(mask);
 
             if (t == 75)
             {
                 string tw75 = MaskVarName(masks[75]);
-                string tw76 = MaskVarName(masks[76]);
+                uint mask76Remaining = masks[76];
+                var tw76Terms = new List<string>(4);
+                while (mask76Remaining != 0u)
+                {
+                    uint bit = mask76Remaining & (~mask76Remaining + 1u);
+                    mask76Remaining ^= bit;
+                    EnsureMaskEmitted(bit);
+                    tw76Terms.Add(MaskVarName(bit));
+                }
+                string tw76Expr = string.Join(" ^ ", tw76Terms);
                 for (int lane = 0; lane < 4; lane++)
                 {
                     string w75 = $"{schedAccessor}w[{75 * 4 + lane}]";
@@ -106,7 +130,8 @@ public static class OpenClKernelSource
                     sb.AppendLine("              if (maskHigh != 0u) {");
                     sb.AppendLine($"                  const uint a76 = a76_nk + {schedAccessor}k[3];");
                     sb.AppendLine($"                  const uint c76 = rotate(s{lane}.b, 30u);");
-                    sb.AppendLine($"                  const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + (({w76} ^ {tw76}) + {schedAccessor}k[3]);");
+                    sb.AppendLine($"                  const uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                  const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
                     sb.AppendLine("                  const uint h3 = rotate(a77, 30u) + 0x10325476u;");
                     sb.AppendLine("                  highMatches = MATCH_STATE(h3, maskHigh, targetHigh);");
                     sb.AppendLine("              }");
