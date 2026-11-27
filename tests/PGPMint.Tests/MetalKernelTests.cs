@@ -37,6 +37,7 @@ public sealed class MetalKernelTests
 
     private static string[] MathLines(string source) => source.Split('\n')
         .Select(line => line.Trim().Replace("rol(", "rotate(", StringComparison.Ordinal)
+            .Replace("sched.ruleTable.", "ruleTable->", StringComparison.Ordinal)
             .Replace("bitselect(d, c, b)", "(d ^ (b & (c ^ d)))", StringComparison.Ordinal)
             .Replace("bitselect(b, c, b ^ d)", "((b & c) | (d & (b | c)))", StringComparison.Ordinal))
         .Where(line => line.StartsWith("STEP(", StringComparison.Ordinal)
@@ -53,6 +54,8 @@ public sealed class MetalKernelTests
             || line.StartsWith("const uint a76", StringComparison.Ordinal)
             || line.StartsWith("const uint c76", StringComparison.Ordinal)
             || line.StartsWith("const uint a77", StringComparison.Ordinal)
+            || line.StartsWith("const uint bh", StringComparison.Ordinal)
+            || line.StartsWith("candidateOk =", StringComparison.Ordinal)
             || line.StartsWith("highMatches =", StringComparison.Ordinal))
         .ToArray();
 }

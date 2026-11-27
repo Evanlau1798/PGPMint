@@ -59,7 +59,7 @@ public sealed unsafe partial class VulkanDevice
         }
 
         PatternPlan plan = PatternPlan.From(pattern);
-        UploadKeySchedulesIfNeeded(publicKeys);
+        UploadUboIfNeeded(publicKeys, pattern.CanonicalMask, plan);
         EnsureResultsBuffer(resultCapacity);
         int distinctKeys = GpuSearchBatch.CountDistinctKeys(publicKeys);
         return GpuSearchBatch.Run(FourKeyCount, distinctKeys, startTimestamp, timestampCount, resultCapacity, resultMode, cancellationToken,
@@ -195,42 +195,59 @@ public sealed unsafe partial class VulkanDevice
         return readback;
     }
 
-    private void UploadKeySchedulesIfNeeded(IReadOnlyList<byte[]> publicKeys)
+    private void UploadUboIfNeeded(IReadOnlyList<byte[]> publicKeys, string canonicalMask, PatternPlan plan)
     {
-        bool unchanged = _hasCachedKeys;
-        if (unchanged)
+        bool keysUnchanged = _hasCachedKeys;
+        if (keysUnchanged)
         {
             for (int lane = 0; lane < FourKeyCount; lane++)
             {
                 if (!publicKeys[lane].AsSpan().SequenceEqual(_cachedKeys[lane]))
                 {
-                    unchanged = false;
+                    keysUnchanged = false;
                     break;
                 }
             }
         }
 
-        if (unchanged)
+        bool rulesUnchanged = string.Equals(_cachedRuleMask, canonicalMask, StringComparison.Ordinal);
+        if (keysUnchanged && rulesUnchanged)
         {
             return;
         }
 
-        for (int lane = 0; lane < FourKeyCount; lane++)
+        if (!keysUnchanged)
         {
-            if (publicKeys[lane] is not { Length: Ed25519KeyGenerator.KeyByteLength })
+            for (int lane = 0; lane < FourKeyCount; lane++)
             {
-                throw new ArgumentException("Each Ed25519 public key must be 32 bytes.", nameof(publicKeys));
+                if (publicKeys[lane] is not { Length: Ed25519KeyGenerator.KeyByteLength })
+                {
+                    throw new ArgumentException("Each Ed25519 public key must be 32 bytes.", nameof(publicKeys));
+                }
             }
+
+            _hasCachedKeys = false;
+            for (int lane = 0; lane < FourKeyCount; lane++)
+            {
+                uint[] sched = Sha1ScheduleHelper.GetOrComputeFixedSchedule(publicKeys[lane]);
+                for (int t = 0; t < Sha1ScheduleHelper.ScheduleRounds; t++)
+                {
+                    _uboStaging[(t * FourKeyCount) + lane] = sched[t];
+                }
+            }
+
+            for (int lane = 0; lane < FourKeyCount; lane++)
+            {
+                _cachedKeys[lane] = (byte[])publicKeys[lane].Clone();
+            }
+
+            _hasCachedKeys = true;
         }
 
-        _hasCachedKeys = false;
-        for (int lane = 0; lane < FourKeyCount; lane++)
+        if (!rulesUnchanged)
         {
-            uint[] sched = Sha1ScheduleHelper.GetOrComputeFixedSchedule(publicKeys[lane]);
-            for (int t = 0; t < Sha1ScheduleHelper.ScheduleRounds; t++)
-            {
-                _uboStaging[(t * FourKeyCount) + lane] = sched[t];
-            }
+            plan.WriteRuleTable(_uboStaging.AsSpan(KeyAndPhaseUints, PatternPlan.RuleTableUints));
+            _cachedRuleMask = canonicalMask;
         }
 
         _uboStaging.AsSpan().CopyTo(new Span<uint>((void*)_uboMapped, UboUints));
@@ -245,13 +262,6 @@ public sealed unsafe partial class VulkanDevice
             };
             CheckVk(VulkanNative.vkFlushMappedMemoryRanges(_device, 1, &flushRange), "vkFlushMappedMemoryRanges(ubo)");
         }
-
-        for (int lane = 0; lane < FourKeyCount; lane++)
-        {
-            _cachedKeys[lane] = (byte[])publicKeys[lane].Clone();
-        }
-
-        _hasCachedKeys = true;
     }
 
 }

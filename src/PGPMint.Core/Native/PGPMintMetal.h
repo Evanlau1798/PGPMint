@@ -6,7 +6,8 @@ extern "C" {
 #endif
 
 #define PGPMINT_METAL_EXPORT __attribute__((visibility("default")))
-#define PGPMINT_METAL_SCHEDULE_WORDS (77 * 4 + 4)
+#define PGPMINT_METAL_RULE_WORDS 292
+#define PGPMINT_METAL_SCHEDULE_WORDS (77 * 4 + 4 + PGPMINT_METAL_RULE_WORDS)
 
 typedef struct {
     uint64_t registry_id;

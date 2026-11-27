@@ -1,12 +1,13 @@
 using System.Numerics;
 using System.Text;
 using PGPMint.Core.Crypto;
+using PGPMint.Core.Search;
 
 namespace PGPMint.Core.Gpu;
 
 public static class DirectComputeShaderSource
 {
-    public const string KernelVersion = "d3d11-sha1-four-v5";
+    public const string KernelVersion = "d3d11-sha1-four-v6";
     public const int ThreadGroupSize = 128;
 
     private static readonly string[] PhaseMixExpressions =
@@ -25,7 +26,7 @@ public static class DirectComputeShaderSource
         uint[] masks = Sha1ScheduleHelper.TimestampMasks;
         TimestampXorPlan xorPlan = Sha1ScheduleHelper.SharedXorPlan;
 
-        var sb = new StringBuilder(32_768);
+        var sb = new StringBuilder(36_864);
         sb.AppendLine("struct Sha1State { uint a; uint b; uint c; uint d; uint e; };");
         sb.AppendLine();
         sb.AppendLine("#define ROTL(x, n) (((x) << (n)) | ((x) >> (32u - (n))))");
@@ -60,11 +61,30 @@ public static class DirectComputeShaderSource
         sb.AppendLine("    uint4 phaseK;");
         sb.AppendLine("};");
         sb.AppendLine();
+        sb.AppendLine("cbuffer RuleTable : register(b2)");
+        sb.AppendLine("{");
+        sb.AppendLine("    uint4 ruleHeader;");
+        sb.AppendLine($"    uint4 bloom[{PatternPlan.BloomWordCount / 4}];");
+        sb.AppendLine($"    uint4 rules[{PatternPlan.MaxRules}];");
+        sb.AppendLine("};");
+        sb.AppendLine();
         sb.AppendLine("RWStructuredBuffer<uint> matches : register(u0);");
+        sb.AppendLine();
+        sb.AppendLine("uint LoadBloomBit(uint bh)");
+        sb.AppendLine("{");
+        sb.AppendLine("    uint wordIdx = bh >> 5;");
+        sb.AppendLine("    uint4 vec = bloom[wordIdx >> 2];");
+        sb.AppendLine("    uint comp = wordIdx & 3u;");
+        sb.AppendLine("    uint word = comp < 2u ? (comp == 0u ? vec.x : vec.y) : (comp == 2u ? vec.z : vec.w);");
+        sb.AppendLine("    return (word >> (bh & 31u)) & 1u;");
+        sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine($"[numthreads({ThreadGroupSize}, 1, 1)]");
         sb.AppendLine("void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)");
         sb.AppendLine("{");
+        sb.AppendLine("    uint ruleCount = ruleHeader.x;");
+        sb.AppendLine("    uint commonLowMask = ruleHeader.y;");
+        sb.AppendLine("    uint filterFlags = ruleHeader.z;");
         sb.AppendLine("    for (uint offset = dispatchThreadId.x; offset < count; offset += totalThreads)");
         sb.AppendLine("    {");
         sb.AppendLine("        uint timestamp = firstTimestamp + offset;");
@@ -79,14 +99,28 @@ public static class DirectComputeShaderSource
 
         sb.AppendLine("        Sha1State s0 = sharedState, s1 = sharedState, s2 = sharedState, s3 = sharedState;");
 
-        foreach (int shift in xorPlan.RequiredRotations)
+        var emittedMasks = new HashSet<uint> { 1u };
+        var xorSteps = xorPlan.Steps.ToDictionary(step => step.ResultMask);
+        void EnsureMaskEmitted(uint m)
         {
-            sb.AppendLine($"        uint r{shift} = ROTL(timestamp, {shift}u);");
-        }
+            if (m == 0u || emittedMasks.Contains(m))
+            {
+                return;
+            }
 
-        foreach (TimestampXorStep step in xorPlan.Steps)
-        {
-            sb.AppendLine($"        uint {MaskVarName(step.ResultMask)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            if (BitOperations.IsPow2(m))
+            {
+                int shift = BitOperations.TrailingZeroCount(m);
+                sb.AppendLine($"        uint r{shift} = ROTL(timestamp, {shift}u);");
+                emittedMasks.Add(m);
+                return;
+            }
+
+            TimestampXorStep step = xorSteps[m];
+            EnsureMaskEmitted(step.LeftMask);
+            EnsureMaskEmitted(step.RightMask);
+            sb.AppendLine($"        uint {MaskVarName(m)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            emittedMasks.Add(m);
         }
 
         // Round 5: shares (e + Ch + rotl(a, 5)) and rotl(b, 30) across all 4 lanes.
@@ -113,36 +147,79 @@ public static class DirectComputeShaderSource
             string mix = PhaseMixExpressions[phase];
             string kComp = LaneComponents[phase];
             uint mask = masks[t];
+            EnsureMaskEmitted(mask);
 
             if (t == 75)
             {
                 string tw75 = MaskVarName(masks[75]);
-                string tw76 = MaskVarName(masks[76]);
+                uint mask76Remaining = masks[76];
+                var tw76Terms = new List<string>(4);
+                while (mask76Remaining != 0u)
+                {
+                    uint bit = mask76Remaining & (~mask76Remaining + 1u);
+                    mask76Remaining ^= bit;
+                    EnsureMaskEmitted(bit);
+                    tw76Terms.Add(MaskVarName(bit));
+                }
+                string tw76Expr = string.Join(" ^ ", tw76Terms);
                 for (int lane = 0; lane < 4; lane++)
                 {
                     string comp = LaneComponents[lane];
                     sb.AppendLine($"        {{ uint a76_nk = (s{lane}.e + MIX3(s{lane}.b, s{lane}.c, s{lane}.d) + ROTL(s{lane}.a, 5u)) + (blocks[75].{comp} ^ {tw75});");
-                    sb.AppendLine("          bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((ROTL(a76_nk + phaseK.w, 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
-                    sb.AppendLine("          [branch] if (lowMatches) {");
-                    sb.AppendLine("              bool highMatches = true;");
-                    sb.AppendLine("              [branch] if (maskHigh != 0u) {");
-                    sb.AppendLine("                  uint a76 = a76_nk + phaseK.w;");
-                    sb.AppendLine($"                  uint c76 = ROTL(s{lane}.b, 30u);");
-                    sb.AppendLine($"                  uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + ROTL(a76, 5u)) + ((blocks[76].{comp} ^ {tw76}) + phaseK.w);");
-                    sb.AppendLine("                  uint h3 = ROTL(a77, 30u) + 0x10325476u;");
-                    sb.AppendLine("                  highMatches = MATCH_STATE(h3, maskHigh, targetHigh);");
+                    sb.AppendLine("          bool matched = false;");
+                    sb.AppendLine("          [branch] if (ruleCount == 1u) {");
+                    sb.AppendLine("              bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((ROTL(a76_nk + phaseK.w, 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
+                    sb.AppendLine("              [branch] if (lowMatches) {");
+                    sb.AppendLine("                  bool highMatches = true;");
+                    sb.AppendLine("                  [branch] if (maskHigh != 0u) {");
+                    sb.AppendLine("                      uint a76 = a76_nk + phaseK.w;");
+                    sb.AppendLine($"                      uint c76 = ROTL(s{lane}.b, 30u);");
+                    sb.AppendLine($"                      uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                      uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + ROTL(a76, 5u)) + ((blocks[76].{comp} ^ tw76) + phaseK.w);");
+                    sb.AppendLine("                      uint h3 = ROTL(a77, 30u) + 0x10325476u;");
+                    sb.AppendLine("                      highMatches = MATCH_STATE(h3, maskHigh, targetHigh);");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("                  matched = highMatches;");
                     sb.AppendLine("              }");
-                    sb.AppendLine("              [branch] if (highMatches) {");
-                    sb.AppendLine($"                  uint slot = {lane}u * (capacity + 1u);");
-                    sb.AppendLine("                  uint idx;");
-                    sb.AppendLine("                  if (resultMode != 0u) {");
-                    sb.AppendLine("                      InterlockedCompareExchange(matches[slot], 0u, 1u, idx);");
-                    sb.AppendLine("                  } else {");
-                    sb.AppendLine("                      InterlockedAdd(matches[slot], 1u, idx);");
+                    sb.AppendLine("          } else {");
+                    sb.AppendLine("              uint a76 = a76_nk + phaseK.w;");
+                    sb.AppendLine("              uint h4 = ROTL(a76, 30u) + 0xc3d2e1f0u;");
+                    sb.AppendLine("              bool candidateOk = true;");
+                    sb.AppendLine("              [branch] if ((filterFlags & 2u) != 0u) {");
+                    sb.AppendLine("                  uint key = h4 & commonLowMask;");
+                    sb.AppendLine($"                  uint bh1 = (key * 0x{PatternPlan.BloomHashMul1:x8}u) >> 22;");
+                    sb.AppendLine($"                  uint bh2 = (key * 0x{PatternPlan.BloomHashMul2:x8}u) >> 22;");
+                    sb.AppendLine("                  candidateOk = ((LoadBloomBit(bh1) & LoadBloomBit(bh2)) != 0u);");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("              [branch] if (candidateOk) {");
+                    sb.AppendLine("                  bool needHigh = (filterFlags & 1u) != 0u;");
+                    sb.AppendLine("                  [branch] if (!needHigh) {");
+                    sb.AppendLine("                      [loop] for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("                          if ((h4 & rules[r].x) == rules[r].y) { needHigh = true; break; }");
+                    sb.AppendLine("                      }");
                     sb.AppendLine("                  }");
-                    sb.AppendLine("                  if (idx < capacity) {");
-                    sb.AppendLine("                      matches[slot + 1u + idx] = timestamp;");
+                    sb.AppendLine("                  [branch] if (needHigh) {");
+                    sb.AppendLine($"                      uint c76 = ROTL(s{lane}.b, 30u);");
+                    sb.AppendLine($"                      uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                      uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + ROTL(a76, 5u)) + ((blocks[76].{comp} ^ tw76) + phaseK.w);");
+                    sb.AppendLine("                      uint h3 = ROTL(a77, 30u) + 0x10325476u;");
+                    sb.AppendLine("                      [loop] for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("                          uint4 rule = rules[r];");
+                    sb.AppendLine("                          if (((h4 & rule.x) == rule.y) && ((h3 & rule.z) == rule.w)) { matched = true; break; }");
+                    sb.AppendLine("                      }");
                     sb.AppendLine("                  }");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("          }");
+                    sb.AppendLine("          [branch] if (matched) {");
+                    sb.AppendLine($"              uint slot = {lane}u * (capacity + 1u);");
+                    sb.AppendLine("              uint idx;");
+                    sb.AppendLine("              if (resultMode != 0u) {");
+                    sb.AppendLine("                  InterlockedCompareExchange(matches[slot], 0u, 1u, idx);");
+                    sb.AppendLine("              } else {");
+                    sb.AppendLine("                  InterlockedAdd(matches[slot], 1u, idx);");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("              if (idx < capacity) {");
+                    sb.AppendLine("                  matches[slot + 1u + idx] = timestamp;");
                     sb.AppendLine("              }");
                     sb.AppendLine("          } }");
                 }

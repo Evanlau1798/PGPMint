@@ -1,12 +1,13 @@
 using System.Numerics;
 using System.Text;
 using PGPMint.Core.Crypto;
+using PGPMint.Core.Search;
 
 namespace PGPMint.Core.Gpu;
 
 public static class VulkanSpirvSource
 {
-    public const string KernelVersion = "vulkan-sha1-four-v5";
+    public const string KernelVersion = "vulkan-sha1-four-v6";
     public const int DefaultWorkgroupSize = 128;
 
     private const uint SpirvMagic = 0x07230203u;
@@ -26,6 +27,8 @@ public static class VulkanSpirvSource
     private const uint OpTypeStruct = 30;
     private const uint OpTypePointer = 32;
     private const uint OpTypeFunction = 33;
+    private const uint OpConstantTrue = 41;
+    private const uint OpConstantFalse = 42;
     private const uint OpConstant = 43;
     private const uint OpFunction = 54;
     private const uint OpFunctionEnd = 56;
@@ -39,6 +42,8 @@ public static class VulkanSpirvSource
     private const uint OpIAdd = 128;
     private const uint OpIMul = 132;
     private const uint OpLogicalOr = 166;
+    private const uint OpLogicalAnd = 167;
+    private const uint OpLogicalNot = 168;
     private const uint OpSelect = 169;
     private const uint OpIEqual = 170;
     private const uint OpINotEqual = 171;
@@ -94,17 +99,28 @@ public static class VulkanSpirvSource
         uint tUVec3 = b.NewId(); b.EmitType(OpTypeVector, tUVec3, tU32, 3);
         uint tUVec4 = b.NewId(); b.EmitType(OpTypeVector, tUVec4, tU32, 4);
 
+        uint cTrue = b.NewId(); b.EmitType(OpConstantTrue, tBool, cTrue);
+        uint cFalse = b.NewId(); b.EmitType(OpConstantFalse, tBool, cFalse);
+
         uint Cu(uint value) => b.ConstU32(tU32, value);
 
         // Pre-register constants up front so type section stays well-formed.
         Cu(0u);
         Cu(1u);
         Cu(2u);
+        Cu(3u);
+        Cu(4u);
         Cu(5u);
+        Cu(8u);
+        Cu(22u);
         Cu(30u);
+        Cu(31u);
         Cu(32u);
+        Cu(64u);
         Cu(77u);
         Cu(0xFFFFFFFFu);
+        Cu(PatternPlan.BloomHashMul1);
+        Cu(PatternPlan.BloomHashMul2);
         Cu(unchecked(0u - constants[3]));
         Cu(unchecked(0u - 0xC3D2E1F0u));
         Cu(0x67452301u);
@@ -118,6 +134,14 @@ public static class VulkanSpirvSource
 
         uint c0 = Cu(0u);
         uint c1 = Cu(1u);
+        uint c2 = Cu(2u);
+        uint c3 = Cu(3u);
+        uint c4 = Cu(4u);
+        uint cShift5 = Cu(5u);
+        uint c8 = Cu(8u);
+        uint c22 = Cu(22u);
+        uint c31 = Cu(31u);
+        uint c64 = Cu(64u);
         uint c77 = Cu(77u);
         uint cAllOnes = Cu(0xFFFFFFFFu);
         uint cNegK3 = Cu(unchecked(0u - constants[3]));
@@ -140,13 +164,21 @@ public static class VulkanSpirvSource
         uint tPtrPcU32 = b.NewId(); b.EmitType(OpTypePointer, tPtrPcU32, StorageClassPushConstant, tU32);
         uint vPc = b.NewId(); b.EmitGlobal(OpVariable, tPtrPcStruct, vPc, StorageClassPushConstant);
 
-        // UBO (set 0, binding 0): struct { uvec4 w[77]; uvec4 k; }
+        // UBO (set 0, binding 0): std140 struct { uvec4 w[77]; uvec4 k; uvec4 ruleHeader; uvec4 bloom[8]; uvec4 rules[64]; }
         uint tArr77 = b.NewId(); b.EmitType(OpTypeArray, tArr77, tUVec4, c77);
         b.EmitDecoration(OpDecorate, tArr77, DecorationArrayStride, 16u);
-        uint tUboStruct = b.NewId(); b.EmitType(OpTypeStruct, tUboStruct, tArr77, tUVec4);
+        uint tArr8 = b.NewId(); b.EmitType(OpTypeArray, tArr8, tUVec4, c8);
+        b.EmitDecoration(OpDecorate, tArr8, DecorationArrayStride, 16u);
+        uint tArr64 = b.NewId(); b.EmitType(OpTypeArray, tArr64, tUVec4, c64);
+        b.EmitDecoration(OpDecorate, tArr64, DecorationArrayStride, 16u);
+
+        uint tUboStruct = b.NewId(); b.EmitType(OpTypeStruct, tUboStruct, tArr77, tUVec4, tUVec4, tArr8, tArr64);
         b.EmitDecoration(OpDecorate, tUboStruct, DecorationBlock);
         b.EmitDecoration(OpMemberDecorate, tUboStruct, 0u, DecorationOffset, 0u);
         b.EmitDecoration(OpMemberDecorate, tUboStruct, 1u, DecorationOffset, 77u * 16u);
+        b.EmitDecoration(OpMemberDecorate, tUboStruct, 2u, DecorationOffset, 78u * 16u);
+        b.EmitDecoration(OpMemberDecorate, tUboStruct, 3u, DecorationOffset, 79u * 16u);
+        b.EmitDecoration(OpMemberDecorate, tUboStruct, 4u, DecorationOffset, 87u * 16u);
         uint tPtrUboStruct = b.NewId(); b.EmitType(OpTypePointer, tPtrUboStruct, StorageClassUniform, tUboStruct);
         uint tPtrUboUVec4 = b.NewId(); b.EmitType(OpTypePointer, tPtrUboUVec4, StorageClassUniform, tUVec4);
         uint vUbo = b.NewId(); b.EmitGlobal(OpVariable, tPtrUboStruct, vUbo, StorageClassUniform);
@@ -166,6 +198,7 @@ public static class VulkanSpirvSource
         b.EmitDecoration(OpDecorate, vSsbo, DecorationBinding, 1u);
 
         uint tPtrFnU32 = b.NewId(); b.EmitType(OpTypePointer, tPtrFnU32, StorageClassFunction, tU32);
+        uint tPtrFnBool = b.NewId(); b.EmitType(OpTypePointer, tPtrFnBool, StorageClassFunction, tBool);
 
         uint BinOp(uint op, uint ty, uint x, uint y)
         {
@@ -178,6 +211,7 @@ public static class VulkanSpirvSource
         uint BOr(uint x, uint y) => BinOp(OpBitwiseOr, tU32, x, y);
         uint BXor(uint x, uint y) => BinOp(OpBitwiseXor, tU32, x, y);
         uint BAnd(uint x, uint y) => BinOp(OpBitwiseAnd, tU32, x, y);
+        uint Shr(uint x, uint y) => BinOp(OpShiftRightLogical, tU32, x, y);
         uint Rotl(uint x, int shift) => shift == 0
             ? x
             : BOr(BinOp(OpShiftLeftLogical, tU32, x, Cu((uint)shift)),
@@ -189,6 +223,33 @@ public static class VulkanSpirvSource
             2 => BXor(rb, BAnd(BXor(rb, rc), BXor(rb, rd))),
             _ => BXor(BXor(rb, rc), rd)
         };
+
+        uint Extract(uint vec, uint comp)
+        {
+            uint ce = b.NewId();
+            b.EmitFunc(OpCompositeExtract, tU32, ce, vec, comp);
+            return ce;
+        }
+
+        uint LoadBloomBit(uint bh)
+        {
+            uint wordIdx = Shr(bh, cShift5);
+            uint vecIdx = Shr(wordIdx, c2);
+            uint compIdx = BAnd(wordIdx, c3);
+            uint pVec = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pVec, vUbo, c3, vecIdx);
+            uint bVec = b.NewId(); b.EmitFunc(OpLoad, tUVec4, bVec, pVec);
+            uint e0 = Extract(bVec, 0u);
+            uint e1 = Extract(bVec, 1u);
+            uint e2 = Extract(bVec, 2u);
+            uint e3 = Extract(bVec, 3u);
+            uint is0 = BinOp(OpIEqual, tBool, compIdx, c0);
+            uint is2 = BinOp(OpIEqual, tBool, compIdx, c2);
+            uint lt2 = BinOp(OpULessThan, tBool, compIdx, c2);
+            uint s01 = b.NewId(); b.EmitFunc(OpSelect, tU32, s01, is0, e0, e1);
+            uint s23 = b.NewId(); b.EmitFunc(OpSelect, tU32, s23, is2, e2, e3);
+            uint word = b.NewId(); b.EmitFunc(OpSelect, tU32, word, lt2, s01, s23);
+            return BAnd(Shr(word, BAnd(bh, c31)), c1);
+        }
 
         uint fnMain = b.NewId();
         uint lblEntry = b.NewId();
@@ -202,6 +263,10 @@ public static class VulkanSpirvSource
 
         uint vOff = b.NewId(); b.EmitFunc(OpVariable, tPtrFnU32, vOff, StorageClassFunction);
         uint vIdx = b.NewId(); b.EmitFunc(OpVariable, tPtrFnU32, vIdx, StorageClassFunction);
+        uint vRuleIdx = b.NewId(); b.EmitFunc(OpVariable, tPtrFnU32, vRuleIdx, StorageClassFunction);
+        uint vMatched = b.NewId(); b.EmitFunc(OpVariable, tPtrFnBool, vMatched, StorageClassFunction);
+        uint vCandOk = b.NewId(); b.EmitFunc(OpVariable, tPtrFnBool, vCandOk, StorageClassFunction);
+        uint vNeedHigh = b.NewId(); b.EmitFunc(OpVariable, tPtrFnBool, vNeedHigh, StorageClassFunction);
 
         uint pGidX = b.NewId(); b.EmitFunc(OpAccessChain, tPtrInU32, pGidX, vGid, c0);
         uint gidX = b.NewId(); b.EmitFunc(OpLoad, tU32, gidX, pGidX);
@@ -224,23 +289,24 @@ public static class VulkanSpirvSource
         uint[] ks = new uint[4];
         for (uint comp = 0; comp < 4u; comp++)
         {
-            uint kv = b.NewId();
-            b.EmitFunc(OpCompositeExtract, tU32, kv, kVec, comp);
-            ks[comp] = kv;
+            ks[comp] = Extract(kVec, comp);
         }
+
+        uint pRuleHdr = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pRuleHdr, vUbo, c2);
+        uint ruleHdrVec = b.NewId(); b.EmitFunc(OpLoad, tUVec4, ruleHdrVec, pRuleHdr);
+        uint ruleCount = Extract(ruleHdrVec, 0u);
+        uint commonLowMask = Extract(ruleHdrVec, 1u);
+        uint filterFlags = Extract(ruleHdrVec, 2u);
+        uint isSingleRule = BinOp(OpIEqual, tBool, ruleCount, c1);
+        uint hasZeroLowBool = BinOp(OpINotEqual, tBool, BAnd(filterFlags, c1), c0);
+        uint notHasZeroLowBool = b.NewId(); b.EmitFunc(OpLogicalNot, tBool, notHasZeroLowBool, hasZeroLowBool);
+        uint useBloomBool = BinOp(OpINotEqual, tBool, BAnd(filterFlags, c2), c0);
 
         uint[] LoadSchedule(int round)
         {
             uint pw = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pw, vUbo, c0, Cu((uint)round));
             uint wv = b.NewId(); b.EmitFunc(OpLoad, tUVec4, wv, pw);
-            uint[] comps = new uint[4];
-            for (uint comp = 0; comp < 4u; comp++)
-            {
-                uint ce = b.NewId();
-                b.EmitFunc(OpCompositeExtract, tU32, ce, wv, comp);
-                comps[comp] = ce;
-            }
-            return comps;
+            return [Extract(wv, 0u), Extract(wv, 1u), Extract(wv, 2u), Extract(wv, 3u)];
         }
 
         b.EmitFunc(OpBranch, lblHdr);
@@ -337,7 +403,7 @@ public static class VulkanSpirvSource
 
             if (t == 75)
             {
-                // Materialize rotations needed by round 76 in lblBody so they dominate every lane's lHitChk.
+                // Materialize rotations needed by round 76 in lblBody so they dominate every lane's branch blocks.
                 uint mask76Remaining = masks[76];
                 var mask76Shifts = new List<uint>(4);
                 while (mask76Remaining != 0u)
@@ -347,45 +413,189 @@ public static class VulkanSpirvSource
                     mask76Shifts.Add(GetTimestampWord(bit));
                 }
 
-                for (int lane = 0; lane < 4; lane++)
+                uint ComputeH3ForLane(int laneIdx, uint a76FullVal)
                 {
-                    uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
-                    uint bw = schedule[lane];
-
-                    uint a76Nk = IAdd(t1, BXor(bw, tw));
-                    uint isFullLow = BinOp(OpIEqual, tBool, pMaskLow, cAllOnes);
-                    uint eqFast = BinOp(OpIEqual, tBool, a76Nk, tLowNoK3);
-                    uint a76Full = IAdd(a76Nk, kv);
-                    uint h4 = IAdd(Rotl(a76Full, 30), Cu(0xC3D2E1F0u));
-                    uint eqMasked = BinOp(OpIEqual, tBool, BAnd(h4, pMaskLow), pTargetLow);
-                    uint lowOk = b.NewId();
-                    b.EmitFunc(OpSelect, tBool, lowOk, isFullLow, eqFast, eqMasked);
-
-                    uint lHitChk = b.NewId();
-                    uint lAfterLane = b.NewId();
-                    b.EmitFunc(OpSelectionMerge, lAfterLane, 0u);
-                    b.EmitFunc(OpBranchConditional, lowOk, lHitChk, lAfterLane);
-
-                    b.EmitFunc(OpLabel, lHitChk);
-                    uint isZeroHigh = BinOp(OpIEqual, tBool, pMaskHigh, c0);
-                    uint c76 = Rotl(lb[lane], 30);
-                    uint w76Lane = LoadSchedule(76)[lane];
+                    uint c76 = Rotl(lb[laneIdx], 30);
+                    uint w76Lane = LoadSchedule(76)[laneIdx];
                     uint tw76 = mask76Shifts[0];
                     for (int sIdx = 1; sIdx < mask76Shifts.Count; sIdx++)
                     {
                         tw76 = BXor(tw76, mask76Shifts[sIdx]);
                     }
                     uint a77 = IAdd(
-                        IAdd(IAdd(ld[lane], MixOp(3, la[lane], c76, lc[lane])), Rotl(a76Full, 5)),
+                        IAdd(IAdd(ld[laneIdx], MixOp(3, la[laneIdx], c76, lc[laneIdx])), Rotl(a76FullVal, 5)),
                         IAdd(BXor(w76Lane, tw76), kv));
-                    uint h3 = IAdd(Rotl(a77, 30), Cu(0x10325476u));
-                    uint highEq = BinOp(OpIEqual, tBool, BAnd(h3, pMaskHigh), pTargetHigh);
-                    uint allOk = BinOp(OpLogicalOr, tBool, isZeroHigh, highEq);
+                    return IAdd(Rotl(a77, 30), Cu(0x10325476u));
+                }
 
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
+                    uint a76Nk = IAdd(t1, BXor(schedule[lane], tw));
+
+                    b.EmitFunc(OpStore, vMatched, cFalse);
+
+                    uint lSingle = b.NewId();
+                    uint lMulti = b.NewId();
+                    uint lAfterMatch = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lAfterMatch, 0u);
+                    b.EmitFunc(OpBranchConditional, isSingleRule, lSingle, lMulti);
+
+                    // --- Single-rule 0%-overhead fast path ---
+                    b.EmitFunc(OpLabel, lSingle);
+                    uint isFullLow = BinOp(OpIEqual, tBool, pMaskLow, cAllOnes);
+                    uint eqFast = BinOp(OpIEqual, tBool, a76Nk, tLowNoK3);
+                    uint a76Single = IAdd(a76Nk, kv);
+                    uint h4Single = IAdd(Rotl(a76Single, 30), Cu(0xC3D2E1F0u));
+                    uint eqMasked = BinOp(OpIEqual, tBool, BAnd(h4Single, pMaskLow), pTargetLow);
+                    uint lowOk = b.NewId();
+                    b.EmitFunc(OpSelect, tBool, lowOk, isFullLow, eqFast, eqMasked);
+
+                    uint lSingleHitChk = b.NewId();
+                    uint lEndSingle = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lEndSingle, 0u);
+                    b.EmitFunc(OpBranchConditional, lowOk, lSingleHitChk, lEndSingle);
+
+                    b.EmitFunc(OpLabel, lSingleHitChk);
+                    uint isZeroHigh = BinOp(OpIEqual, tBool, pMaskHigh, c0);
+                    uint h3Single = ComputeH3ForLane(lane, a76Single);
+                    uint highEq = BinOp(OpIEqual, tBool, BAnd(h3Single, pMaskHigh), pTargetHigh);
+                    uint allOk = BinOp(OpLogicalOr, tBool, isZeroHigh, highEq);
+                    b.EmitFunc(OpStore, vMatched, allOk);
+                    b.EmitFunc(OpBranch, lEndSingle);
+
+                    b.EmitFunc(OpLabel, lEndSingle);
+                    b.EmitFunc(OpBranch, lAfterMatch);
+
+                    // --- Multi-rule path (2..64 rules + 1024-bit Bloom pre-filter) ---
+                    b.EmitFunc(OpLabel, lMulti);
+                    uint a76Multi = IAdd(a76Nk, kv);
+                    uint h4Multi = IAdd(Rotl(a76Multi, 30), Cu(0xC3D2E1F0u));
+                    b.EmitFunc(OpStore, vCandOk, cTrue);
+
+                    uint lBloomChk = b.NewId();
+                    uint lAfterBloom = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lAfterBloom, 0u);
+                    b.EmitFunc(OpBranchConditional, useBloomBool, lBloomChk, lAfterBloom);
+
+                    b.EmitFunc(OpLabel, lBloomChk);
+                    uint bKey = BAnd(h4Multi, commonLowMask);
+                    uint bh1 = Shr(IMul(bKey, Cu(PatternPlan.BloomHashMul1)), c22);
+                    uint bh2 = Shr(IMul(bKey, Cu(PatternPlan.BloomHashMul2)), c22);
+                    uint bit1 = LoadBloomBit(bh1);
+                    uint bit2 = LoadBloomBit(bh2);
+                    uint bloomPass = BinOp(OpINotEqual, tBool, BAnd(bit1, bit2), c0);
+                    b.EmitFunc(OpStore, vCandOk, bloomPass);
+                    b.EmitFunc(OpBranch, lAfterBloom);
+
+                    b.EmitFunc(OpLabel, lAfterBloom);
+                    uint candOkVal = b.NewId(); b.EmitFunc(OpLoad, tBool, candOkVal, vCandOk);
+                    uint lMultiScan = b.NewId();
+                    uint lEndMulti = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lEndMulti, 0u);
+                    b.EmitFunc(OpBranchConditional, candOkVal, lMultiScan, lEndMulti);
+
+                    b.EmitFunc(OpLabel, lMultiScan);
+                    b.EmitFunc(OpStore, vNeedHigh, hasZeroLowBool);
+
+                    uint lInitLowLoop = b.NewId();
+                    uint lAfterLowLoop = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lAfterLowLoop, 0u);
+                    b.EmitFunc(OpBranchConditional, notHasZeroLowBool, lInitLowLoop, lAfterLowLoop);
+
+                    b.EmitFunc(OpLabel, lInitLowLoop);
+                    b.EmitFunc(OpStore, vRuleIdx, c0);
+                    uint lLowLoopHdr = b.NewId();
+                    uint lLowLoopBody = b.NewId();
+                    uint lLowLoopHit = b.NewId();
+                    uint lLowLoopCont = b.NewId();
+                    uint lLowLoopExit = b.NewId();
+                    b.EmitFunc(OpBranch, lLowLoopHdr);
+
+                    b.EmitFunc(OpLabel, lLowLoopHdr);
+                    uint rLow = b.NewId(); b.EmitFunc(OpLoad, tU32, rLow, vRuleIdx);
+                    uint rLowCond = BinOp(OpULessThan, tBool, rLow, ruleCount);
+                    b.EmitFunc(OpLoopMerge, lLowLoopExit, lLowLoopCont, 0u);
+                    b.EmitFunc(OpBranchConditional, rLowCond, lLowLoopBody, lLowLoopExit);
+
+                    b.EmitFunc(OpLabel, lLowLoopBody);
+                    uint pRuleLow = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pRuleLow, vUbo, c4, rLow);
+                    uint ruleLowVec = b.NewId(); b.EmitFunc(OpLoad, tUVec4, ruleLowVec, pRuleLow);
+                    uint rml = Extract(ruleLowVec, 0u);
+                    uint rtl = Extract(ruleLowVec, 1u);
+                    uint lowRuleEq = BinOp(OpIEqual, tBool, BAnd(h4Multi, rml), rtl);
+                    b.EmitFunc(OpBranchConditional, lowRuleEq, lLowLoopHit, lLowLoopCont);
+
+                    b.EmitFunc(OpLabel, lLowLoopHit);
+                    b.EmitFunc(OpStore, vNeedHigh, cTrue);
+                    b.EmitFunc(OpBranch, lLowLoopExit);
+
+                    b.EmitFunc(OpLabel, lLowLoopCont);
+                    b.EmitFunc(OpStore, vRuleIdx, IAdd(rLow, c1));
+                    b.EmitFunc(OpBranch, lLowLoopHdr);
+
+                    b.EmitFunc(OpLabel, lLowLoopExit);
+                    b.EmitFunc(OpBranch, lAfterLowLoop);
+
+                    b.EmitFunc(OpLabel, lAfterLowLoop);
+                    uint needHighVal = b.NewId(); b.EmitFunc(OpLoad, tBool, needHighVal, vNeedHigh);
+                    uint lHighCheck = b.NewId();
+                    uint lEndMultiScan = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lEndMultiScan, 0u);
+                    b.EmitFunc(OpBranchConditional, needHighVal, lHighCheck, lEndMultiScan);
+
+                    b.EmitFunc(OpLabel, lHighCheck);
+                    uint h3Multi = ComputeH3ForLane(lane, a76Multi);
+                    b.EmitFunc(OpStore, vRuleIdx, c0);
+                    uint lHighLoopHdr = b.NewId();
+                    uint lHighLoopBody = b.NewId();
+                    uint lHighLoopHit = b.NewId();
+                    uint lHighLoopCont = b.NewId();
+                    uint lHighLoopExit = b.NewId();
+                    b.EmitFunc(OpBranch, lHighLoopHdr);
+
+                    b.EmitFunc(OpLabel, lHighLoopHdr);
+                    uint rHigh = b.NewId(); b.EmitFunc(OpLoad, tU32, rHigh, vRuleIdx);
+                    uint rHighCond = BinOp(OpULessThan, tBool, rHigh, ruleCount);
+                    b.EmitFunc(OpLoopMerge, lHighLoopExit, lHighLoopCont, 0u);
+                    b.EmitFunc(OpBranchConditional, rHighCond, lHighLoopBody, lHighLoopExit);
+
+                    b.EmitFunc(OpLabel, lHighLoopBody);
+                    uint pRuleFull = b.NewId(); b.EmitFunc(OpAccessChain, tPtrUboUVec4, pRuleFull, vUbo, c4, rHigh);
+                    uint ruleFullVec = b.NewId(); b.EmitFunc(OpLoad, tUVec4, ruleFullVec, pRuleFull);
+                    uint flMl = Extract(ruleFullVec, 0u);
+                    uint flTl = Extract(ruleFullVec, 1u);
+                    uint flMh = Extract(ruleFullVec, 2u);
+                    uint flTh = Extract(ruleFullVec, 3u);
+                    uint eqL = BinOp(OpIEqual, tBool, BAnd(h4Multi, flMl), flTl);
+                    uint eqH = BinOp(OpIEqual, tBool, BAnd(h3Multi, flMh), flTh);
+                    uint eqBoth = BinOp(OpLogicalAnd, tBool, eqL, eqH);
+                    b.EmitFunc(OpBranchConditional, eqBoth, lHighLoopHit, lHighLoopCont);
+
+                    b.EmitFunc(OpLabel, lHighLoopHit);
+                    b.EmitFunc(OpStore, vMatched, cTrue);
+                    b.EmitFunc(OpBranch, lHighLoopExit);
+
+                    b.EmitFunc(OpLabel, lHighLoopCont);
+                    b.EmitFunc(OpStore, vRuleIdx, IAdd(rHigh, c1));
+                    b.EmitFunc(OpBranch, lHighLoopHdr);
+
+                    b.EmitFunc(OpLabel, lHighLoopExit);
+                    b.EmitFunc(OpBranch, lEndMultiScan);
+
+                    b.EmitFunc(OpLabel, lEndMultiScan);
+                    b.EmitFunc(OpBranch, lEndMulti);
+
+                    b.EmitFunc(OpLabel, lEndMulti);
+                    b.EmitFunc(OpBranch, lAfterMatch);
+
+                    // --- Shared atomic hit storage ---
+                    b.EmitFunc(OpLabel, lAfterMatch);
+                    uint didMatch = b.NewId(); b.EmitFunc(OpLoad, tBool, didMatch, vMatched);
                     uint lStore = b.NewId();
-                    uint lEndChk = b.NewId();
-                    b.EmitFunc(OpSelectionMerge, lEndChk, 0u);
-                    b.EmitFunc(OpBranchConditional, allOk, lStore, lEndChk);
+                    uint lAfterLane = b.NewId();
+                    b.EmitFunc(OpSelectionMerge, lAfterLane, 0u);
+                    b.EmitFunc(OpBranchConditional, didMatch, lStore, lAfterLane);
 
                     b.EmitFunc(OpLabel, lStore);
                     uint slot = IMul(Cu((uint)lane), IAdd(pCap, c1));
@@ -424,9 +634,6 @@ public static class VulkanSpirvSource
                     b.EmitFunc(OpBranch, lDoneStore);
 
                     b.EmitFunc(OpLabel, lDoneStore);
-                    b.EmitFunc(OpBranch, lEndChk);
-
-                    b.EmitFunc(OpLabel, lEndChk);
                     b.EmitFunc(OpBranch, lAfterLane);
 
                     b.EmitFunc(OpLabel, lAfterLane);
@@ -492,7 +699,7 @@ public static class VulkanSpirvSource
 
         public byte[] Assemble(uint entryFnId, int workgroupSize, uint vGid)
         {
-            var words = new List<uint>(24_000)
+            var words = new List<uint>(28_000)
             {
                 SpirvMagic,
                 SpirvVersion13,

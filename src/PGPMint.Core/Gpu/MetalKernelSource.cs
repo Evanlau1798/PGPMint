@@ -1,12 +1,13 @@
 using System.Numerics;
 using System.Text;
 using PGPMint.Core.Crypto;
+using PGPMint.Core.Search;
 
 namespace PGPMint.Core.Gpu;
 
 public static class MetalKernelSource
 {
-    public const string KernelVersion = "metal-sha1-four-v2";
+    public const string KernelVersion = "metal-sha1-four-v3";
 
     private static readonly string[] PhaseMixExpressions =
     {
@@ -23,12 +24,13 @@ public static class MetalKernelSource
         TimestampXorPlan xorPlan = Sha1ScheduleHelper.SharedXorPlan;
         const string schedAccessor = "sched.";
 
-        var sb = new StringBuilder(32_768);
+        var sb = new StringBuilder(36_864);
         sb.AppendLine("#include <metal_stdlib>");
         sb.AppendLine("using namespace metal;");
         sb.AppendLine("inline uint rol(uint x, uint n) { return (x << n) | (x >> (32u - n)); }");
         sb.AppendLine("struct DispatchParam { uint first, count, maskLow, targetLow, maskHigh, targetHigh, capacity, resultMode; };");
-        sb.AppendLine($"typedef struct {{ uint w[{Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; }} ScheduleParam;");
+        sb.AppendLine($"typedef struct {{ uint header[4]; uint bloom[{PatternPlan.BloomWordCount}]; uint rules[{PatternPlan.MaxRules * 4}]; }} RuleParam;");
+        sb.AppendLine($"typedef struct {{ uint w[{Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; RuleParam ruleTable; }} ScheduleParam;");
         sb.AppendLine("typedef struct { uint a, b, c, d, e; } Sha1State;");
         sb.AppendLine();
         sb.AppendLine("#define MIX0(b, c, d) ((d) ^ ((b) & ((c) ^ (d))))");
@@ -49,6 +51,9 @@ public static class MetalKernelSource
         sb.AppendLine("    const uint first = p.first, count = p.count, maskLow = p.maskLow, targetLow = p.targetLow;");
         sb.AppendLine("    const uint maskHigh = p.maskHigh, targetHigh = p.targetHigh, capacity = p.capacity, resultMode = p.resultMode;");
         sb.AppendLine("    const uint targetLowNoK3 = rol(targetLow - 0xc3d2e1f0u, 2u) - 0xca62c1d6u;");
+        sb.AppendLine("    const uint ruleCount = sched.ruleTable.header[0];");
+        sb.AppendLine("    const uint commonLowMask = sched.ruleTable.header[1];");
+        sb.AppendLine("    const uint filterFlags = sched.ruleTable.header[2];");
         sb.AppendLine("    #pragma unroll 1");
         sb.AppendLine("    for (uint offset = gid; offset < count; offset += stride) {");
         sb.AppendLine("        const uint ts = first + offset;");
@@ -63,14 +68,28 @@ public static class MetalKernelSource
 
         sb.AppendLine("        Sha1State s0 = shared, s1 = shared, s2 = shared, s3 = shared;");
 
-        foreach (int shift in xorPlan.RequiredRotations)
+        var emittedMasks = new HashSet<uint> { 1u };
+        var xorSteps = xorPlan.Steps.ToDictionary(step => step.ResultMask);
+        void EnsureMaskEmitted(uint m)
         {
-            sb.AppendLine($"        const uint r{shift} = rol(ts, {shift}u);");
-        }
+            if (m == 0u || emittedMasks.Contains(m))
+            {
+                return;
+            }
 
-        foreach (TimestampXorStep step in xorPlan.Steps)
-        {
-            sb.AppendLine($"        const uint {MaskVarName(step.ResultMask)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            if (BitOperations.IsPow2(m))
+            {
+                int shift = BitOperations.TrailingZeroCount(m);
+                sb.AppendLine($"        const uint r{shift} = rol(ts, {shift}u);");
+                emittedMasks.Add(m);
+                return;
+            }
+
+            TimestampXorStep step = xorSteps[m];
+            EnsureMaskEmitted(step.LeftMask);
+            EnsureMaskEmitted(step.RightMask);
+            sb.AppendLine($"        const uint {MaskVarName(m)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            emittedMasks.Add(m);
         }
 
         // Round 5: shares (e + Ch + rotl(a, 5)) and rotl(b, 30) across all 4 lanes.
@@ -94,31 +113,74 @@ public static class MetalKernelSource
             int phase = t / 20;
             string mix = PhaseMixExpressions[phase];
             uint mask = masks[t];
+            EnsureMaskEmitted(mask);
 
             if (t == 75)
             {
                 string tw75 = MaskVarName(masks[75]);
-                string tw76 = MaskVarName(masks[76]);
+                uint mask76Remaining = masks[76];
+                var tw76Terms = new List<string>(4);
+                while (mask76Remaining != 0u)
+                {
+                    uint bit = mask76Remaining & (~mask76Remaining + 1u);
+                    mask76Remaining ^= bit;
+                    EnsureMaskEmitted(bit);
+                    tw76Terms.Add(MaskVarName(bit));
+                }
+                string tw76Expr = string.Join(" ^ ", tw76Terms);
                 for (int lane = 0; lane < 4; lane++)
                 {
                     string w75 = $"{schedAccessor}w[{75 * 4 + lane}]";
                     string w76 = $"{schedAccessor}w[{76 * 4 + lane}]";
                     sb.AppendLine($"        {{ const uint a76_nk = (s{lane}.e + MIX3(s{lane}.b, s{lane}.c, s{lane}.d) + rol(s{lane}.a, 5u)) + ({w75} ^ {tw75});");
-                    sb.AppendLine($"          const bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((rol(a76_nk + {schedAccessor}k[3], 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
-                    sb.AppendLine("          if (lowMatches) {");
-                    sb.AppendLine("              bool highMatches = true;");
-                    sb.AppendLine("              if (maskHigh != 0u) {");
-                    sb.AppendLine($"                  const uint a76 = a76_nk + {schedAccessor}k[3];");
-                    sb.AppendLine($"                  const uint c76 = rol(s{lane}.b, 30u);");
-                    sb.AppendLine($"                  const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rol(a76, 5u)) + (({w76} ^ {tw76}) + {schedAccessor}k[3]);");
-                    sb.AppendLine("                  const uint h3 = rol(a77, 30u) + 0x10325476u;");
-                    sb.AppendLine("                  highMatches = MATCH_STATE(h3, maskHigh, targetHigh);");
+                    sb.AppendLine("          bool matched = false;");
+                    sb.AppendLine("          if (ruleCount == 1u) {");
+                    sb.AppendLine($"              const bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((rol(a76_nk + {schedAccessor}k[3], 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
+                    sb.AppendLine("              if (lowMatches) {");
+                    sb.AppendLine("                  bool highMatches = true;");
+                    sb.AppendLine("                  if (maskHigh != 0u) {");
+                    sb.AppendLine($"                      const uint a76 = a76_nk + {schedAccessor}k[3];");
+                    sb.AppendLine($"                      const uint c76 = rol(s{lane}.b, 30u);");
+                    sb.AppendLine($"                      const uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                      const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rol(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
+                    sb.AppendLine("                      const uint h3 = rol(a77, 30u) + 0x10325476u;");
+                    sb.AppendLine("                      highMatches = MATCH_STATE(h3, maskHigh, targetHigh);");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("                  matched = highMatches;");
                     sb.AppendLine("              }");
-                    sb.AppendLine("              if (highMatches) {");
-                    sb.AppendLine($"                  device atomic_uint *out = matches + {lane}u * (capacity + 1u);");
-                    sb.AppendLine("                  const uint index = resultMode != 0u ? atomic_exchange_explicit(out, 1u, memory_order_relaxed) : atomic_fetch_add_explicit(out, 1u, memory_order_relaxed);");
-                    sb.AppendLine("                  if (index < capacity) atomic_store_explicit(out + 1u + index, ts, memory_order_relaxed);");
+                    sb.AppendLine("          } else {");
+                    sb.AppendLine($"              const uint a76 = a76_nk + {schedAccessor}k[3];");
+                    sb.AppendLine("              const uint h4 = rol(a76, 30u) + 0xc3d2e1f0u;");
+                    sb.AppendLine("              bool candidateOk = true;");
+                    sb.AppendLine("              if ((filterFlags & 2u) != 0u) {");
+                    sb.AppendLine("                  const uint key = h4 & commonLowMask;");
+                    sb.AppendLine($"                  const uint bh1 = (key * 0x{PatternPlan.BloomHashMul1:x8}u) >> 22;");
+                    sb.AppendLine($"                  const uint bh2 = (key * 0x{PatternPlan.BloomHashMul2:x8}u) >> 22;");
+                    sb.AppendLine("                  candidateOk = (((sched.ruleTable.bloom[bh1 >> 5] >> (bh1 & 31u)) & (sched.ruleTable.bloom[bh2 >> 5] >> (bh2 & 31u)) & 1u) != 0u);");
                     sb.AppendLine("              }");
+                    sb.AppendLine("              if (candidateOk) {");
+                    sb.AppendLine("                  bool needHigh = (filterFlags & 1u) != 0u;");
+                    sb.AppendLine("                  if (!needHigh) {");
+                    sb.AppendLine("                      for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("                          if ((h4 & sched.ruleTable.rules[r * 4u]) == sched.ruleTable.rules[r * 4u + 1u]) { needHigh = true; break; }");
+                    sb.AppendLine("                      }");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("                  if (needHigh) {");
+                    sb.AppendLine($"                      const uint c76 = rol(s{lane}.b, 30u);");
+                    sb.AppendLine($"                      const uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                      const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rol(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
+                    sb.AppendLine("                      const uint h3 = rol(a77, 30u) + 0x10325476u;");
+                    sb.AppendLine("                      for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("                          const uint ri = r * 4u;");
+                    sb.AppendLine("                          if (((h4 & sched.ruleTable.rules[ri]) == sched.ruleTable.rules[ri + 1u]) && ((h3 & sched.ruleTable.rules[ri + 2u]) == sched.ruleTable.rules[ri + 3u])) { matched = true; break; }");
+                    sb.AppendLine("                      }");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("          }");
+                    sb.AppendLine("          if (matched) {");
+                    sb.AppendLine($"              device atomic_uint *out = matches + {lane}u * (capacity + 1u);");
+                    sb.AppendLine("              const uint index = resultMode != 0u ? atomic_exchange_explicit(out, 1u, memory_order_relaxed) : atomic_fetch_add_explicit(out, 1u, memory_order_relaxed);");
+                    sb.AppendLine("              if (index < capacity) atomic_store_explicit(out + 1u + index, ts, memory_order_relaxed);");
                     sb.AppendLine("          } }");
                 }
                 continue;

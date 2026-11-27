@@ -85,7 +85,9 @@ public sealed class MetalDeviceTests
             KeyIdPattern.Parse(expected[^suffixLength..]));
         Assert.Contains(timestamp, result.Hits[2]);
         Assert.Equal(4L, result.HashEvaluations);
-        Assert.Equal(Sha1ScheduleHelper.PhaseConstants, session.LastSchedule![^4..]);
+        int phaseStart = MetalDevice.FourKeyCount * Sha1ScheduleHelper.ScheduleRounds;
+        Assert.Equal(Sha1ScheduleHelper.PhaseConstants, session.LastSchedule![phaseStart..(phaseStart + 4)]);
+        Assert.Equal(1u, session.LastSchedule![phaseStart + 4]);
     }
 
     [Fact]

@@ -19,6 +19,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
     private readonly nint _program;
     private readonly nint _kernel;
     private readonly nint _blockBuffer;
+    private readonly nint _ruleBuffer;
 
     private readonly nuint _groupSize;
     private readonly ulong _candidatesPerGroup;
@@ -41,6 +42,8 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
     private readonly byte[][] _cachedKeys = new byte[FourKeyCount][];
     private readonly uint[] _scheduleParamHost = new uint[ScheduleParamUints];
+    private readonly uint[] _ruleTableHost = new uint[PatternPlan.RuleTableUints];
+    private string? _cachedRuleMask;
     private bool _hasCachedKeys;
     private bool _disposed;
 
@@ -122,6 +125,15 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
                 nint blockArg = _blockBuffer;
                 CheckCl(OpenClNative.clSetKernelArg(_kernel, 0, (nuint)sizeof(nint), &blockArg), "clSetKernelArg(0)");
             }
+
+            _ruleBuffer = OpenClNative.clCreateBuffer(_context, OpenClNative.ClMemReadOnly, (nuint)(PatternPlan.RuleTableUints * sizeof(uint)), null, &err);
+            if (err != OpenClNative.ClSuccess || _ruleBuffer == 0)
+            {
+                throw new InvalidOperationException($"clCreateBuffer(rules) failed ({err}).");
+            }
+
+            nint ruleArg = _ruleBuffer;
+            CheckCl(OpenClNative.clSetKernelArg(_kernel, 10, (nuint)sizeof(nint), &ruleArg), "clSetKernelArg(10)");
         }
         catch
         {
@@ -185,6 +197,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
         PatternPlan plan = PatternPlan.From(pattern);
         UploadKeySchedulesIfNeeded(publicKeys);
+        UploadRuleTableIfNeeded(pattern.CanonicalMask, plan);
         EnsureResultsBuffer(resultCapacity);
         int distinctKeys = GpuSearchBatch.CountDistinctKeys(publicKeys);
         return GpuSearchBatch.Run(FourKeyCount, distinctKeys, startTimestamp, timestampCount, resultCapacity, resultMode, cancellationToken,
@@ -341,6 +354,24 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         _hasCachedKeys = true;
     }
 
+    private void UploadRuleTableIfNeeded(string canonicalMask, PatternPlan plan)
+    {
+        if (string.Equals(_cachedRuleMask, canonicalMask, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        plan.WriteRuleTable(_ruleTableHost);
+        fixed (uint* ptr = _ruleTableHost)
+        {
+            CheckCl(
+                OpenClNative.clEnqueueWriteBuffer(_queue, _ruleBuffer, 1, 0, (nuint)(PatternPlan.RuleTableUints * sizeof(uint)), ptr, 0, null, null),
+                "clEnqueueWriteBuffer(rules)");
+        }
+
+        _cachedRuleMask = canonicalMask;
+    }
+
     private void EnsureResultsBuffer(int capacity)
     {
         if (_resultsBuffer != 0 && _allocatedCapacity == capacity)
@@ -412,6 +443,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
         _disposed = true;
         ReleaseResultsResources();
+        if (_ruleBuffer != 0) { OpenClNative.clReleaseMemObject(_ruleBuffer); }
         if (_blockBuffer != 0) { OpenClNative.clReleaseMemObject(_blockBuffer); }
         if (_kernel != 0) { OpenClNative.clReleaseKernel(_kernel); }
         if (_program != 0) { OpenClNative.clReleaseProgram(_program); }

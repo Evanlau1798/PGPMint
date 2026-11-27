@@ -18,10 +18,12 @@ internal readonly record struct MetalDispatchParameters(
 public sealed class MetalDevice : IGpuSearchDevice
 {
     public const int FourKeyCount = 4;
+    private const int KeyAndPhaseWords = FourKeyCount * Sha1ScheduleHelper.ScheduleRounds + 4;
     private readonly IMetalSession _session;
     private readonly object _gate = new();
-    private readonly uint[] _schedule = new uint[FourKeyCount * Sha1ScheduleHelper.ScheduleRounds + 4];
+    private readonly uint[] _schedule = new uint[KeyAndPhaseWords + PatternPlan.RuleTableUints];
     private readonly byte[][] _cachedKeys = new byte[FourKeyCount][];
+    private string? _cachedRuleMask;
     private uint[] _results = [];
     private bool _disposed;
     public GpuDeviceInfo Info { get; }
@@ -39,7 +41,7 @@ public sealed class MetalDevice : IGpuSearchDevice
             KernelVersion = KernelVersion,
             KernelConfiguration = new(FourKeyCount, session.WorkgroupSize, 1, "constant-msl-v1")
         };
-        Sha1ScheduleHelper.PhaseConstants.CopyTo(_schedule, _schedule.Length - 4);
+        Sha1ScheduleHelper.PhaseConstants.CopyTo(_schedule, FourKeyCount * Sha1ScheduleHelper.ScheduleRounds);
     }
 
     public IReadOnlyList<uint>[] ScanGroup(IReadOnlyList<byte[]> publicKeys, uint startTimestamp,
@@ -72,6 +74,11 @@ public sealed class MetalDevice : IGpuSearchDevice
                 return SearchBatchResult.CancelledBeforeDispatch(FourKeyCount);
             PatternPlan plan = PatternPlan.From(pattern);
             UploadKeySchedules(publicKeys);
+            if (!string.Equals(_cachedRuleMask, pattern.CanonicalMask, StringComparison.Ordinal))
+            {
+                plan.WriteRuleTable(_schedule.AsSpan(KeyAndPhaseWords, PatternPlan.RuleTableUints));
+                _cachedRuleMask = pattern.CanonicalMask;
+            }
             int resultLength = checked(FourKeyCount * (resultCapacity + 1));
             if (_results.Length != resultLength)
                 _results = new uint[resultLength];

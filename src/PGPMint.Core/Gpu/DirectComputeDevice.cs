@@ -19,6 +19,7 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
     private const int ParamsConstantBufferBytes = SearchParametersUints * sizeof(uint);
     private const int ScheduleConstantBufferUints = (Sha1ScheduleHelper.ScheduleRounds + 1) * FourKeyCount; // 1,248 bytes (b1)
     private const int ScheduleConstantBufferBytes = ScheduleConstantBufferUints * sizeof(uint);
+    private const int RuleTableConstantBufferBytes = PatternPlan.RuleTableUints * sizeof(uint); // 1,168 bytes (b2)
 
     private static readonly object ShaderCompileLock = new();
     private static byte[]? _cachedShaderBytecode;
@@ -29,8 +30,11 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
     private readonly ID3D11ComputeShader _shader;
     private readonly ID3D11Buffer _paramsBuffer;
     private readonly ID3D11Buffer _scheduleBuffer;
+    private readonly ID3D11Buffer _ruleTableBuffer;
     private readonly uint[] _paramsStaging = new uint[SearchParametersUints];
     private readonly uint[] _scheduleStaging = new uint[ScheduleConstantBufferUints];
+    private readonly uint[] _ruleTableStaging = new uint[PatternPlan.RuleTableUints];
+    private string? _cachedRuleMask;
 
     private ID3D11Buffer? _resultsBuffer;
     private ID3D11UnorderedAccessView? _resultsUav;
@@ -95,9 +99,16 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
                 bindFlags: BindFlags.ConstantBuffer,
                 usage: ResourceUsage.Dynamic,
                 cpuAccessFlags: CpuAccessFlags.Write));
+
+            _ruleTableBuffer = _device.CreateBuffer(new BufferDescription(
+                byteWidth: RuleTableConstantBufferBytes,
+                bindFlags: BindFlags.ConstantBuffer,
+                usage: ResourceUsage.Dynamic,
+                cpuAccessFlags: CpuAccessFlags.Write));
         }
         catch
         {
+            _ruleTableBuffer?.Dispose();
             _scheduleBuffer?.Dispose();
             _paramsBuffer?.Dispose();
             _shader?.Dispose();
@@ -164,6 +175,7 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
         try
         {
             UpdateKeySchedulesIfNeeded(publicKeys);
+            UpdateRuleTableIfNeeded(pattern.CanonicalMask, plan);
             EnsureResultsBuffers(resultCapacity);
             int distinctKeys = GpuSearchBatch.CountDistinctKeys(publicKeys);
             return GpuSearchBatch.Run(FourKeyCount, distinctKeys, startTimestamp, timestampCount, resultCapacity, resultMode, cancellationToken,
@@ -214,6 +226,7 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
         _context.CSSetShader(_shader);
         _context.CSSetConstantBuffer(0, _paramsBuffer);
         _context.CSSetConstantBuffer(1, _scheduleBuffer);
+        _context.CSSetConstantBuffer(2, _ruleTableBuffer);
         _context.CSSetUnorderedAccessView(0, _resultsUav!);
         _context.Dispatch(dispatchGroups, 1, 1);
 
@@ -283,6 +296,18 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
         }
 
         _hasCachedKeys = true;
+    }
+
+    private void UpdateRuleTableIfNeeded(string canonicalMask, PatternPlan plan)
+    {
+        if (string.Equals(_cachedRuleMask, canonicalMask, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        plan.WriteRuleTable(_ruleTableStaging);
+        UploadConstantBuffer(_ruleTableBuffer, _ruleTableStaging);
+        _cachedRuleMask = canonicalMask;
     }
 
     private void EnsureResultsBuffers(int capacity)
@@ -463,6 +488,7 @@ public sealed class DirectComputeDevice : IGpuSearchDevice
         _resultsStaging = null;
         _resultsHost = null;
         _allocatedCapacity = 0;
+        _ruleTableBuffer.Dispose();
         _scheduleBuffer.Dispose();
         _paramsBuffer.Dispose();
         _shader.Dispose();

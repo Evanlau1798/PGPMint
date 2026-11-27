@@ -8,7 +8,8 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
 {
     public const int FourKeyCount = 4;
     private const uint MaxDispatchGroupsCap = 65535u;
-    private const int UboUints = (Sha1ScheduleHelper.ScheduleRounds + 1) * FourKeyCount; // 1,248 bytes
+    private const int KeyAndPhaseUints = (Sha1ScheduleHelper.ScheduleRounds + 1) * FourKeyCount; // 312 uints (1,248 bytes)
+    private const int UboUints = KeyAndPhaseUints + PatternPlan.RuleTableUints; // 604 uints (2,416 bytes)
     private const ulong UboBytes = UboUints * sizeof(uint);
     private const int PushConstantUints = 9;
 
@@ -47,6 +48,7 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
 
     private readonly byte[][] _cachedKeys = new byte[FourKeyCount][];
     private readonly uint[] _uboStaging = new uint[UboUints];
+    private string? _cachedRuleMask;
     private bool _hasCachedKeys;
     private bool _disposed;
 
