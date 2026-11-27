@@ -12,15 +12,18 @@ internal static unsafe class OpenClProgramCache
     private const int DigestHexCharacters = 64;
     private const int MaxCacheCharacters = DigestHexCharacters + 1 + 4 * ((MaxBinaryBytes + 2) / 3);
 
-    internal static (nint Program, nint Kernel, bool Cached) Create(
+    internal static (nint Program, nint MultiKernel, nint SingleKernel, bool Cached) Create(
         nint context, nint device, GpuDeviceInfo info, string cacheDirectory, bool useByValueSchedule = true)
     {
-        byte[] source = Encoding.ASCII.GetBytes(OpenClKernelSource.BuildFourKeyOpenCl(useByValueSchedule));
+        string combinedSource = OpenClKernelSource.BuildFourKeyOpenCl(useByValueSchedule)
+            + "\n"
+            + OpenClKernelSource.BuildFourKeySingleRuleKernelOnly(useByValueSchedule);
+        byte[] source = Encoding.ASCII.GetBytes(combinedSource);
         string path = CachePath(cacheDirectory, info, source);
         byte[]? binary = ReadBinary(path);
-        if (binary is not null && TryOpenBinary(context, device, binary, out nint cachedProgram, out nint cachedKernel))
+        if (binary is not null && TryOpenBinary(context, device, binary, out nint cachedProgram, out nint cachedMulti, out nint cachedSingle))
         {
-            return (cachedProgram, cachedKernel, true);
+            return (cachedProgram, cachedMulti, cachedSingle, true);
         }
 
         int error = 0;
@@ -32,7 +35,8 @@ internal static unsafe class OpenClProgramCache
             program = OpenClNative.clCreateProgramWithSource(context, 1, &sourceArgument, &sourceLength, &error);
         }
 
-        nint kernel = 0;
+        nint multiKernel = 0;
+        nint singleKernel = 0;
         try
         {
             if (error != OpenClNative.ClSuccess || program == 0)
@@ -46,27 +50,124 @@ internal static unsafe class OpenClProgramCache
                 throw new InvalidOperationException($"OpenCL kernel build failed ({error}): {ReadBuildLog(program, device)}");
             }
 
-            kernel = CreateSearchKernel(program, &error);
-            if (error != OpenClNative.ClSuccess || kernel == 0)
+            multiKernel = CreateNamedKernel(program, "search\0"u8, &error);
+            if (error != OpenClNative.ClSuccess || multiKernel == 0)
             {
-                throw new InvalidOperationException($"clCreateKernel failed ({error}).");
+                throw new InvalidOperationException($"clCreateKernel(search) failed ({error}).");
+            }
+
+            singleKernel = CreateNamedKernel(program, "search_single\0"u8, &error);
+            if (error != OpenClNative.ClSuccess || singleKernel == 0)
+            {
+                throw new InvalidOperationException($"clCreateKernel(search_single) failed ({error}).");
             }
 
             TryWriteBinary(path, program);
-            return (program, kernel, false);
+            return (program, multiKernel, singleKernel, false);
         }
         catch
         {
-            if (kernel != 0) OpenClNative.clReleaseKernel(kernel);
+            if (singleKernel != 0) OpenClNative.clReleaseKernel(singleKernel);
+            if (multiKernel != 0) OpenClNative.clReleaseKernel(multiKernel);
             if (program != 0) OpenClNative.clReleaseProgram(program);
             throw;
         }
     }
 
+    internal static (nint Program, nint Kernel) TryCreateSpecializedMultiKernel(
+        nint context,
+        nint device,
+        GpuDeviceInfo info,
+        string cacheDirectory,
+        PatternPlan plan,
+        bool useByValueSchedule)
+    {
+        string header =
+            $"typedef struct {{ uint w[{PGPMint.Core.Crypto.Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; }} ScheduleParam;\n" +
+            "typedef struct { uint a, b, c, d, e; } Sha1State;\n" +
+            "#define MIX0(b, c, d) bitselect((d), (c), (b))\n" +
+            "#define MIX1(b, c, d) ((b) ^ (c) ^ (d))\n" +
+            "#define MIX2(b, c, d) bitselect((b), (c), (b) ^ (d))\n" +
+            "#define MIX3(b, c, d) ((b) ^ (c) ^ (d))\n" +
+            "#define STEP(s, word, mix) do { \\\n" +
+            "    const uint b = (s).b, c = (s).c, d = (s).d; \\\n" +
+            "    const uint next = ((s).e + (mix) + rotate((s).a, 5u)) + (word); \\\n" +
+            "    (s).e = d; (s).d = c; (s).c = rotate(b, 30u); \\\n" +
+            "    (s).b = (s).a; (s).a = next; \\\n" +
+            "} while (0)\n\n";
+        byte[] source = Encoding.ASCII.GetBytes(header + OpenClKernelSource.BuildSpecializedMultiRuleKernelOnly(plan, useByValueSchedule));
+        string jitPath = Path.ChangeExtension(CachePath(cacheDirectory, info, source), ".cljit");
+
+        byte[]? binary = ReadBinary(jitPath);
+        if (binary is not null)
+        {
+            nint bProg = 0;
+            try
+            {
+                int bErr = 0;
+                int bStat = 0;
+                nuint bLen = (nuint)binary.Length;
+                fixed (byte* pBin = binary)
+                {
+                    byte* arg = pBin;
+                    bProg = OpenClNative.clCreateProgramWithBinary(context, 1, &device, &bLen, &arg, &bStat, &bErr);
+                }
+                if (bErr == OpenClNative.ClSuccess && bStat == OpenClNative.ClSuccess && bProg != 0 &&
+                    OpenClNative.clBuildProgram(bProg, 1, &device, null, 0, 0) == OpenClNative.ClSuccess)
+                {
+                    nint bKern = CreateNamedKernel(bProg, "search_jit\0"u8, &bErr);
+                    if (bErr == OpenClNative.ClSuccess && bKern != 0)
+                    {
+                        nint retProg = bProg;
+                        bProg = 0;
+                        return (retProg, bKern);
+                    }
+                }
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Platform lacks clCreateProgramWithBinary; fall through to source compilation.
+            }
+            finally
+            {
+                if (bProg != 0) OpenClNative.clReleaseProgram(bProg);
+            }
+        }
+
+        int err = 0;
+        nuint srcLen = (nuint)source.Length;
+        nint prog;
+        fixed (byte* pSrc = source)
+        {
+            byte* arg = pSrc;
+            prog = OpenClNative.clCreateProgramWithSource(context, 1, &arg, &srcLen, &err);
+        }
+        if (err != OpenClNative.ClSuccess || prog == 0)
+        {
+            return (0, 0);
+        }
+
+        if (OpenClNative.clBuildProgram(prog, 1, &device, null, 0, 0) != OpenClNative.ClSuccess)
+        {
+            OpenClNative.clReleaseProgram(prog);
+            return (0, 0);
+        }
+
+        nint kern = CreateNamedKernel(prog, "search_jit\0"u8, &err);
+        if (err != OpenClNative.ClSuccess || kern == 0)
+        {
+            OpenClNative.clReleaseProgram(prog);
+            return (0, 0);
+        }
+
+        TryWriteBinary(jitPath, prog);
+        return (prog, kern);
+    }
+
     private static string CachePath(string directory, GpuDeviceInfo info, byte[] source)
     {
         var identity = FormattableString.Invariant(
-            $"v1|{RuntimeInformation.ProcessArchitecture}|{info.DeviceKey}|{info.Name}|{info.DriverVersion}|{info.BackendDriverVersion}|{info.KernelVersion}|default-build-options|{Convert.ToHexString(SHA256.HashData(source))}");
+            $"v2|{RuntimeInformation.ProcessArchitecture}|{info.DeviceKey}|{info.Name}|{info.DriverVersion}|{info.BackendDriverVersion}|{info.KernelVersion}|default-build-options|{Convert.ToHexString(SHA256.HashData(source))}");
         string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return Path.Combine(directory, $"{key}.clbin");
     }
@@ -102,10 +203,11 @@ internal static unsafe class OpenClProgramCache
         }
     }
 
-    private static bool TryOpenBinary(nint context, nint device, byte[] binary, out nint program, out nint kernel)
+    private static bool TryOpenBinary(nint context, nint device, byte[] binary, out nint program, out nint multiKernel, out nint singleKernel)
     {
         program = 0;
-        kernel = 0;
+        multiKernel = 0;
+        singleKernel = 0;
         int error = 0;
         int binaryStatus = 0;
         nuint length = (nuint)binary.Length;
@@ -124,8 +226,14 @@ internal static unsafe class OpenClProgramCache
                 return false;
             }
 
-            kernel = CreateSearchKernel(program, &error);
-            accepted = error == OpenClNative.ClSuccess && kernel != 0;
+            multiKernel = CreateNamedKernel(program, "search\0"u8, &error);
+            if (error != OpenClNative.ClSuccess || multiKernel == 0)
+            {
+                return false;
+            }
+
+            singleKernel = CreateNamedKernel(program, "search_single\0"u8, &error);
+            accepted = error == OpenClNative.ClSuccess && singleKernel != 0;
             return accepted;
         }
         catch (EntryPointNotFoundException)
@@ -136,15 +244,16 @@ internal static unsafe class OpenClProgramCache
         {
             if (!accepted)
             {
-                if (kernel != 0) OpenClNative.clReleaseKernel(kernel);
+                if (singleKernel != 0) OpenClNative.clReleaseKernel(singleKernel);
+                if (multiKernel != 0) OpenClNative.clReleaseKernel(multiKernel);
                 if (program != 0) OpenClNative.clReleaseProgram(program);
             }
         }
     }
 
-    private static nint CreateSearchKernel(nint program, int* error)
+    private static nint CreateNamedKernel(nint program, ReadOnlySpan<byte> nameUtf8NullTerminated, int* error)
     {
-        fixed (byte* name = "search\0"u8)
+        fixed (byte* name = nameUtf8NullTerminated)
         {
             return OpenClNative.clCreateKernel(program, name, error);
         }

@@ -82,11 +82,11 @@ public class OpenPgpVectorTests
     }
 
     [Fact]
-    public void GpuKernelSourcesAdvertiseAndEmitV6Contracts()
+    public void GpuKernelSourcesAdvertiseAndEmitV7Contracts()
     {
-        Assert.Equal("opencl-sha1-four-v6", OpenClKernelSource.KernelVersion);
-        Assert.Equal("d3d11-sha1-four-v6", DirectComputeShaderSource.KernelVersion);
-        Assert.Equal("metal-sha1-four-v3", MetalKernelSource.KernelVersion);
+        Assert.Equal("opencl-sha1-four-v7", OpenClKernelSource.KernelVersion);
+        Assert.Equal("d3d11-sha1-four-v7", DirectComputeShaderSource.KernelVersion);
+        Assert.Equal("metal-sha1-four-v4", MetalKernelSource.KernelVersion);
 
         string openCl = OpenClKernelSource.BuildFourKeyOpenCl();
         Assert.Contains("ScheduleParam", openCl, StringComparison.Ordinal);
@@ -103,10 +103,78 @@ public class OpenPgpVectorTests
         string metal = MetalKernelSource.BuildFourKeyMetal();
         Assert.Contains("RuleParam", metal, StringComparison.Ordinal);
 
-        Assert.Equal("vulkan-sha1-four-v6", VulkanSpirvSource.KernelVersion);
+        Assert.Equal("vulkan-sha1-four-v7", VulkanSpirvSource.KernelVersion);
         byte[] spirv = VulkanSpirvSource.BuildFourKeySpirv();
+        byte[] singleSpirv = VulkanSpirvSource.BuildFourKeySingleRuleSpirv();
+        byte[] jitSpirv = VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(
+            128,
+            PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("~CAFE1234,~BEEF5678")));
+
+        foreach (byte[] mod in new[] { spirv, singleSpirv, jitSpirv })
+        {
+            ValidateSpirvStructuredControlFlow(mod);
+        }
+    }
+
+    private static void ValidateSpirvStructuredControlFlow(byte[] spirv)
+    {
         Assert.True(spirv.Length > 100 && spirv.Length % 4 == 0);
         Assert.Equal(0x07230203u, BitConverter.ToUInt32(spirv, 0));
         Assert.Equal(0x00010300u, BitConverter.ToUInt32(spirv, 4));
+
+        int wordCount = spirv.Length / 4;
+        var words = new uint[wordCount];
+        Buffer.BlockCopy(spirv, 0, words, 0, spirv.Length);
+
+        bool inFunction = false;
+        int labelCount = 0;
+        uint prevOpcode = 0;
+
+        int pos = 5;
+        while (pos < wordCount)
+        {
+            uint header = words[pos];
+            int len = (int)(header >> 16);
+            uint op = header & 0xFFFFu;
+            Assert.True(len >= 1 && pos + len <= wordCount);
+
+            if (op == 54u) // OpFunction
+            {
+                inFunction = true;
+                labelCount = 0;
+            }
+            else if (op == 56u) // OpFunctionEnd
+            {
+                inFunction = false;
+            }
+            else if (inFunction)
+            {
+                if (op == 248u) // OpLabel
+                {
+                    labelCount++;
+                }
+                else if (op == 59u) // OpVariable
+                {
+                    uint storageClass = words[pos + 3];
+                    if (storageClass == 7u) // StorageClassFunction
+                    {
+                        Assert.Equal(1, labelCount);
+                    }
+                }
+
+                if (prevOpcode is 246u or 247u) // OpLoopMerge or OpSelectionMerge
+                {
+                    Assert.True(op is 249u or 250u, $"Expected branch immediately after merge instruction, saw opcode {op}.");
+                }
+
+                if (op == 250u) // OpBranchConditional
+                {
+                    Assert.True(prevOpcode is 246u or 247u, $"OpBranchConditional must be immediately preceded by OpLoopMerge or OpSelectionMerge, saw {prevOpcode}.");
+                }
+            }
+
+            prevOpcode = op;
+            pos += len;
+        }
     }
 }

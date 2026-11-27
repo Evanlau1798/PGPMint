@@ -24,9 +24,11 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
 
     private readonly ulong _descriptorSetLayout;
     private readonly ulong _pipelineLayout;
-    private readonly ulong _shaderModule;
+    private readonly ulong _singleShaderModule;
+    private readonly ulong _multiShaderModule;
     private readonly ulong _pipelineCache;
-    private readonly ulong _pipeline;
+    private readonly ulong _singlePipeline;
+    private readonly ulong _multiPipeline;
     private readonly ulong _descriptorPool;
     private readonly ulong _descriptorSet;
     private readonly ulong _commandPool;
@@ -49,6 +51,9 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
     private readonly byte[][] _cachedKeys = new byte[FourKeyCount][];
     private readonly uint[] _uboStaging = new uint[UboUints];
     private string? _cachedRuleMask;
+    private string? _cachedJitMultiMask;
+    private ulong _jitMultiShaderModule;
+    private ulong _jitMultiPipeline;
     private bool _hasCachedKeys;
     private bool _disposed;
 
@@ -157,7 +162,7 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
             CheckVk(VulkanNative.vkCreatePipelineLayout(_device, &plci, 0, &pl), "vkCreatePipelineLayout");
             _pipelineLayout = pl;
 
-            (_shaderModule, _pipelineCache, _pipeline, LoadedPipelineCache) = VulkanPipelineCache.CreateComputePipeline(
+            (_singleShaderModule, _multiShaderModule, _pipelineCache, _singlePipeline, _multiPipeline, LoadedPipelineCache) = VulkanPipelineCache.CreateComputePipelines(
                 _device, Info, adapter, (int)_workgroupSize, _pipelineLayout, cacheDirectory);
 
             var poolSizes = stackalloc VulkanNative.VkDescriptorPoolSize[2];
@@ -287,11 +292,15 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
         if (_uboMapped != 0) { VulkanNative.vkUnmapMemory(_device, _uboMemory); }
         if (_uboBuffer != 0) { VulkanNative.vkDestroyBuffer(_device, _uboBuffer, 0); }
         if (_uboMemory != 0) { VulkanNative.vkFreeMemory(_device, _uboMemory, 0); }
-        if (_pipeline != 0) { VulkanNative.vkDestroyPipeline(_device, _pipeline, 0); }
+        if (_jitMultiPipeline != 0) { VulkanNative.vkDestroyPipeline(_device, _jitMultiPipeline, 0); }
+        if (_jitMultiShaderModule != 0) { VulkanNative.vkDestroyShaderModule(_device, _jitMultiShaderModule, 0); }
+        if (_singlePipeline != 0) { VulkanNative.vkDestroyPipeline(_device, _singlePipeline, 0); }
+        if (_multiPipeline != 0) { VulkanNative.vkDestroyPipeline(_device, _multiPipeline, 0); }
         if (_pipelineLayout != 0) { VulkanNative.vkDestroyPipelineLayout(_device, _pipelineLayout, 0); }
         if (_descriptorSetLayout != 0) { VulkanNative.vkDestroyDescriptorSetLayout(_device, _descriptorSetLayout, 0); }
         if (_pipelineCache != 0) { VulkanNative.vkDestroyPipelineCache(_device, _pipelineCache, 0); }
-        if (_shaderModule != 0) { VulkanNative.vkDestroyShaderModule(_device, _shaderModule, 0); }
+        if (_multiShaderModule != 0) { VulkanNative.vkDestroyShaderModule(_device, _multiShaderModule, 0); }
+        if (_singleShaderModule != 0) { VulkanNative.vkDestroyShaderModule(_device, _singleShaderModule, 0); }
         if (_device != 0) { VulkanNative.vkDestroyDevice(_device, 0); }
         if (_instance != 0) { VulkanNative.vkDestroyInstance(_instance, 0); }
     }

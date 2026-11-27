@@ -109,9 +109,10 @@ public sealed unsafe partial class VulkanDevice
         bool preferCached)
     {
         uint hostVisibleCoherent = VulkanNative.VkMemoryPropertyHostVisibleBit | VulkanNative.VkMemoryPropertyHostCoherentBit;
+        uint deviceLocalHostVisibleCoherent = VulkanNative.VkMemoryPropertyDeviceLocalBit | hostVisibleCoherent;
         uint[] candidates = preferCached
             ? [hostVisibleCoherent | VulkanNative.VkMemoryPropertyHostCachedBit, hostVisibleCoherent, VulkanNative.VkMemoryPropertyHostVisibleBit]
-            : [hostVisibleCoherent, VulkanNative.VkMemoryPropertyHostVisibleBit];
+            : [deviceLocalHostVisibleCoherent, hostVisibleCoherent, VulkanNative.VkMemoryPropertyHostVisibleBit];
 
         foreach (uint desired in candidates)
         {

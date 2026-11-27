@@ -7,7 +7,7 @@ namespace PGPMint.Core.Gpu;
 
 public static class OpenClKernelSource
 {
-    public const string KernelVersion = "opencl-sha1-four-v6";
+    public const string KernelVersion = "opencl-sha1-four-v7";
 
     private static readonly string[] PhaseMixExpressions =
     {
@@ -25,7 +25,7 @@ public static class OpenClKernelSource
         string schedAccessor = useByValueSchedule ? "sched." : "sched->";
         string schedParamDecl = useByValueSchedule ? "const ScheduleParam sched" : "__constant ScheduleParam *sched";
 
-        var sb = new StringBuilder(36_864);
+        var sb = new StringBuilder(40_960);
         sb.AppendLine($"typedef struct {{ uint w[{Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; }} ScheduleParam;");
         sb.AppendLine($"typedef struct {{ uint header[4]; uint bloom[{PatternPlan.BloomWordCount}]; uint rules[{PatternPlan.MaxRules * 4}]; }} RuleParam;");
         sb.AppendLine("typedef struct { uint a, b, c, d, e; } Sha1State;");
@@ -41,18 +41,63 @@ public static class OpenClKernelSource
         sb.AppendLine("    (s).b = (s).a; (s).a = next; \\");
         sb.AppendLine("} while (0)");
         sb.AppendLine();
-        sb.AppendLine("#define MATCH_STATE(a, m, t) ((m) == 0xffffffffu ? (a) == (t) : (((a) & (m)) == (t)))");
-        sb.AppendLine();
         sb.AppendLine($"__kernel void search({schedParamDecl}, __global uint *matches,");
         sb.AppendLine("                     uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode,");
         sb.AppendLine("                     __constant RuleParam *ruleTable) {");
         sb.AppendLine("    const uint stride = get_global_size(0);");
         sb.AppendLine("    const uint targetLowNoK3 = rotate(targetLow - 0xc3d2e1f0u, 2u) - 0xca62c1d6u;");
+        sb.AppendLine("    const uint targetHighNoK3 = rotate(targetHigh - 0x10325476u, 2u) - 0xca62c1d6u;");
         sb.AppendLine("    const uint ruleCount = ruleTable->header[0];");
         sb.AppendLine("    const uint commonLowMask = ruleTable->header[1];");
-        sb.AppendLine("    const uint filterFlags = ruleTable->header[2];");
+        sb.AppendLine("    const uint headerFlags = ruleTable->header[2];");
+        sb.AppendLine("    const uint sliceBounds = ruleTable->header[3];");
+        sb.AppendLine("    const uint filterFlags = headerFlags & 0xffffu;");
+        sb.AppendLine("    const uint pureHighNibMask = headerFlags >> 16;");
+        sb.AppendLine("    const uint pureHighEnd = sliceBounds & 0xffu;");
+        sb.AppendLine("    const uint broadEnd = (sliceBounds >> 8) & 0xffu;");
+        sb.AppendLine("    const uint broadNibMask = sliceBounds >> 16;");
         sb.AppendLine("    #pragma unroll 1");
         sb.AppendLine("    for (uint offset = get_global_id(0); offset < count; offset += stride) {");
+
+        EmitSha1Body(sb, templateFixed, masks, xorPlan, schedAccessor, includeMultiRule: true);
+
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    internal static string BuildFourKeySingleRuleKernelOnly(bool useByValueSchedule = true)
+    {
+        uint[] templateFixed = Sha1ScheduleHelper.TemplateFixedSchedule;
+        uint[] masks = Sha1ScheduleHelper.TimestampMasks;
+        TimestampXorPlan xorPlan = Sha1ScheduleHelper.SharedXorPlan;
+        string schedAccessor = useByValueSchedule ? "sched." : "sched->";
+        string schedParamDecl = useByValueSchedule ? "const ScheduleParam sched" : "__constant ScheduleParam *sched";
+
+        var sb = new StringBuilder(32_768);
+        sb.AppendLine($"__kernel void search_single({schedParamDecl}, __global uint *matches,");
+        sb.AppendLine("                            uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode) {");
+        sb.AppendLine("    const uint stride = get_global_size(0);");
+        sb.AppendLine("    const uint targetLowNoK3 = rotate(targetLow - 0xc3d2e1f0u, 2u) - 0xca62c1d6u;");
+        sb.AppendLine("    const uint targetHighNoK3 = rotate(targetHigh - 0x10325476u, 2u) - 0xca62c1d6u;");
+        sb.AppendLine("    #pragma unroll 1");
+        sb.AppendLine("    for (uint offset = get_global_id(0); offset < count; offset += stride) {");
+
+        EmitSha1Body(sb, templateFixed, masks, xorPlan, schedAccessor, includeMultiRule: false);
+
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static void EmitSha1Body(
+        StringBuilder sb,
+        uint[] templateFixed,
+        uint[] masks,
+        TimestampXorPlan xorPlan,
+        string schedAccessor,
+        bool includeMultiRule)
+    {
         sb.AppendLine("        const uint ts = first + offset;");
         sb.AppendLine("        Sha1State shared = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};");
 
@@ -125,11 +170,34 @@ public static class OpenClKernelSource
                     tw76Terms.Add(MaskVarName(bit));
                 }
                 string tw76Expr = string.Join(" ^ ", tw76Terms);
+
                 for (int lane = 0; lane < 4; lane++)
                 {
                     string w75 = $"{schedAccessor}w[{75 * 4 + lane}]";
                     string w76 = $"{schedAccessor}w[{76 * 4 + lane}]";
                     sb.AppendLine($"        {{ const uint a76_nk = (s{lane}.e + MIX3(s{lane}.b, s{lane}.c, s{lane}.d) + rotate(s{lane}.a, 5u)) + ({w75} ^ {tw75});");
+
+                    if (!includeMultiRule)
+                    {
+                        sb.AppendLine($"          const bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((rotate(a76_nk + {schedAccessor}k[3], 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
+                        sb.AppendLine("          if (lowMatches) {");
+                        sb.AppendLine("              bool highMatches = true;");
+                        sb.AppendLine("              if (maskHigh != 0u) {");
+                        sb.AppendLine($"                  const uint a76 = a76_nk + {schedAccessor}k[3];");
+                        sb.AppendLine($"                  const uint c76 = rotate(s{lane}.b, 30u);");
+                        sb.AppendLine($"                  const uint tw76 = {tw76Expr};");
+                        sb.AppendLine($"                  const uint a77_nk = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + ({w76} ^ tw76);");
+                        sb.AppendLine($"                  highMatches = maskHigh == 0xffffffffu ? (a77_nk == targetHighNoK3) : (((rotate(a77_nk + {schedAccessor}k[3], 30u) + 0x10325476u) & maskHigh) == targetHigh);");
+                        sb.AppendLine("              }");
+                        sb.AppendLine("              if (highMatches) {");
+                        sb.AppendLine($"                  __global uint *out = matches + {lane}u * (capacity + 1u);");
+                        sb.AppendLine("                  const uint index = resultMode != 0u ? atomic_cmpxchg(out, 0u, 1u) : atomic_inc(out);");
+                        sb.AppendLine("                  if (index < capacity) out[1u + index] = ts;");
+                        sb.AppendLine("              }");
+                        sb.AppendLine("          } }");
+                        continue;
+                    }
+
                     sb.AppendLine("          bool matched = false;");
                     sb.AppendLine("          if (ruleCount == 1u) {");
                     sb.AppendLine($"              const bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((rotate(a76_nk + {schedAccessor}k[3], 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
@@ -139,41 +207,294 @@ public static class OpenClKernelSource
                     sb.AppendLine($"                      const uint a76 = a76_nk + {schedAccessor}k[3];");
                     sb.AppendLine($"                      const uint c76 = rotate(s{lane}.b, 30u);");
                     sb.AppendLine($"                      const uint tw76 = {tw76Expr};");
-                    sb.AppendLine($"                      const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
-                    sb.AppendLine("                      const uint h3 = rotate(a77, 30u) + 0x10325476u;");
-                    sb.AppendLine("                      highMatches = MATCH_STATE(h3, maskHigh, targetHigh);");
+                    sb.AppendLine($"                      const uint a77_nk = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + ({w76} ^ tw76);");
+                    sb.AppendLine($"                      highMatches = maskHigh == 0xffffffffu ? (a77_nk == targetHighNoK3) : (((rotate(a77_nk + {schedAccessor}k[3], 30u) + 0x10325476u) & maskHigh) == targetHigh);");
                     sb.AppendLine("                  }");
                     sb.AppendLine("                  matched = highMatches;");
                     sb.AppendLine("              }");
                     sb.AppendLine("          } else {");
                     sb.AppendLine($"              const uint a76 = a76_nk + {schedAccessor}k[3];");
                     sb.AppendLine("              const uint h4 = rotate(a76, 30u) + 0xc3d2e1f0u;");
-                    sb.AppendLine("              bool candidateOk = true;");
-                    sb.AppendLine("              if ((filterFlags & 2u) != 0u) {");
-                    sb.AppendLine("                  const uint key = h4 & commonLowMask;");
-                    sb.AppendLine($"                  const uint bh1 = (key * 0x{PatternPlan.BloomHashMul1:x8}u) >> 22;");
-                    sb.AppendLine($"                  const uint bh2 = (key * 0x{PatternPlan.BloomHashMul2:x8}u) >> 22;");
-                    sb.AppendLine("                  candidateOk = (((ruleTable->bloom[bh1 >> 5] >> (bh1 & 31u)) & (ruleTable->bloom[bh2 >> 5] >> (bh2 & 31u)) & 1u) != 0u);");
-                    sb.AppendLine("              }");
-                    sb.AppendLine("              if (candidateOk) {");
-                    sb.AppendLine("                  bool needHigh = (filterFlags & 1u) != 0u;");
-                    sb.AppendLine("                  if (!needHigh) {");
-                    sb.AppendLine("                      for (uint r = 0u; r < ruleCount; r++) {");
-                    sb.AppendLine("                          if ((h4 & ruleTable->rules[r * 4u]) == ruleTable->rules[r * 4u + 1u]) { needHigh = true; break; }");
+                    sb.AppendLine("              bool broadLowOk = false;");
+                    sb.AppendLine("              if (broadEnd > pureHighEnd) {");
+                    sb.AppendLine("                  const bool nibOk = ((filterFlags & 4u) == 0u) || (((broadNibMask >> (h4 >> 28)) & 1u) != 0u);");
+                    sb.AppendLine("                  if (nibOk) {");
+                    sb.AppendLine("                      for (uint r = pureHighEnd; r < broadEnd; r++) {");
+                    sb.AppendLine("                          if ((h4 & ruleTable->rules[r * 4u]) == ruleTable->rules[r * 4u + 1u]) { broadLowOk = true; break; }");
                     sb.AppendLine("                      }");
                     sb.AppendLine("                  }");
-                    sb.AppendLine("                  if (needHigh) {");
-                    sb.AppendLine($"                      const uint c76 = rotate(s{lane}.b, 30u);");
-                    sb.AppendLine($"                      const uint tw76 = {tw76Expr};");
-                    sb.AppendLine($"                      const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
-                    sb.AppendLine("                      const uint h3 = rotate(a77, 30u) + 0x10325476u;");
-                    sb.AppendLine("                      for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("              bool narrowLowOk = false;");
+                    sb.AppendLine("              if (ruleCount > broadEnd) {");
+                    sb.AppendLine("                  bool candidateOk = true;");
+                    sb.AppendLine("                  if ((filterFlags & 2u) != 0u) {");
+                    sb.AppendLine("                      const uint key = h4 & commonLowMask;");
+                    sb.AppendLine($"                      const uint bh1 = (key * 0x{PatternPlan.BloomHashMul1:x8}u) >> 22;");
+                    sb.AppendLine($"                      const uint bh2 = (key * 0x{PatternPlan.BloomHashMul2:x8}u) >> 22;");
+                    sb.AppendLine("                      candidateOk = (((ruleTable->bloom[bh1 >> 5] >> (bh1 & 31u)) & (ruleTable->bloom[bh2 >> 5] >> (bh2 & 31u)) & 1u) != 0u);");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("                  if (candidateOk) {");
+                    sb.AppendLine("                      for (uint r = broadEnd; r < ruleCount; r++) {");
+                    sb.AppendLine("                          if ((h4 & ruleTable->rules[r * 4u]) == ruleTable->rules[r * 4u + 1u]) { narrowLowOk = true; break; }");
+                    sb.AppendLine("                      }");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("              if ((pureHighEnd > 0u) || broadLowOk || narrowLowOk) {");
+                    sb.AppendLine($"                  const uint c76 = rotate(s{lane}.b, 30u);");
+                    sb.AppendLine($"                  const uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                  const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
+                    sb.AppendLine("                  const uint h3 = rotate(a77, 30u) + 0x10325476u;");
+                    sb.AppendLine("                  if ((pureHighEnd > 0u) && (((filterFlags & 8u) == 0u) || (((pureHighNibMask >> (h3 >> 28)) & 1u) != 0u))) {");
+                    sb.AppendLine("                      for (uint r = 0u; r < pureHighEnd; r++) {");
+                    sb.AppendLine("                          const uint ri = r * 4u;");
+                    sb.AppendLine("                          if ((h3 & ruleTable->rules[ri + 2u]) == ruleTable->rules[ri + 3u]) { matched = true; break; }");
+                    sb.AppendLine("                      }");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("                  if (!matched && broadLowOk) {");
+                    sb.AppendLine("                      for (uint r = pureHighEnd; r < broadEnd; r++) {");
+                    sb.AppendLine("                          const uint ri = r * 4u;");
+                    sb.AppendLine("                          if (((h4 & ruleTable->rules[ri]) == ruleTable->rules[ri + 1u]) && ((h3 & ruleTable->rules[ri + 2u]) == ruleTable->rules[ri + 3u])) { matched = true; break; }");
+                    sb.AppendLine("                      }");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("                  if (!matched && narrowLowOk) {");
+                    sb.AppendLine("                      for (uint r = broadEnd; r < ruleCount; r++) {");
                     sb.AppendLine("                          const uint ri = r * 4u;");
                     sb.AppendLine("                          if (((h4 & ruleTable->rules[ri]) == ruleTable->rules[ri + 1u]) && ((h3 & ruleTable->rules[ri + 2u]) == ruleTable->rules[ri + 3u])) { matched = true; break; }");
                     sb.AppendLine("                      }");
                     sb.AppendLine("                  }");
                     sb.AppendLine("              }");
                     sb.AppendLine("          }");
+                    sb.AppendLine("          if (matched) {");
+                    sb.AppendLine($"              __global uint *out = matches + {lane}u * (capacity + 1u);");
+                    sb.AppendLine("              const uint index = resultMode != 0u ? atomic_cmpxchg(out, 0u, 1u) : atomic_inc(out);");
+                    sb.AppendLine("              if (index < capacity) out[1u + index] = ts;");
+                    sb.AppendLine("          } }");
+                }
+                continue;
+            }
+
+            for (int lane = 0; lane < 4; lane++)
+            {
+                string baseExpr = t is 14 or 15
+                    ? $"0x{templateFixed[t]:x8}u"
+                    : $"{schedAccessor}w[{t * 4 + lane}]";
+                string wordExpr = mask == 0u
+                    ? baseExpr
+                    : $"(({baseExpr} ^ {MaskVarName(mask)}) + {schedAccessor}k[{phase}])";
+                sb.AppendLine($"        STEP(s{lane}, {wordExpr}, {mix});");
+            }
+        }
+    }
+
+    internal static string BuildSpecializedMultiRuleKernelOnly(PatternPlan plan, bool useByValueSchedule = true)
+    {
+        uint[] templateFixed = Sha1ScheduleHelper.TemplateFixedSchedule;
+        uint[] masks = Sha1ScheduleHelper.TimestampMasks;
+        TimestampXorPlan xorPlan = Sha1ScheduleHelper.SharedXorPlan;
+        string schedAccessor = useByValueSchedule ? "sched." : "sched->";
+        string schedParamDecl = useByValueSchedule ? "const ScheduleParam sched" : "__constant ScheduleParam *sched";
+
+        KeyIdRule[] rules = plan.Rules;
+        KeyIdRule[] pureHigh = rules.Where(static r => r.MaskLow == 0u).ToArray();
+        KeyIdRule[] fullLow = rules.Where(static r => r.MaskLow == 0xFFFFFFFFu).ToArray();
+        KeyIdRule[] partialLow = rules.Where(static r => r.MaskLow != 0u && r.MaskLow != 0xFFFFFFFFu).ToArray();
+
+        bool needsH4 = partialLow.Length > 0;
+        bool anyRuleNeedsH3 = rules.Any(static r => r.MaskHigh != 0u);
+        bool pureNeedsCookedH3 = pureHigh.Any(static r => r.MaskHigh != 0u && r.MaskHigh != 0xFFFFFFFFu);
+
+        static uint FoldNoK3(uint targetWord, uint iv) =>
+            unchecked(BitOperations.RotateLeft(unchecked(targetWord - iv), 2) - 0xCA62C1D6u);
+
+        var sb = new StringBuilder(49_152);
+        sb.AppendLine($"__kernel void search_jit({schedParamDecl}, __global uint *matches,");
+        sb.AppendLine("                         uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode) {");
+        sb.AppendLine("    const uint stride = get_global_size(0);");
+        sb.AppendLine("    #pragma unroll 1");
+        sb.AppendLine("    for (uint offset = get_global_id(0); offset < count; offset += stride) {");
+        sb.AppendLine("        const uint ts = first + offset;");
+        sb.AppendLine("        Sha1State shared = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};");
+
+        for (int t = 0; t < 5; t++)
+        {
+            string mix = PhaseMixExpressions[t / 20];
+            string word = t == 1 ? $"(ts + {schedAccessor}k[0])" : $"0x{templateFixed[t]:x8}u";
+            sb.AppendLine($"        STEP(shared, {word}, {mix});");
+        }
+
+        sb.AppendLine("        Sha1State s0 = shared, s1 = shared, s2 = shared, s3 = shared;");
+
+        var emittedMasks = new HashSet<uint> { 1u };
+        var xorSteps = xorPlan.Steps.ToDictionary(step => step.ResultMask);
+        void EnsureMaskEmitted(uint m)
+        {
+            if (m == 0u || emittedMasks.Contains(m)) return;
+            if (BitOperations.IsPow2(m))
+            {
+                int shift = BitOperations.TrailingZeroCount(m);
+                sb.AppendLine($"        const uint r{shift} = rotate(ts, {shift}u);");
+                emittedMasks.Add(m);
+                return;
+            }
+            TimestampXorStep step = xorSteps[m];
+            EnsureMaskEmitted(step.LeftMask);
+            EnsureMaskEmitted(step.RightMask);
+            sb.AppendLine($"        const uint {MaskVarName(m)} = {MaskVarName(step.LeftMask)} ^ {MaskVarName(step.RightMask)};");
+            emittedMasks.Add(m);
+        }
+
+        sb.AppendLine("        const uint base5 = (shared.e + MIX0(shared.b, shared.c, shared.d)) + rotate(shared.a, 5u);");
+        sb.AppendLine("        const uint c5 = rotate(shared.b, 30u);");
+        for (int lane = 0; lane < 4; lane++)
+        {
+            sb.AppendLine($"        s{lane}.e = shared.d; s{lane}.d = shared.c; s{lane}.c = c5; s{lane}.b = shared.a; s{lane}.a = base5 + {schedAccessor}w[{5 * 4 + lane}];");
+        }
+
+        sb.AppendLine("        const uint base6 = s0.e + MIX0(s0.b, s0.c, s0.d);");
+        sb.AppendLine("        const uint c6 = rotate(s0.b, 30u);");
+        for (int lane = 0; lane < 4; lane++)
+        {
+            sb.AppendLine($"        {{ const uint nx = (base6 + rotate(s{lane}.a, 5u)) + {schedAccessor}w[{6 * 4 + lane}]; s{lane}.e = s{lane}.d; s{lane}.d = s{lane}.c; s{lane}.c = c6; s{lane}.b = s{lane}.a; s{lane}.a = nx; }}");
+        }
+
+        for (int t = 7; t < Sha1ScheduleHelper.ScheduleRounds - 1; t++)
+        {
+            int phase = t / 20;
+            string mix = PhaseMixExpressions[phase];
+            uint mask = masks[t];
+            EnsureMaskEmitted(mask);
+
+            if (t == 75)
+            {
+                string tw75 = MaskVarName(masks[75]);
+                string tw76Expr = "0u";
+                if (anyRuleNeedsH3)
+                {
+                    uint rem76 = masks[76];
+                    var terms76 = new List<string>(4);
+                    while (rem76 != 0u)
+                    {
+                        uint bit = rem76 & (~rem76 + 1u);
+                        rem76 ^= bit;
+                        EnsureMaskEmitted(bit);
+                        terms76.Add(MaskVarName(bit));
+                    }
+                    tw76Expr = string.Join(" ^ ", terms76);
+                }
+
+                static string HighCheckExpr(KeyIdRule r, string h3Var) =>
+                    r.MaskHigh == 0u
+                        ? "1"
+                        : r.MaskHigh == 0xFFFFFFFFu
+                            ? $"(a77_nk == 0x{FoldNoK3(r.TargetHigh, 0x10325476u):x8}u)"
+                            : $"(({h3Var} & 0x{r.MaskHigh:x8}u) == 0x{r.TargetHigh:x8}u)";
+
+                KeyIdRule[][] lowGroups = fullLow.Length > 0
+                    ? new[] { fullLow }.Concat(
+                        partialLow
+                            .GroupBy(static r => r.MaskLow)
+                            .OrderByDescending(static g => BitOperations.PopCount(g.Key))
+                            .Select(static g => g.ToArray()))
+                        .ToArray()
+                    : partialLow
+                        .GroupBy(static r => r.MaskLow)
+                        .OrderByDescending(static g => BitOperations.PopCount(g.Key))
+                        .Select(static g => g.ToArray())
+                        .ToArray();
+
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    string w75 = $"{schedAccessor}w[{75 * 4 + lane}]";
+                    string w76 = $"{schedAccessor}w[{76 * 4 + lane}]";
+                    sb.AppendLine($"        {{ const uint a76_nk = (s{lane}.e + MIX3(s{lane}.b, s{lane}.c, s{lane}.d) + rotate(s{lane}.a, 5u)) + ({w75} ^ {tw75});");
+                    sb.AppendLine("          bool matched = false;");
+
+                    bool computedA76 = false;
+                    if (needsH4 || pureHigh.Length > 0)
+                    {
+                        sb.AppendLine($"          const uint a76 = a76_nk + {schedAccessor}k[3];");
+                        computedA76 = true;
+                    }
+                    if (needsH4)
+                    {
+                        sb.AppendLine("          const uint h4 = rotate(a76, 30u) + 0xc3d2e1f0u;");
+                    }
+
+                    bool computedA77 = false;
+                    bool computedH3 = false;
+                    bool hasPriorCheck = false;
+                    if (pureHigh.Length > 0)
+                    {
+                        sb.AppendLine($"          const uint c76 = rotate(s{lane}.b, 30u);");
+                        sb.AppendLine($"          const uint a77_nk = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + ({w76} ^ ({tw76Expr}));");
+                        computedA77 = true;
+                        if (pureNeedsCookedH3)
+                        {
+                            sb.AppendLine($"          const uint h3 = rotate(a77_nk + {schedAccessor}k[3], 30u) + 0x10325476u;");
+                            computedH3 = true;
+                        }
+                        string pureExpr = string.Join(" | ", pureHigh.Select(static r => HighCheckExpr(r, "h3")));
+                        sb.AppendLine($"          matched = ({pureExpr}) != 0;");
+                        hasPriorCheck = true;
+                    }
+
+                    foreach (KeyIdRule[] grp in lowGroups)
+                    {
+                        bool isFullLowGrp = grp[0].MaskLow == 0xFFFFFFFFu;
+                        uint mLow = grp[0].MaskLow;
+                        sb.Append("          { ");
+                        if (!isFullLowGrp)
+                        {
+                            sb.Append($"const uint hm = h4 & 0x{mLow:x8}u; ");
+                        }
+
+                        var gateTerms = new List<string>(grp.Length);
+                        foreach (KeyIdRule r in grp)
+                        {
+                            gateTerms.Add(isFullLowGrp
+                                ? $"(a76_nk == 0x{FoldNoK3(r.TargetLow, 0xC3D2E1F0u):x8}u)"
+                                : $"(hm == 0x{r.TargetLow:x8}u)");
+                        }
+                        string gateExpr = $"({string.Join(" | ", gateTerms.Distinct())}) != 0";
+                        string prefix = hasPriorCheck ? "!matched && " : string.Empty;
+                        hasPriorCheck = true;
+                        sb.AppendLine($"if ({prefix}({gateExpr})) {{");
+
+                        bool grpNeedsA77 = grp.Any(static r => r.MaskHigh != 0u);
+                        bool grpNeedsCookedH3 = grp.Any(static r => r.MaskHigh != 0u && r.MaskHigh != 0xFFFFFFFFu);
+                        if (grpNeedsA77 && !computedA77)
+                        {
+                            if (!computedA76)
+                            {
+                                sb.AppendLine($"              const uint a76 = a76_nk + {schedAccessor}k[3];");
+                            }
+                            sb.AppendLine($"              const uint c76 = rotate(s{lane}.b, 30u);");
+                            sb.AppendLine($"              const uint a77_nk = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rotate(a76, 5u)) + ({w76} ^ ({tw76Expr}));");
+                        }
+                        if (grpNeedsCookedH3 && !computedH3)
+                        {
+                            sb.AppendLine($"              const uint h3 = rotate(a77_nk + {schedAccessor}k[3], 30u) + 0x10325476u;");
+                        }
+
+                        if (grp.Length == 1)
+                        {
+                            sb.AppendLine($"              matched = ({HighCheckExpr(grp[0], "h3")}) != 0;");
+                        }
+                        else
+                        {
+                            var bodyTerms = new List<string>(grp.Length);
+                            foreach (KeyIdRule r in grp)
+                            {
+                                string lc = isFullLowGrp
+                                    ? $"(a76_nk == 0x{FoldNoK3(r.TargetLow, 0xC3D2E1F0u):x8}u)"
+                                    : $"(hm == 0x{r.TargetLow:x8}u)";
+                                bodyTerms.Add(r.MaskHigh == 0u ? lc : $"({lc} & {HighCheckExpr(r, "h3")})");
+                            }
+                            sb.AppendLine($"              matched = ({string.Join(" | ", bodyTerms)}) != 0;");
+                        }
+                        sb.AppendLine("          } }");
+                    }
+
                     sb.AppendLine("          if (matched) {");
                     sb.AppendLine($"              __global uint *out = matches + {lane}u * (capacity + 1u);");
                     sb.AppendLine("              const uint index = resultMode != 0u ? atomic_cmpxchg(out, 0u, 1u) : atomic_inc(out);");

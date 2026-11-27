@@ -60,6 +60,7 @@ public sealed unsafe partial class VulkanDevice
 
         PatternPlan plan = PatternPlan.From(pattern);
         UploadUboIfNeeded(publicKeys, pattern.CanonicalMask, plan);
+        EnsureJitMultiPipeline(pattern.CanonicalMask, plan);
         EnsureResultsBuffer(resultCapacity);
         int distinctKeys = GpuSearchBatch.CountDistinctKeys(publicKeys);
         return GpuSearchBatch.Run(FourKeyCount, distinctKeys, startTimestamp, timestampCount, resultCapacity, resultMode, cancellationToken,
@@ -123,7 +124,10 @@ public sealed unsafe partial class VulkanDevice
                 0, 0, 0, 0);
         }
 
-        VulkanNative.vkCmdBindPipeline(_commandBuffer, VulkanNative.VkPipelineBindPointCompute, _pipeline);
+        ulong activePipeline = plan.IsMultiRule
+            ? (_jitMultiPipeline != 0 ? _jitMultiPipeline : _multiPipeline)
+            : _singlePipeline;
+        VulkanNative.vkCmdBindPipeline(_commandBuffer, VulkanNative.VkPipelineBindPointCompute, activePipeline);
         ulong dset = _descriptorSet;
         VulkanNative.vkCmdBindDescriptorSets(_commandBuffer, VulkanNative.VkPipelineBindPointCompute, _pipelineLayout, 0, 1, &dset, 0, null);
 
@@ -250,7 +254,7 @@ public sealed unsafe partial class VulkanDevice
             _cachedRuleMask = canonicalMask;
         }
 
-        _uboStaging.AsSpan().CopyTo(new Span<uint>((void*)_uboMapped, UboUints));
+            _uboStaging.AsSpan().CopyTo(new Span<uint>((void*)_uboMapped, UboUints));
         if (!_uboCoherent)
         {
             var flushRange = new VulkanNative.VkMappedMemoryRange
@@ -262,6 +266,36 @@ public sealed unsafe partial class VulkanDevice
             };
             CheckVk(VulkanNative.vkFlushMappedMemoryRanges(_device, 1, &flushRange), "vkFlushMappedMemoryRanges(ubo)");
         }
+    }
+
+    private void EnsureJitMultiPipeline(string canonicalMask, PatternPlan plan)
+    {
+        if (!plan.IsMultiRule)
+        {
+            return;
+        }
+
+        if (string.Equals(_cachedJitMultiMask, canonicalMask, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_jitMultiPipeline != 0)
+        {
+            VulkanNative.vkDestroyPipeline(_device, _jitMultiPipeline, 0);
+            _jitMultiPipeline = 0;
+        }
+
+        if (_jitMultiShaderModule != 0)
+        {
+            VulkanNative.vkDestroyShaderModule(_device, _jitMultiShaderModule, 0);
+            _jitMultiShaderModule = 0;
+        }
+
+        _cachedJitMultiMask = null;
+        (_jitMultiShaderModule, _jitMultiPipeline) = VulkanPipelineCache.CreateSpecializedMultiPipeline(
+            _device, _pipelineCache, _pipelineLayout, (int)_workgroupSize, plan);
+        _cachedJitMultiMask = canonicalMask;
     }
 
 }

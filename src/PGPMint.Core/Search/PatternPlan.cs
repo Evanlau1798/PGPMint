@@ -13,23 +13,37 @@ internal readonly record struct PatternPlan(
     uint CommonLowMask,
     uint FilterFlags,
     uint[] BloomWords,
-    KeyIdRule[] Rules)
+    KeyIdRule[] Rules,
+    int PureHighEnd = 0,
+    int BroadEnd = 0,
+    uint NarrowCommonLowMask = 0u,
+    ushort PureHighNibble15Mask = 0,
+    ushort BroadNibble7Mask = 0)
 {
     public const int MaxRules = KeyIdPattern.MaxExpandedRules; // 64
     public const int BloomWordCount = 32; // 1024-bit Bloom filter (8 uvec4)
-    public const int RuleTableHeaderUints = 4; // 1 uvec4: ruleCount, commonLowMask, filterFlags, reserved
+    public const int RuleTableHeaderUints = 4; // 1 uvec4: ruleCount, effectiveBloomLowMask, flags|pureHighNibMask, sliceBounds|broadNibMask
     public const int RuleTableUints = RuleTableHeaderUints + BloomWordCount + MaxRules * 4; // 292 uints = 73 uvec4 = 1,168 bytes
     public const int RuleTableVec4Count = RuleTableUints / 4; // 73
     public const uint BloomHashMul1 = 0x9E3779B1u;
     public const uint BloomHashMul2 = 0x85EBCA77u;
     public const uint FlagHasZeroLowMask = 1u;
     public const uint FlagUseBloom = 2u;
+    public const uint FlagUseBroadNibbleMask = 4u;
+    public const uint FlagUsePureHighNibbleMask = 8u;
 
     private const uint LowInitialWord = 0xC3D2E1F0u;
+    private const uint HighInitialWord = 0x10325476u;
+
+    internal uint HighTargetExactNoK3 => unchecked(
+        BitOperations.RotateLeft(unchecked(HighTarget - HighInitialWord), 2)
+        - Sha1ScheduleHelper.PhaseConstants[3]);
 
     internal bool IsMultiRule => RuleCount > 1;
     internal bool HasAnyZeroLowMask => (FilterFlags & FlagHasZeroLowMask) != 0u;
     internal bool UseBloom => (FilterFlags & FlagUseBloom) != 0u;
+    internal bool UseBroadNibbleMask => (FilterFlags & FlagUseBroadNibbleMask) != 0u;
+    internal bool UsePureHighNibbleMask => (FilterFlags & FlagUsePureHighNibbleMask) != 0u;
 
     internal static PatternPlan From(KeyIdPattern pattern)
     {
@@ -40,32 +54,109 @@ internal readonly record struct PatternPlan(
         ArgumentOutOfRangeException.ThrowIfLessThan(ruleCount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ruleCount, MaxRules);
 
-        var rules = new KeyIdRule[ruleCount];
+        if (ruleCount == 1)
+        {
+            KeyIdRule single = sourceRules[0];
+            ValidateRule(single);
+            bool zeroLow = single.MaskLow == 0u;
+            int pureEnd = zeroLow ? 1 : 0;
+            int brdEnd = zeroLow || BitOperations.PopCount(single.MaskLow) <= 8 ? 1 : 0;
+            uint singleNoK3 = unchecked(
+                BitOperations.RotateLeft(unchecked(single.TargetLow - LowInitialWord), 2)
+                - Sha1ScheduleHelper.PhaseConstants[3]);
+
+            return new PatternPlan(
+                LowMask: single.MaskLow,
+                LowTarget: single.TargetLow,
+                HighMask: single.MaskHigh,
+                HighTarget: single.TargetHigh,
+                LowTargetExactNoK3: singleNoK3,
+                RuleCount: 1,
+                CommonLowMask: single.MaskLow,
+                FilterFlags: zeroLow ? FlagHasZeroLowMask : 0u,
+                BloomWords: new uint[BloomWordCount],
+                Rules: [single],
+                PureHighEnd: pureEnd,
+                BroadEnd: brdEnd,
+                NarrowCommonLowMask: brdEnd == 0 ? single.MaskLow : 0u);
+        }
+
+        // Partition multi-rule tables into 3 contiguous slices:
+        //   Slice 0 [0 .. PureHighEnd):          MaskLow == 0 (pure prefix rules)
+        //   Slice 1 [PureHighEnd .. BroadEnd):   0 < PopCount(MaskLow) <= 8 (1..2 hex nibbles in H4)
+        //   Slice 2 [BroadEnd .. RuleCount):     PopCount(MaskLow) >= 12 (>=3 hex nibbles in H4, Bloom-eligible)
+        var slice0 = new List<KeyIdRule>();
+        var slice1 = new List<KeyIdRule>();
+        var slice2 = new List<KeyIdRule>();
         uint commonLowMask = 0xFFFFFFFFu;
-        bool hasAnyZeroLow = false;
 
         for (int i = 0; i < ruleCount; i++)
         {
             KeyIdRule r = sourceRules[i];
             ValidateRule(r);
-            rules[i] = r;
+            commonLowMask &= r.MaskLow;
+
             if (r.MaskLow == 0u)
             {
-                hasAnyZeroLow = true;
+                slice0.Add(r);
             }
-            commonLowMask &= r.MaskLow;
+            else if (BitOperations.PopCount(r.MaskLow) <= 8)
+            {
+                slice1.Add(r);
+            }
+            else
+            {
+                slice2.Add(r);
+            }
+        }
+
+        var rules = new KeyIdRule[ruleCount];
+        slice0.CopyTo(rules, 0);
+        slice1.CopyTo(rules, slice0.Count);
+        slice2.CopyTo(rules, slice0.Count + slice1.Count);
+
+        int pureHighEnd = slice0.Count;
+        int broadEnd = slice0.Count + slice1.Count;
+        bool hasAnyZeroLow = pureHighEnd > 0;
+        uint flags = hasAnyZeroLow ? FlagHasZeroLowMask : 0u;
+
+        ushort pureHighNibMask = 0;
+        if (slice0.Count > 0 && slice0.All(static r => (r.MaskHigh & 0xF0000000u) == 0xF0000000u))
+        {
+            flags |= FlagUsePureHighNibbleMask;
+            foreach (KeyIdRule r in slice0)
+            {
+                pureHighNibMask |= (ushort)(1u << (int)(r.TargetHigh >> 28));
+            }
+        }
+
+        ushort broadNibMask = 0;
+        if (slice1.Count > 0 && slice1.All(static r => (r.MaskLow & 0xF0000000u) == 0xF0000000u))
+        {
+            flags |= FlagUseBroadNibbleMask;
+            foreach (KeyIdRule r in slice1)
+            {
+                broadNibMask |= (ushort)(1u << (int)(r.TargetLow >> 28));
+            }
+        }
+
+        uint narrowCommonLowMask = 0u;
+        if (slice2.Count > 0)
+        {
+            narrowCommonLowMask = 0xFFFFFFFFu;
+            foreach (KeyIdRule r in slice2)
+            {
+                narrowCommonLowMask &= r.MaskLow;
+            }
         }
 
         uint[] bloom = new uint[BloomWordCount];
-        uint flags = hasAnyZeroLow ? FlagHasZeroLowMask : 0u;
-
-        // Enable the 1024-bit Round-75 Bloom filter when all rules share at least 1 common nibble in H4.
-        if (ruleCount > 1 && !hasAnyZeroLow && commonLowMask != 0u)
+        if (slice2.Count >= 2 && narrowCommonLowMask != 0u)
         {
             flags |= FlagUseBloom;
-            for (int i = 0; i < ruleCount; i++)
+            foreach (KeyIdRule r in slice2)
             {
-                uint key = rules[i].TargetLow & commonLowMask;
+                uint key = r.TargetLow & narrowCommonLowMask;
                 uint h1 = (unchecked(key * BloomHashMul1) >> 22) & 1023u;
                 uint h2 = (unchecked(key * BloomHashMul2) >> 22) & 1023u;
                 bloom[h1 >> 5] |= 1u << (int)(h1 & 31u);
@@ -88,7 +179,12 @@ internal readonly record struct PatternPlan(
             CommonLowMask: commonLowMask,
             FilterFlags: flags,
             BloomWords: bloom,
-            Rules: rules);
+            Rules: rules,
+            PureHighEnd: pureHighEnd,
+            BroadEnd: broadEnd,
+            NarrowCommonLowMask: narrowCommonLowMask,
+            PureHighNibble15Mask: pureHighNibMask,
+            BroadNibble7Mask: broadNibMask);
     }
 
     internal void WriteRuleTable(Span<uint> destination)
@@ -100,9 +196,9 @@ internal readonly record struct PatternPlan(
 
         destination[..RuleTableUints].Clear();
         destination[0] = (uint)RuleCount;
-        destination[1] = CommonLowMask;
-        destination[2] = FilterFlags;
-        destination[3] = 0u;
+        destination[1] = UseBloom ? NarrowCommonLowMask : CommonLowMask;
+        destination[2] = FilterFlags | ((uint)PureHighNibble15Mask << 16);
+        destination[3] = (uint)PureHighEnd | ((uint)BroadEnd << 8) | ((uint)BroadNibble7Mask << 16);
 
         BloomWords.AsSpan().CopyTo(destination.Slice(RuleTableHeaderUints, BloomWordCount));
 

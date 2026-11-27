@@ -14,12 +14,18 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
     private readonly nint _deviceId;
     private readonly bool _supportsFillBuffer;
     private readonly bool _useByValueSchedule;
+    private readonly string _effectiveCacheDirectory;
     private readonly nint _context;
     private readonly nint _queue;
     private readonly nint _program;
     private readonly nint _kernel;
+    private readonly nint _singleKernel;
     private readonly nint _blockBuffer;
     private readonly nint _ruleBuffer;
+
+    private string? _cachedJitMultiMask;
+    private nint _jitMultiProgram;
+    private nint _jitMultiKernel;
 
     private readonly nuint _groupSize;
     private readonly ulong _candidatesPerGroup;
@@ -30,6 +36,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
     private int _allocatedCapacity;
     private bool _counterMayBeDirty = true;
 
+    private nint _lastActiveKernel;
     private bool _hasLastScalarArgs;
     private uint _lastFirstArg;
     private uint _lastCountArg;
@@ -102,14 +109,20 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
                 KernelVersion = OpenClKernelSource.KernelVersion
             };
 
-            (_program, _kernel, LoadedProgramBinary) = OpenClProgramCache.Create(
+            _effectiveCacheDirectory = workgroupSize == DefaultWorkgroupSize
+                ? programCacheDirectory
+                : Path.Combine(programCacheDirectory, $"wg{workgroupSize}");
+
+            (_program, _kernel, _singleKernel, LoadedProgramBinary) = OpenClProgramCache.Create(
                 _context, deviceId, normalizedInfo,
-                workgroupSize == DefaultWorkgroupSize ? programCacheDirectory : Path.Combine(programCacheDirectory, $"wg{workgroupSize}"),
+                _effectiveCacheDirectory,
                 _useByValueSchedule);
 
             nuint kernelMaxGroup = DefaultWorkgroupSize;
+            nuint singleMaxGroup = DefaultWorkgroupSize;
             OpenClNative.clGetKernelWorkGroupInfo(_kernel, deviceId, OpenClNative.ClKernelWorkGroupSize, (nuint)sizeof(nuint), &kernelMaxGroup, null);
-            GpuKernelConfiguration configuration = ConfigurationFor(kernelMaxGroup, _useByValueSchedule, workgroupSize);
+            OpenClNative.clGetKernelWorkGroupInfo(_singleKernel, deviceId, OpenClNative.ClKernelWorkGroupSize, (nuint)sizeof(nuint), &singleMaxGroup, null);
+            GpuKernelConfiguration configuration = ConfigurationFor(Math.Min(kernelMaxGroup, singleMaxGroup), _useByValueSchedule, workgroupSize);
             _groupSize = (nuint)configuration.WorkgroupSize;
             Info = normalizedInfo with { KernelConfiguration = configuration };
             _candidatesPerGroup = (ulong)_groupSize * (info.IsDiscrete ? 32UL : 8UL);
@@ -124,6 +137,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
                 nint blockArg = _blockBuffer;
                 CheckCl(OpenClNative.clSetKernelArg(_kernel, 0, (nuint)sizeof(nint), &blockArg), "clSetKernelArg(0)");
+                CheckCl(OpenClNative.clSetKernelArg(_singleKernel, 0, (nuint)sizeof(nint), &blockArg), "clSetKernelArg(single,0)");
             }
 
             _ruleBuffer = OpenClNative.clCreateBuffer(_context, OpenClNative.ClMemReadOnly, (nuint)(PatternPlan.RuleTableUints * sizeof(uint)), null, &err);
@@ -196,8 +210,15 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         }
 
         PatternPlan plan = PatternPlan.From(pattern);
+        if (plan.IsMultiRule)
+        {
+            EnsureJitMultiKernel(pattern.CanonicalMask, plan);
+            if (_jitMultiKernel == 0)
+            {
+                UploadRuleTableIfNeeded(pattern.CanonicalMask, plan);
+            }
+        }
         UploadKeySchedulesIfNeeded(publicKeys);
-        UploadRuleTableIfNeeded(pattern.CanonicalMask, plan);
         EnsureResultsBuffer(resultCapacity);
         int distinctKeys = GpuSearchBatch.CountDistinctKeys(publicKeys);
         return GpuSearchBatch.Run(FourKeyCount, distinctKeys, startTimestamp, timestampCount, resultCapacity, resultMode, cancellationToken,
@@ -248,19 +269,24 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         uint capArg = (uint)capacity;
         uint modeArg = (uint)resultMode;
 
-        if (!_hasLastScalarArgs)
+        nint activeKernel = plan.IsMultiRule
+            ? (_jitMultiKernel != 0 ? _jitMultiKernel : _kernel)
+            : _singleKernel;
+
+        if (!_hasLastScalarArgs || activeKernel != _lastActiveKernel)
         {
             nint resultsArg = _resultsBuffer;
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 1, (nuint)sizeof(nint), &resultsArg), "clSetKernelArg(1)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 2, sizeof(uint), &firstArg), "clSetKernelArg(2)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 3, sizeof(uint), &countArg), "clSetKernelArg(3)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 4, sizeof(uint), &lowMaskArg), "clSetKernelArg(4)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 5, sizeof(uint), &lowTargetArg), "clSetKernelArg(5)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 6, sizeof(uint), &highMaskArg), "clSetKernelArg(6)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 7, sizeof(uint), &highTargetArg), "clSetKernelArg(7)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 8, sizeof(uint), &capArg), "clSetKernelArg(8)");
-            CheckCl(OpenClNative.clSetKernelArg(_kernel, 9, sizeof(uint), &modeArg), "clSetKernelArg(9)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 1, (nuint)sizeof(nint), &resultsArg), "clSetKernelArg(1)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 2, sizeof(uint), &firstArg), "clSetKernelArg(2)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 3, sizeof(uint), &countArg), "clSetKernelArg(3)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 4, sizeof(uint), &lowMaskArg), "clSetKernelArg(4)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 5, sizeof(uint), &lowTargetArg), "clSetKernelArg(5)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 6, sizeof(uint), &highMaskArg), "clSetKernelArg(6)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 7, sizeof(uint), &highTargetArg), "clSetKernelArg(7)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 8, sizeof(uint), &capArg), "clSetKernelArg(8)");
+            CheckCl(OpenClNative.clSetKernelArg(activeKernel, 9, sizeof(uint), &modeArg), "clSetKernelArg(9)");
             _hasLastScalarArgs = true;
+            _lastActiveKernel = activeKernel;
             _lastFirstArg = firstArg;
             _lastCountArg = countArg;
             _lastLowMaskArg = lowMaskArg;
@@ -272,21 +298,21 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         }
         else
         {
-            if (firstArg != _lastFirstArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 2, sizeof(uint), &firstArg), "clSetKernelArg(2)"); _lastFirstArg = firstArg; }
-            if (countArg != _lastCountArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 3, sizeof(uint), &countArg), "clSetKernelArg(3)"); _lastCountArg = countArg; }
-            if (lowMaskArg != _lastLowMaskArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 4, sizeof(uint), &lowMaskArg), "clSetKernelArg(4)"); _lastLowMaskArg = lowMaskArg; }
-            if (lowTargetArg != _lastLowTargetArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 5, sizeof(uint), &lowTargetArg), "clSetKernelArg(5)"); _lastLowTargetArg = lowTargetArg; }
-            if (highMaskArg != _lastHighMaskArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 6, sizeof(uint), &highMaskArg), "clSetKernelArg(6)"); _lastHighMaskArg = highMaskArg; }
-            if (highTargetArg != _lastHighTargetArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 7, sizeof(uint), &highTargetArg), "clSetKernelArg(7)"); _lastHighTargetArg = highTargetArg; }
-            if (capArg != _lastCapacityArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 8, sizeof(uint), &capArg), "clSetKernelArg(8)"); _lastCapacityArg = capArg; }
-            if (modeArg != _lastModeArg) { CheckCl(OpenClNative.clSetKernelArg(_kernel, 9, sizeof(uint), &modeArg), "clSetKernelArg(9)"); _lastModeArg = modeArg; }
+            if (firstArg != _lastFirstArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 2, sizeof(uint), &firstArg), "clSetKernelArg(2)"); _lastFirstArg = firstArg; }
+            if (countArg != _lastCountArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 3, sizeof(uint), &countArg), "clSetKernelArg(3)"); _lastCountArg = countArg; }
+            if (lowMaskArg != _lastLowMaskArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 4, sizeof(uint), &lowMaskArg), "clSetKernelArg(4)"); _lastLowMaskArg = lowMaskArg; }
+            if (lowTargetArg != _lastLowTargetArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 5, sizeof(uint), &lowTargetArg), "clSetKernelArg(5)"); _lastLowTargetArg = lowTargetArg; }
+            if (highMaskArg != _lastHighMaskArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 6, sizeof(uint), &highMaskArg), "clSetKernelArg(6)"); _lastHighMaskArg = highMaskArg; }
+            if (highTargetArg != _lastHighTargetArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 7, sizeof(uint), &highTargetArg), "clSetKernelArg(7)"); _lastHighTargetArg = highTargetArg; }
+            if (capArg != _lastCapacityArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 8, sizeof(uint), &capArg), "clSetKernelArg(8)"); _lastCapacityArg = capArg; }
+            if (modeArg != _lastModeArg) { CheckCl(OpenClNative.clSetKernelArg(activeKernel, 9, sizeof(uint), &modeArg), "clSetKernelArg(9)"); _lastModeArg = modeArg; }
         }
 
         ulong groups = Math.Max(1UL, ((ulong)timestampCount + _candidatesPerGroup - 1UL) / _candidatesPerGroup);
         nuint globalSize = (nuint)(groups * _groupSize);
         nuint localSize = _groupSize;
 
-        CheckCl(OpenClNative.clEnqueueNDRangeKernel(_queue, _kernel, 1, null, &globalSize, &localSize, 0, null, null), "clEnqueueNDRangeKernel");
+        CheckCl(OpenClNative.clEnqueueNDRangeKernel(_queue, activeKernel, 1, null, &globalSize, &localSize, 0, null, null), "clEnqueueNDRangeKernel");
 
         uint[] readback = _resultsHost!;
         uint* readPtr = (uint*)_resultsHostPin.AddrOfPinnedObject();
@@ -339,6 +365,11 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
             if (_useByValueSchedule)
             {
                 CheckCl(OpenClNative.clSetKernelArg(_kernel, 0, (nuint)ScheduleParamBytes, ptr), "clSetKernelArg(0)");
+                CheckCl(OpenClNative.clSetKernelArg(_singleKernel, 0, (nuint)ScheduleParamBytes, ptr), "clSetKernelArg(single,0)");
+                if (_jitMultiKernel != 0)
+                {
+                    CheckCl(OpenClNative.clSetKernelArg(_jitMultiKernel, 0, (nuint)ScheduleParamBytes, ptr), "clSetKernelArg(jit,0)");
+                }
             }
             else
             {
@@ -352,6 +383,71 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         }
 
         _hasCachedKeys = true;
+    }
+
+    private void EnsureJitMultiKernel(string canonicalMask, PatternPlan plan)
+    {
+        if (string.Equals(_cachedJitMultiMask, canonicalMask, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_jitMultiKernel != 0) { OpenClNative.clReleaseKernel(_jitMultiKernel); _jitMultiKernel = 0; }
+        if (_jitMultiProgram != 0) { OpenClNative.clReleaseProgram(_jitMultiProgram); _jitMultiProgram = 0; }
+        _lastActiveKernel = 0;
+        _cachedJitMultiMask = null;
+
+        (nint jitProg, nint jitKern) = OpenClProgramCache.TryCreateSpecializedMultiKernel(
+            _context, _deviceId, Info, _effectiveCacheDirectory, plan, _useByValueSchedule);
+
+        if (jitKern != 0)
+        {
+            nuint jitMaxGroup = 0;
+            int wgErr = OpenClNative.clGetKernelWorkGroupInfo(
+                jitKern, _deviceId, OpenClNative.ClKernelWorkGroupSize, (nuint)sizeof(nuint), &jitMaxGroup, null);
+            if (wgErr != OpenClNative.ClSuccess || jitMaxGroup < _groupSize)
+            {
+                OpenClNative.clReleaseKernel(jitKern);
+                if (jitProg != 0) OpenClNative.clReleaseProgram(jitProg);
+                if (wgErr == OpenClNative.ClDeviceNotAvailable)
+                {
+                    CheckCl(wgErr, "clGetKernelWorkGroupInfo(jit)");
+                }
+                _cachedJitMultiMask = canonicalMask;
+                return;
+            }
+
+            int argErr = OpenClNative.ClSuccess;
+            if (!_useByValueSchedule)
+            {
+                nint blockArg = _blockBuffer;
+                argErr = OpenClNative.clSetKernelArg(jitKern, 0, (nuint)sizeof(nint), &blockArg);
+            }
+            else if (_hasCachedKeys)
+            {
+                fixed (uint* ptr = _scheduleParamHost)
+                {
+                    argErr = OpenClNative.clSetKernelArg(jitKern, 0, (nuint)ScheduleParamBytes, ptr);
+                }
+            }
+
+            if (argErr != OpenClNative.ClSuccess)
+            {
+                OpenClNative.clReleaseKernel(jitKern);
+                if (jitProg != 0) OpenClNative.clReleaseProgram(jitProg);
+                if (argErr == OpenClNative.ClDeviceNotAvailable)
+                {
+                    CheckCl(argErr, "clSetKernelArg(jit,0)");
+                }
+                _cachedJitMultiMask = canonicalMask;
+                return;
+            }
+
+            _jitMultiProgram = jitProg;
+            _jitMultiKernel = jitKern;
+        }
+
+        _cachedJitMultiMask = canonicalMask;
     }
 
     private void UploadRuleTableIfNeeded(string canonicalMask, PatternPlan plan)
@@ -445,6 +541,9 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         ReleaseResultsResources();
         if (_ruleBuffer != 0) { OpenClNative.clReleaseMemObject(_ruleBuffer); }
         if (_blockBuffer != 0) { OpenClNative.clReleaseMemObject(_blockBuffer); }
+        if (_jitMultiKernel != 0) { OpenClNative.clReleaseKernel(_jitMultiKernel); }
+        if (_jitMultiProgram != 0) { OpenClNative.clReleaseProgram(_jitMultiProgram); }
+        if (_singleKernel != 0) { OpenClNative.clReleaseKernel(_singleKernel); }
         if (_kernel != 0) { OpenClNative.clReleaseKernel(_kernel); }
         if (_program != 0) { OpenClNative.clReleaseProgram(_program); }
         if (_queue != 0) { OpenClNative.clReleaseCommandQueue(_queue); }

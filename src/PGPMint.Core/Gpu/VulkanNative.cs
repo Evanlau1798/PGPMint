@@ -43,6 +43,7 @@ internal static unsafe partial class VulkanNative
     public const uint VkBufferUsageUniformBufferBit = 0x00000010u;
     public const uint VkBufferUsageStorageBufferBit = 0x00000020u;
 
+    public const uint VkMemoryPropertyDeviceLocalBit = 0x00000001u;
     public const uint VkMemoryPropertyHostVisibleBit = 0x00000002u;
     public const uint VkMemoryPropertyHostCoherentBit = 0x00000004u;
     public const uint VkMemoryPropertyHostCachedBit = 0x00000008u;
