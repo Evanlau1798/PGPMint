@@ -15,7 +15,7 @@ internal static class CurveCommand
 
     internal static async Task<int> RunAsync(IGpuBackend backend, IReadOnlyList<GpuDeviceInfo> infos, CommandLine options)
     {
-        KeyIdPattern pattern = KeyIdPattern.Parse(options.Get("pattern") ?? "1145141919810114");
+        KeyIdPattern pattern = options.ParsePattern("1145141919810114");
         int settleSec = options.Number("settle-seconds", 3);
         int measureSec = options.Number("measure-seconds", 5);
         string? outCsv = options.Get("out-csv");
@@ -276,7 +276,8 @@ internal static class CurveCommand
 
                 if (vaultStore is not null)
                 {
-                    vaultStore.SaveMatch(w.Keys[lane].PrivateSeed, w.Keys[lane].PublicKey, ts, fp, pattern.CanonicalMask, w.Device.Info.Name, out _);
+                    string matchedMask = pattern.FindMatchingRule(kid)?.CanonicalMask ?? pattern.CanonicalMask;
+                    vaultStore.SaveMatch(w.Keys[lane].PrivateSeed, w.Keys[lane].PublicKey, ts, fp, matchedMask, w.Device.Info.Name, out _);
                 }
 
                 w.RotateKeys();

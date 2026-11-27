@@ -43,9 +43,11 @@ internal static class HostSnapshotMapper
 
         string appVersion = typeof(HostSession).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
         PowerTier effectiveTier = coordinator?.SelectedTier ?? state.PowerTier ?? PowerTier.Max;
+        string targetRaw = state.TargetInput ?? string.Empty;
+        KeyIdPattern.TryParse(targetRaw, out KeyIdPattern? parsedPattern, out _);
         var settingsDto = new HostSettingsDto(
             HasCompletedSetup: state.HasCompletedSetup,
-            TargetInput: state.TargetInput ?? string.Empty,
+            TargetInput: targetRaw,
             Language: string.IsNullOrWhiteSpace(state.Language) ? "auto" : state.Language,
             AutoPauseOnHit: coordinator?.AutoPauseOnHit ?? state.AutoPauseOnHit,
             MinimizeToTrayOnClose: state.MinimizeToTrayOnClose,
@@ -53,7 +55,10 @@ internal static class HostSnapshotMapper
         {
             MaxGpuTemperatureCelsius = coordinator?.MaxGpuTemperatureCelsius ?? state.MaxGpuTemperatureCelsius,
             MinCreationTimestamp = coordinator?.MinCreationTimestamp ?? state.MinCreationTimestamp,
-            MaxCreationTimestamp = coordinator?.MaxCreationTimestamp ?? state.MaxCreationTimestamp
+            MaxCreationTimestamp = coordinator?.MaxCreationTimestamp ?? state.MaxCreationTimestamp,
+            MatchAnywhereInKeyId = parsedPattern?.MatchAnywhereInKeyId ?? false,
+            FormattedTargetPreview = parsedPattern?.FormattedDisplay,
+            EffectiveRuleCount = parsedPattern?.EffectiveRuleCount ?? 1
         };
 
         return new HostStatusSnapshot(

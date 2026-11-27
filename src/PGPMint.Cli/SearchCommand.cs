@@ -11,7 +11,7 @@ internal static class SearchCommand
 {
     internal static async Task<int> RunAsync(IGpuBackend backend, IReadOnlyList<GpuDeviceInfo> devices, CommandLine options)
     {
-        var pattern = KeyIdPattern.Parse(options.Get("pattern")!);
+        var pattern = options.ParsePattern();
         PowerTier? requestedTier = options.Get("tier") is { } rawTier ? CommandLine.ParseTier(rawTier) : null;
         int? maxTemp = options.Has("max-temp") ? options.Number("max-temp", 0) : null;
         bool keepRunning = options.Has("keep-running");

@@ -28,6 +28,9 @@ public sealed record HostSettingsDto(
     public int? MaxGpuTemperatureCelsius { get; init; }
     public uint? MinCreationTimestamp { get; init; }
     public uint? MaxCreationTimestamp { get; init; }
+    public bool MatchAnywhereInKeyId { get; init; }
+    public string? FormattedTargetPreview { get; init; }
+    public int EffectiveRuleCount { get; init; } = 1;
 }
 
 public sealed record HostDeviceDto(
@@ -133,13 +136,14 @@ public sealed record ApplySettingsParams(
     int? MaxGpuTemperatureCelsius = null,
     uint? MinCreationTimestamp = null,
     uint? MaxCreationTimestamp = null,
-    bool? ClearTimestampRange = null);
+    bool? ClearTimestampRange = null,
+    bool? MatchAnywhereInKeyId = null);
 
 public sealed record SetPowerTierParams(string? Tier);
 
 public sealed record SetDeviceEnabledParams(string? DeviceKey, bool Enabled);
 
-public sealed record TargetParams(string? TargetInput = null);
+public sealed record TargetParams(string? TargetInput = null, bool? MatchAnywhereInKeyId = null);
 
 public sealed record RecordIdParams(string? RecordId);
 

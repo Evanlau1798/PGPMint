@@ -175,4 +175,22 @@ public sealed class CommandLineTests
         Assert.Throws<ArgumentException>(() =>
             CommandLine.Parse(["export", "--key", "0123456789ABCDEF", "--name", "Alice", "--output", "./out", "--expires", "1999-01-01"]));
     }
+
+    [Fact]
+    public void SearchSupportsRepeatedPatternFlagsCommaSeparatedAndAnywhereSliding()
+    {
+        var repeated = CommandLine.Parse([
+            "search", "--pattern", "DEADBEEF", "--pattern", "CAFEBABE", "--anywhere"
+        ]);
+        Assert.True(repeated.Has("anywhere"));
+        var parsed = repeated.ParsePattern();
+        Assert.True(parsed.MatchAnywhereInKeyId);
+        Assert.Equal(18, parsed.EffectiveRuleCount); // 9 + 9 sliding positions in 16-hex Key ID
+        Assert.Equal("~DEADBEEF,CAFEBABE", parsed.Suffix);
+
+        var comma = CommandLine.Parse(["benchmark", "--pattern", "1145141919810", "--anywhere"]);
+        var parsedComma = comma.ParsePattern();
+        Assert.Equal(4, parsedComma.EffectiveRuleCount);
+        Assert.True(parsedComma.MatchAnywhereInKeyId);
+    }
 }

@@ -123,10 +123,20 @@ public sealed class HostSession(
         MultiGpuCoordinator coordinator = RequireCoordinator();
         KeyIdPattern? parsedTarget = null;
 
-        if (input.TargetInput is not null)
+        if (input.TargetInput is not null || input.MatchAnywhereInKeyId is not null)
         {
-            parsedTarget = KeyIdPattern.Parse(input.TargetInput);
             AppPersistedState current = _stateStore.Load();
+            string rawTarget = input.TargetInput ?? current.TargetInput;
+            if (input.MatchAnywhereInKeyId is bool explicitAnywhere)
+            {
+                (string[] entries, _) = KeyIdPattern.SplitSerializedInput(rawTarget);
+                parsedTarget = KeyIdPattern.Parse(entries, explicitAnywhere);
+            }
+            else
+            {
+                parsedTarget = KeyIdPattern.Parse(rawTarget);
+            }
+
             bool targetChanged = !string.Equals(current.TargetInput, parsedTarget.Suffix, StringComparison.OrdinalIgnoreCase);
             if (targetChanged && coordinator.CurrentState is not (CoordinatorState.Idle or CoordinatorState.Faulted))
                 throw new InvalidOperationException("Stop search to edit target.");
@@ -183,11 +193,13 @@ public sealed class HostSession(
         return BuildStatusSnapshot();
     }
 
-    public async Task<HostStatusSnapshot> StartSearchAsync(string? targetInput)
+    public async Task<HostStatusSnapshot> StartSearchAsync(string? targetInput, bool? matchAnywhere = null)
     {
         MultiGpuCoordinator coordinator = RequireCoordinator();
         string raw = string.IsNullOrWhiteSpace(targetInput) ? _stateStore.Load().TargetInput : targetInput;
-        KeyIdPattern pattern = KeyIdPattern.Parse(raw);
+        KeyIdPattern pattern = matchAnywhere is bool explicitAnywhere
+            ? KeyIdPattern.Parse(KeyIdPattern.SplitSerializedInput(raw).Entries, explicitAnywhere)
+            : KeyIdPattern.Parse(raw);
         _stateStore.Update(s =>
         {
             s.TargetInput = pattern.Suffix;
@@ -216,11 +228,13 @@ public sealed class HostSession(
         return BuildStatusSnapshot();
     }
 
-    public async Task<HostStatusSnapshot> RecalibrateAsync(string? targetInput)
+    public async Task<HostStatusSnapshot> RecalibrateAsync(string? targetInput, bool? matchAnywhere = null)
     {
         MultiGpuCoordinator coordinator = RequireCoordinator();
         string raw = string.IsNullOrWhiteSpace(targetInput) ? _stateStore.Load().TargetInput : targetInput;
-        KeyIdPattern pattern = KeyIdPattern.Parse(raw);
+        KeyIdPattern pattern = matchAnywhere is bool explicitAnywhere
+            ? KeyIdPattern.Parse(KeyIdPattern.SplitSerializedInput(raw).Entries, explicitAnywhere)
+            : KeyIdPattern.Parse(raw);
         _stateStore.Update(s =>
         {
             s.TargetInput = pattern.Suffix;

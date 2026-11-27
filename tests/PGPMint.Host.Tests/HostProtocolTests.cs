@@ -279,6 +279,43 @@ public sealed class HostProtocolTests
     }
 
     [Fact]
+    public async Task ApplySettingsSupportsMultiTargetAndAnywhereInKeyIdSliding()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new InMemorySecretStore();
+        var backend = new DeterministicHitBackend(matchOnFirstBatch: false);
+
+        await using var session = new HostSession(backend, temp.Path, secrets);
+        await using var harness = new ServerHarness(session);
+
+        await harness.SendAsync("1", "unlockAutomatic");
+        JsonDocument setMulti = await harness.SendAsync("2", "applySettings", new
+        {
+            targetInput = "DEADBEEF,CAFEBABE",
+            matchAnywhereInKeyId = true,
+            hasCompletedSetup = true
+        });
+        Assert.True(setMulti.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement settings = setMulti.RootElement.GetProperty("result").GetProperty("settings");
+        Assert.Equal("~DEADBEEF,CAFEBABE", settings.GetProperty("targetInput").GetString());
+        Assert.True(settings.GetProperty("matchAnywhereInKeyId").GetBoolean());
+        Assert.Equal(18, settings.GetProperty("effectiveRuleCount").GetInt32());
+
+        JsonDocument disableSlide = await harness.SendAsync("3", "applySettings", new
+        {
+            matchAnywhereInKeyId = false
+        });
+        Assert.True(disableSlide.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement updated = disableSlide.RootElement.GetProperty("result").GetProperty("settings");
+        Assert.Equal("DEADBEEF,CAFEBABE", updated.GetProperty("targetInput").GetString());
+        Assert.False(updated.GetProperty("matchAnywhereInKeyId").GetBoolean());
+        Assert.Equal(2, updated.GetProperty("effectiveRuleCount").GetInt32());
+
+        await harness.SendAsync("4", "shutdown");
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task MalformedJsonAndUnknownMethodReturnStructuredErrorsWithoutCrashing()
     {
         using var temp = new TempDirectory();

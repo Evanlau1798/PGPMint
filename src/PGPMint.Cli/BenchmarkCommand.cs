@@ -9,7 +9,7 @@ internal static class BenchmarkCommand
 {
     internal static async Task<int> RunAsync(IGpuBackend backend, IReadOnlyList<GpuDeviceInfo> infos, CommandLine options)
     {
-        var pattern = KeyIdPattern.Parse(options.Get("pattern") ?? "1145141919810114");
+        var pattern = options.ParsePattern("1145141919810114");
         var mode = options.Get("mode") == "enumerate-all" ? SearchResultMode.EnumerateAll : SearchResultMode.FindOne;
         (backend as IWorkloadGpuBackend)?.SetWorkload(pattern);
         Console.WriteLine($"runtime={Environment.Version}; platform={System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}; mode={mode}; pattern={pattern.CanonicalMask}");

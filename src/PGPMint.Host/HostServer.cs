@@ -128,7 +128,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
                 TargetParams? p = request.Params.HasValue
                     ? DeserializeParams(request.Params, HostJsonContext.Default.TargetParams)
                     : null;
-                return await session.StartSearchAsync(p?.TargetInput).ConfigureAwait(false);
+                return await session.StartSearchAsync(p?.TargetInput, p?.MatchAnywhereInKeyId).ConfigureAwait(false);
             }
 
             case "pause":
@@ -145,7 +145,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
                 TargetParams? p = request.Params.HasValue
                     ? DeserializeParams(request.Params, HostJsonContext.Default.TargetParams)
                     : null;
-                return await session.RecalibrateAsync(p?.TargetInput).ConfigureAwait(false);
+                return await session.RecalibrateAsync(p?.TargetInput, p?.MatchAnywhereInKeyId).ConfigureAwait(false);
             }
 
             case "exportMatch":
