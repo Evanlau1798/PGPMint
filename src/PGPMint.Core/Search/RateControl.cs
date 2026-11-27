@@ -151,11 +151,13 @@ public static class CalibrationValidator
         GpuKernelConfiguration? configuration = device.KernelConfiguration;
         string shape = configuration is null ? "legacy-shape" : FormattableString.Invariant(
             $"{configuration.KeysPerWorkItem}x{configuration.WorkgroupSize}/unroll-{configuration.OuterLoopUnroll}/{configuration.ScheduleVariant}");
-        string suffixGroup = pattern.FixedHexLength <= 4
-            ? FormattableString.Invariant($"exact-short-{pattern.FixedHexLength}")
-            : pattern.FixedHexLength <= 8
-                ? "exact-low32-5-8"
-                : "exact-high64-9-16";
+        int minFixed = pattern.MinFixedHexLength;
+        string modePrefix = pattern.IsMultiRule ? "multi" : "exact";
+        string suffixGroup = minFixed <= 4
+            ? FormattableString.Invariant($"{modePrefix}-short-{minFixed}")
+            : minFixed <= 8
+                ? $"{modePrefix}-low32-5-8"
+                : $"{modePrefix}-high64-9-16";
         return FormattableString.Invariant(
             $"v3/{device.BackendName}/{device.BackendDriverVersion ?? device.DriverVersion}/{shape}/{suffixGroup}/find-one-1/efficiency-curve");
     }

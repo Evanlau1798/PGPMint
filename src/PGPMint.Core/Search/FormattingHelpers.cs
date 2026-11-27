@@ -352,6 +352,31 @@ public static class FormattingHelpers
             ToSuperscript(exp));
     }
 
+    public static string FormatSingleHashProbabilityDetail(KeyIdPattern pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        if (!pattern.IsMultiRule)
+        {
+            return FormatSingleHashProbabilityDetail(pattern.FixedHexLength);
+        }
+
+        double singleProb = Math.Clamp(pattern.HitProbabilityPerCandidate, double.Epsilon, 1.0);
+        int exp = (int)Math.Floor(Math.Log10(singleProb));
+        double mantissa = singleProb / Math.Pow(10.0, exp);
+        if (Math.Round(mantissa, 2, MidpointRounding.AwayFromZero) >= 10.0)
+        {
+            exp++;
+            mantissa = 1.0;
+        }
+
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "{0}x (\u2248 {1:F2} \u00D7 10{2})",
+            pattern.EffectiveRuleCount,
+            mantissa,
+            ToSuperscript(exp));
+    }
+
     public static string FormatEta(TimeSpan? eta, bool isChinese) =>
         FormatEta(eta, isChinese ? EtaFormatStrings.TraditionalChinese : EtaFormatStrings.English);
 

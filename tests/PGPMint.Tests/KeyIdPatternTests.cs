@@ -160,4 +160,93 @@ public class KeyIdPatternTests
         Assert.True(full16LeadingZero.MatchesKeyIdHex("0000123456789abc"));
         Assert.False(full16LeadingZero.MatchesKeyIdHex("1000123456789ABC"));
     }
+
+    [Fact]
+    public void Sliding16HexKeyIdExpandsAllPositionsWithExactUnionProbability()
+    {
+        KeyIdPattern sliding13 = KeyIdPattern.Parse("1145141919810", matchAnywhere: true);
+        Assert.True(sliding13.MatchAnywhereInKeyId);
+        Assert.True(sliding13.IsMultiRule);
+        Assert.Equal(4, sliding13.EffectiveRuleCount);
+        Assert.Equal("~1145141919810", sliding13.Suffix);
+        Assert.Equal("~1145141919810 (4x)", sliding13.FormattedDisplay);
+
+        // All 4 positions match; shifted or altered fails.
+        Assert.True(sliding13.MatchesKeyIdHex("1145141919810AAA"));
+        Assert.True(sliding13.MatchesKeyIdHex("B1145141919810CC"));
+        Assert.True(sliding13.MatchesKeyIdHex("DE1145141919810F"));
+        Assert.True(sliding13.MatchesKeyIdHex("ABC1145141919810"));
+        Assert.False(sliding13.MatchesKeyIdHex("ABC1145141919811"));
+
+        Assert.Equal("1145141919810***", sliding13.FindMatchingRule(0x1145141919810AAAul)?.CanonicalMask);
+        Assert.Equal("***1145141919810", sliding13.FindMatchingRule(0xABC1145141919810ul)?.CanonicalMask);
+
+        // 4 disjoint positions => exact 4 * 16^-13.
+        double expectedProb = 4.0 * Math.Pow(16.0, -13);
+        Assert.Equal(expectedProb, sliding13.HitProbabilityPerCandidate, precision: 15);
+
+        // Serialized ~ round-trips identically through single-string Parse.
+        KeyIdPattern roundTripped = KeyIdPattern.Parse(sliding13.Suffix);
+        Assert.Equal(sliding13, roundTripped);
+
+        // 16-hex full pattern with sliding collapses to a single exact rule (0-overhead fast path).
+        KeyIdPattern full16Slide = KeyIdPattern.Parse("0123456789ABCDEF", matchAnywhere: true);
+        Assert.False(full16Slide.IsMultiRule);
+        Assert.Equal(1, full16Slide.EffectiveRuleCount);
+        Assert.Equal("0123456789ABCDEF", full16Slide.CanonicalMask);
+    }
+
+    [Fact]
+    public void MultiTargetDeduplicatesSubsumesAndComputesExactUnionProbability()
+    {
+        // Order-independent canonical mask for multi-target lists.
+        KeyIdPattern ab = KeyIdPattern.Parse("DEADBEEF,CAFEBABE");
+        KeyIdPattern ba = KeyIdPattern.Parse("CAFEBABE,DEADBEEF");
+        Assert.Equal(ab.CanonicalMask, ba.CanonicalMask);
+        Assert.Equal(2, ab.EffectiveRuleCount);
+        Assert.True(ab.MatchesKeyIdHex("00000000DEADBEEF"));
+        Assert.True(ab.MatchesKeyIdHex("12345678CAFEBABE"));
+        Assert.False(ab.MatchesKeyIdHex("12345678FEEDFACE"));
+        Assert.Equal(2.0 * Math.Pow(16.0, -8), ab.HitProbabilityPerCandidate, precision: 15);
+
+        // Subsumption: BEEF subsumes DEADBEEF -> collapses to 1 rule!
+        KeyIdPattern subsumed = KeyIdPattern.Parse("DEADBEEF,BEEF");
+        Assert.False(subsumed.IsMultiRule);
+        Assert.Equal("************BEEF", subsumed.CanonicalMask);
+        Assert.Equal(Math.Pow(16.0, -4), subsumed.HitProbabilityPerCandidate, precision: 15);
+
+        // Independent prefix + suffix: P(A U B) = 2*16^-8 - 16^-16
+        KeyIdPattern indep = KeyIdPattern.Parse("DEAD************,************BEEF");
+        double expectedIndep = 2.0 * Math.Pow(16.0, -4) - Math.Pow(16.0, -8);
+        Assert.InRange(indep.HitProbabilityPerCandidate, expectedIndep - 1e-12, expectedIndep + 1e-12);
+
+        // Single-nibble sliding across 16 positions: exact 1 - (15/16)^16
+        KeyIdPattern singleNibSlide = KeyIdPattern.Parse("A", matchAnywhere: true);
+        Assert.Equal(16, singleNibSlide.EffectiveRuleCount);
+        double expectedSingleNib = 1.0 - Math.Pow(15.0 / 16.0, 16);
+        Assert.InRange(singleNibSlide.HitProbabilityPerCandidate, expectedSingleNib - 1e-12, expectedSingleNib + 1e-12);
+
+        // Overlapping sliding pattern "AAAA" across 16 nibbles verified against exact Markov DP.
+        KeyIdPattern quadASlide = KeyIdPattern.Parse("AAAA", matchAnywhere: true);
+        Assert.Equal(13, quadASlide.EffectiveRuleCount);
+        // Exact DP: states 0..4 = consecutive trailing 'A's
+        double[] dp = [1.0, 0.0, 0.0, 0.0, 0.0];
+        for (int pos = 0; pos < 16; pos++)
+        {
+            double[] next = new double[5];
+            next[4] = dp[4] + dp[3] / 16.0;
+            next[3] = dp[2] / 16.0;
+            next[2] = dp[1] / 16.0;
+            next[1] = dp[0] / 16.0;
+            next[0] = (dp[0] + dp[1] + dp[2] + dp[3]) * (15.0 / 16.0);
+            dp = next;
+        }
+        Assert.InRange(quadASlide.HitProbabilityPerCandidate, dp[4] - 1e-12, dp[4] + 1e-12);
+
+        // Exceeding 64 expanded rules is rejected cleanly.
+        string[] fiveSlidingLen1 = ["1", "2", "3", "4", "5"]; // 5 * 16 = 80 > 64
+        Assert.False(KeyIdPattern.TryParse(fiveSlidingLen1, matchAnywhere: true, out KeyIdPattern? tooMany, out KeyIdValidationError err));
+        Assert.Null(tooMany);
+        Assert.Equal(KeyIdValidationError.TooManyRules, err);
+    }
 }

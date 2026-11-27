@@ -88,4 +88,41 @@ public sealed class PatternPlanTests
         Assert.Throws<ArgumentException>(() => PatternPlan.From(pattern with { Target = 0x1ABCu }));
         Assert.Throws<ArgumentOutOfRangeException>(() => PatternPlan.From(pattern with { FixedHexLength = 17 }));
     }
+
+    [Fact]
+    public void MultiRulePatternPlanPacksBloomAndRuleTableWithoutFalseNegatives()
+    {
+        KeyIdPattern sliding = KeyIdPattern.Parse("1145141919810", matchAnywhere: true);
+        PatternPlan plan = PatternPlan.From(sliding);
+        Assert.Equal(4, plan.RuleCount);
+        Assert.True(plan.UseBloom);
+        Assert.False(plan.HasAnyZeroLowMask);
+        Assert.Equal(0xFFFFF000u, plan.CommonLowMask);
+
+        uint[] table = new uint[PatternPlan.RuleTableUints];
+        plan.WriteRuleTable(table);
+        Assert.Equal(4u, table[0]);
+        Assert.Equal(0xFFFFF000u, table[1]);
+        Assert.Equal(PatternPlan.FlagUseBloom, table[2]);
+
+        // Verify Bloom accepts every rule's targetLow without false negatives.
+        foreach (KeyIdRule rule in sliding.Rules)
+        {
+            uint key = rule.TargetLow & plan.CommonLowMask;
+            uint h1 = (unchecked(key * PatternPlan.BloomHashMul1) >> 22) & 1023u;
+            uint h2 = (unchecked(key * PatternPlan.BloomHashMul2) >> 22) & 1023u;
+            uint b1 = (table[4 + (int)(h1 >> 5)] >> (int)(h1 & 31u)) & 1u;
+            uint b2 = (table[4 + (int)(h2 >> 5)] >> (int)(h2 & 31u)) & 1u;
+            Assert.Equal(1u, b1);
+            Assert.Equal(1u, b2);
+        }
+
+        // Prefix + suffix mixed list disables Bloom and marks HasAnyZeroLowMask.
+        KeyIdPattern mixed = KeyIdPattern.Parse("DEAD************,********CAFEBABE");
+        PatternPlan mixedPlan = PatternPlan.From(mixed);
+        Assert.Equal(2, mixedPlan.RuleCount);
+        Assert.False(mixedPlan.UseBloom);
+        Assert.True(mixedPlan.HasAnyZeroLowMask);
+        Assert.Equal(0u, mixedPlan.CommonLowMask);
+    }
 }

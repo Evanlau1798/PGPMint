@@ -32,7 +32,7 @@ internal static class PortableGpuProbe
         const int timedDispatches = 31;
 
         if (device.MaxCandidatesPerBatch < initialCount * 4L) throw new NotSupportedException("GPU batch ceiling is below the selection workload.");
-        uint maxCount = pattern.FixedHexLength <= 4
+        uint maxCount = pattern.MinFixedHexLength <= 4
             ? initialCount
             : (uint)Math.Min(device.MaxCandidatesPerBatch / 4L, maxTimedCount);
         uint count = initialCount;

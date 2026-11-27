@@ -17,7 +17,7 @@ public sealed partial class MultiGpuCoordinator
     {
         WorkerRuntimeState rt = GetOrCreateRuntimeState(device.Info.DeviceKey);
         rt.Error = null;
-        var batchSizer = new AdaptiveBatchSizer(device.MaxCandidatesPerBatch, device.KeysPerBatch, pattern.FixedHexLength);
+        var batchSizer = new AdaptiveBatchSizer(device.MaxCandidatesPerBatch, device.KeysPerBatch, pattern.MinFixedHexLength);
         rt.BatchSizer = batchSizer;
 
         using var keyPool = new KeySchedulePool(device.KeysPerBatch);

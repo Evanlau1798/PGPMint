@@ -25,11 +25,13 @@ public sealed partial class MultiGpuCoordinator
             uint ts = timestamps[0];
             string fingerprint = OpenPgpV4Packet.ComputeFingerprint(keys[lane].PublicKey, ts);
             ulong keyId = OpenPgpV4Packet.ComputeKeyIdUInt64(keys[lane].PublicKey, ts);
-            if (!pattern.Matches(keyId))
+            KeyIdRule? matchedRule = pattern.FindMatchingRule(keyId);
+            if (matchedRule is null)
             {
                 throw new InvalidOperationException(
                     $"GPU hit verification failed on '{deviceInfo.Name}': keyId {keyId:X16} did not match {pattern.CanonicalMask}.");
             }
+            string matchedMask = matchedRule.Value.CanonicalMask;
 
             lock (_lifecycleLock)
             {
@@ -50,7 +52,7 @@ public sealed partial class MultiGpuCoordinator
                 try
                 {
                     record = _vaultStore.SaveMatch(keys[lane].PrivateSeed, keys[lane].PublicKey, ts, fingerprint,
-                        pattern.CanonicalMask, deviceInfo.Name, out storedCount, out wasAdded);
+                        matchedMask, deviceInfo.Name, out storedCount, out wasAdded);
                 }
                 catch (Exception ex)
                 {

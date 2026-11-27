@@ -61,7 +61,7 @@ public sealed class HybridGpuBackend : IGpuBackend, IWorkloadGpuBackend
         (!double.IsFinite(vulkanScore) || vulkanScore <= 0.0 || openClScore >= vulkanScore * OpenClPreferenceMargin);
 
     private static string SelectionKey(string deviceKey, KeyIdPattern workload) =>
-        $"{deviceKey}|{(workload.FixedHexLength <= 4 ? "short" : workload.FixedHexLength <= 8 ? "mid" : "long")}";
+        $"{deviceKey}|{(workload.IsMultiRule ? "m" : "s")}|{(workload.MinFixedHexLength <= 4 ? "short" : workload.MinFixedHexLength <= 8 ? "mid" : "long")}";
 
     public IReadOnlyList<GpuDeviceInfo> EnumerateHardwareGpus()
     {
