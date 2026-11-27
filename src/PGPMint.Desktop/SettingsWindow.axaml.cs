@@ -22,6 +22,7 @@ public sealed partial class SettingsWindow : Window
     private readonly Dictionary<string, (CheckBox Enabled, TextBlock Rate)> _gpuRows = [];
     private readonly List<(Grid Row, TextBox Box, Button RemoveBtn)> _extraTargetRows = [];
     private bool _syncing;
+    private bool _applyingSettings;
 
     [Obsolete("Designer only", true)]
     public SettingsWindow() : this(null!, null!, null!) { }
@@ -39,7 +40,7 @@ public sealed partial class SettingsWindow : Window
         TargetInputBox.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBox.TextProperty && !_syncing && _session.Coordinator is not null)
-                ValidateDraft(_session.Coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted);
+                ValidateDraft(IsEditableNow());
         };
         ApplyLocalizationAndState();
     }
@@ -52,18 +53,25 @@ public sealed partial class SettingsWindow : Window
             Title = $"PGPMint - {_strings["Settings"]}";
             LanguageHeading.Text = _strings["SectionLanguage"];
             TargetHeading.Text = _strings["SectionTarget"];
+            ToolTip.SetTip(TargetRuleHelpButton, _strings["SuffixRuleHint"]);
+            AutomationProperties.SetName(TargetRuleHelpButton, _strings["SuffixRuleHint"]);
+            TargetRuleHelpFlyoutText.Text = _strings["SuffixRuleHint"];
             ApplyTargetButton.Content = _strings["Apply"];
-            AddTargetButton.Content = "+ " + _strings["TargetAddButton"];
+            ToolTip.SetTip(AddTargetButton, _strings["TargetAddButton"]);
+            AutomationProperties.SetName(AddTargetButton, _strings["TargetAddButton"]);
             TargetInputBox.PlaceholderText = _strings["TargetPlaceholder"];
             AutomationProperties.SetName(TargetInputBox, _strings["SectionTarget"]);
             ToolTip.SetTip(TargetRow0RemoveButton, _strings["TargetRemoveTooltip"]);
             AutomationProperties.SetName(TargetRow0RemoveButton, _strings["TargetRemoveTooltip"]);
             MatchAnywhereLabel.Text = _strings["TargetMatchAnywhereLabel"];
-            ToolTip.SetTip(MatchAnywhereRow, _strings["TargetMatchAnywhereHint"]);
+            ToolTip.SetTip(MatchAnywhereHelpButton, _strings["TargetMatchAnywhereHint"]);
+            AutomationProperties.SetName(MatchAnywhereHelpButton, _strings["TargetMatchAnywhereHint"]);
+            MatchAnywhereHelpFlyoutText.Text = _strings["TargetMatchAnywhereHint"];
             AutomationProperties.SetName(MatchAnywhereToggle, _strings["TargetMatchAnywhereLabel"]);
-            TargetRuleHintText.Text = _strings["SuffixRuleHint"];
-            StopToEditText.Text = _strings["StopToEditHint"];
             TimestampRangeHeading.Text = _strings["SettingTimestampRange"];
+            ToolTip.SetTip(TimestampRangeHelpButton, _strings["SettingTimestampRangeError"]);
+            AutomationProperties.SetName(TimestampRangeHelpButton, _strings["SettingTimestampRangeError"]);
+            TimestampRangeHelpFlyoutText.Text = _strings["SettingTimestampRangeError"];
             TimestampSinceBox.PlaceholderText = _strings["SettingTimestampSincePlaceholder"];
             TimestampUntilBox.PlaceholderText = _strings["SettingTimestampUntilPlaceholder"];
             ApplyTimestampRangeButton.Content = _strings["Apply"];
@@ -122,6 +130,9 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private bool IsEditableNow() =>
+        !_applyingSettings && _session.Coordinator is { } c && c.CurrentState != CoordinatorState.Stopping;
+
     internal void RefreshDynamicState()
     {
         if (_session.Coordinator is not { } coordinator)
@@ -131,10 +142,13 @@ public sealed partial class SettingsWindow : Window
         }
 
         CoordinatorTelemetry t = coordinator.LatestTelemetry;
-        bool editable = t.State is CoordinatorState.Idle or CoordinatorState.Faulted;
-        bool busyCal = t.State is CoordinatorState.Calibrating or CoordinatorState.Stopping;
+        bool editable = !_applyingSettings && t.State != CoordinatorState.Stopping;
         bool multiGpu = coordinator.Devices.Count > 1;
 
+        LanguageCombo.IsEnabled = editable;
+        MaxGpuTempCombo.IsEnabled = editable;
+        ExportSyncButton.IsEnabled = editable;
+        ImportSyncButton.IsEnabled = editable;
         TargetInputBox.IsEnabled = editable;
         TargetRow0RemoveButton.IsEnabled = editable;
         MatchAnywhereToggle.IsEnabled = editable;
@@ -147,7 +161,6 @@ public sealed partial class SettingsWindow : Window
         TimestampSinceBox.IsEnabled = editable;
         TimestampUntilBox.IsEnabled = editable;
         ApplyTimestampRangeButton.IsEnabled = editable;
-        StopToEditText.IsVisible = !editable;
         ValidateDraft(editable);
 
         AppPersistedState state = _session.StateStore.Load();
@@ -159,7 +172,7 @@ public sealed partial class SettingsWindow : Window
             if (!_gpuRows.TryGetValue(dev.DeviceKey, out var row)) continue;
             _syncing = true;
             row.Enabled.IsChecked = dev.IsEnabled;
-            row.Enabled.IsEnabled = multiGpu && !busyCal;
+            row.Enabled.IsEnabled = multiGpu && editable;
             _syncing = false;
             string summary = (t.State is CoordinatorState.Running or CoordinatorState.Calibrating && dev.IsEnabled)
                 ? FormattingHelpers.FormatDeviceStatusSummary(dev, _strings["ThermalGuardActiveSuffix"], _strings["ThermalThrottleWarningSuffix"])
@@ -194,14 +207,20 @@ public sealed partial class SettingsWindow : Window
             };
             check.IsCheckedChanged += async (_, _) =>
             {
-                if (_syncing || _session.Coordinator is null) return;
+                if (_syncing || _applyingSettings || _session.Coordinator is null) return;
+                _applyingSettings = true;
+                RefreshDynamicState();
                 try
                 {
                     await _session.Coordinator.SetDeviceEnabledAsync(gpu.DeviceKey, check.IsChecked == true);
                     _ownerWindow.Refresh();
-                    RefreshDynamicState();
                 }
                 catch { ShowError(_strings["OperationFailed"]); }
+                finally
+                {
+                    _applyingSettings = false;
+                    RefreshDynamicState();
+                }
             };
             var rate = new TextBlock
             {
@@ -269,7 +288,7 @@ public sealed partial class SettingsWindow : Window
         box.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBox.TextProperty && !_syncing && _session.Coordinator is not null)
-                ValidateDraft(_session.Coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted);
+                ValidateDraft(IsEditableNow());
         };
         Grid.SetColumn(box, 0);
 
@@ -287,10 +306,11 @@ public sealed partial class SettingsWindow : Window
         var entry = (row, box, removeBtn);
         removeBtn.Click += (_, _) =>
         {
+            if (!IsEditableNow()) return;
             if (_extraTargetRows.Remove(entry))
             {
                 ExtraTargetRowsPanel.Children.Remove(row);
-                bool editable = _session.Coordinator?.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted;
+                bool editable = IsEditableNow();
                 SyncTargetRowControls(editable);
                 ValidateDraft(editable);
             }
@@ -304,7 +324,7 @@ public sealed partial class SettingsWindow : Window
 
     private void OnAddTargetRowClick(object? sender, RoutedEventArgs e)
     {
-        bool editable = _session.Coordinator?.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted;
+        bool editable = IsEditableNow();
         if (!editable || 1 + _extraTargetRows.Count >= KeyIdPattern.MaxInputEntries) return;
         AddExtraTargetRowCore(string.Empty);
         SyncTargetRowControls(editable);
@@ -313,14 +333,14 @@ public sealed partial class SettingsWindow : Window
 
     private void OnRemoveTargetRow0Click(object? sender, RoutedEventArgs e)
     {
-        if (_extraTargetRows.Count == 0) return;
+        if (!IsEditableNow() || _extraTargetRows.Count == 0) return;
         var firstExtra = _extraTargetRows[0];
         _syncing = true;
         TargetInputBox.Text = firstExtra.Box.Text;
         _syncing = false;
         _extraTargetRows.RemoveAt(0);
         ExtraTargetRowsPanel.Children.Remove(firstExtra.Row);
-        bool editable = _session.Coordinator?.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted;
+        bool editable = IsEditableNow();
         SyncTargetRowControls(editable);
         ValidateDraft(editable);
     }
@@ -328,7 +348,7 @@ public sealed partial class SettingsWindow : Window
     private void OnMatchAnywhereChanged(object? sender, RoutedEventArgs e)
     {
         if (!_syncing && _session.Coordinator is not null)
-            ValidateDraft(_session.Coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted);
+            ValidateDraft(IsEditableNow());
     }
 
     private void SyncTargetRowControls(bool editable)
@@ -364,14 +384,26 @@ public sealed partial class SettingsWindow : Window
             !string.Equals(v.Pattern.Suffix, active, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void OnApplyTargetClick(object? sender, RoutedEventArgs e)
+    private async void OnApplyTargetClick(object? sender, RoutedEventArgs e)
     {
-        if (_session.Coordinator is not { } coordinator) return;
+        if (_applyingSettings || _session.Coordinator is not { } coordinator) return;
+        KeyIdPattern parsed;
         try
         {
             ClearError();
-            KeyIdPattern parsed = KeyIdPattern.Parse(CollectTargetInputs(), MatchAnywhereToggle.IsChecked == true);
-            coordinator.SetTargetPattern(parsed);
+            parsed = KeyIdPattern.Parse(CollectTargetInputs(), MatchAnywhereToggle.IsChecked == true);
+        }
+        catch
+        {
+            ShowError(_strings["OperationFailed"]);
+            return;
+        }
+
+        _applyingSettings = true;
+        RefreshDynamicState();
+        try
+        {
+            await coordinator.UpdateTargetPatternAsync(parsed);
             _session.StateStore.Update(s =>
             {
                 s.TargetInput = parsed.Suffix;
@@ -379,34 +411,44 @@ public sealed partial class SettingsWindow : Window
             });
             LoadTargetRows(parsed.Suffix);
             _ownerWindow.OnSettingsChangedFromDialog(flashApplied: true);
-            RefreshDynamicState();
         }
         catch { ShowError(_strings["OperationFailed"]); }
+        finally
+        {
+            _applyingSettings = false;
+            RefreshDynamicState();
+        }
     }
 
-    private void OnApplyTimestampRangeClick(object? sender, RoutedEventArgs e)
+    private async void OnApplyTimestampRangeClick(object? sender, RoutedEventArgs e)
     {
-        if (_session.Coordinator is not { } coordinator) return;
+        if (_applyingSettings || _session.Coordinator is not { } coordinator) return;
+        if (!CreationTimestampRange.TryParseInput(TimestampSinceBox.Text, out uint? minTs) ||
+            !CreationTimestampRange.TryParseInput(TimestampUntilBox.Text, out uint? maxTs) ||
+            !CreationTimestampRange.TryValidate(minTs, maxTs, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out _))
+        {
+            TimestampRangeErrorText.Text = _strings["SettingTimestampRangeError"];
+            TimestampRangeErrorText.IsVisible = true;
+            return;
+        }
+
+        _applyingSettings = true;
+        RefreshDynamicState();
         try
         {
             ClearError();
-            if (!CreationTimestampRange.TryParseInput(TimestampSinceBox.Text, out uint? minTs) ||
-                !CreationTimestampRange.TryParseInput(TimestampUntilBox.Text, out uint? maxTs) ||
-                !CreationTimestampRange.TryValidate(minTs, maxTs, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out _))
-            {
-                TimestampRangeErrorText.Text = _strings["SettingTimestampRangeError"];
-                TimestampRangeErrorText.IsVisible = true;
-                return;
-            }
-
-            coordinator.SetCreationTimestampRange(minTs, maxTs);
+            await coordinator.UpdateCreationTimestampRangeAsync(minTs, maxTs);
             TimestampSinceBox.Text = CreationTimestampRange.FormatUtcDate(minTs);
             TimestampUntilBox.Text = CreationTimestampRange.FormatUtcDate(maxTs);
             TimestampRangeErrorText.IsVisible = false;
             _ownerWindow.OnSettingsChangedFromDialog(flashApplied: true);
-            RefreshDynamicState();
         }
         catch { ShowError(_strings["OperationFailed"]); }
+        finally
+        {
+            _applyingSettings = false;
+            RefreshDynamicState();
+        }
     }
 
     private void OnLanguageSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -454,13 +496,20 @@ public sealed partial class SettingsWindow : Window
 
     private async void OnRecalibrateClick(object? sender, RoutedEventArgs e)
     {
+        if (_applyingSettings) return;
+        _applyingSettings = true;
+        RefreshDynamicState();
         try
         {
             ClearError();
             await _ownerWindow.RecalibrateFromSettingsAsync();
-            RefreshDynamicState();
         }
         catch { ShowError(_strings["OperationFailed"]); }
+        finally
+        {
+            _applyingSettings = false;
+            RefreshDynamicState();
+        }
     }
 
     private async void OnLockClick(object? sender, RoutedEventArgs e)

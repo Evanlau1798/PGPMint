@@ -115,6 +115,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherQueue _dispatcher;
 
     private readonly DispatcherQueueTimer _smoothProgressTimer;
+    private readonly SemaphoreSlim _settingsOpGate = new(1, 1);
     private bool _suppressGpuToggleCallback;
     private bool _suppressLanguageCallback;
     private bool _mainWindowInTray;
@@ -197,6 +198,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _primaryButtonText = string.Empty;
     [ObservableProperty] private bool _canPrimaryAction;
     [ObservableProperty] private bool _canEditTarget = true;
+    [ObservableProperty] private bool _isApplyingSettings;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanFinishSetup))]
     private bool _hasHardwareGpu;

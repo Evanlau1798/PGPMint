@@ -118,10 +118,11 @@ public sealed class HostSession(
         }
     }
 
-    public HostStatusSnapshot ApplySettings(ApplySettingsParams input)
+    public async Task<HostStatusSnapshot> ApplySettingsAsync(ApplySettingsParams input)
     {
         MultiGpuCoordinator coordinator = RequireCoordinator();
         KeyIdPattern? parsedTarget = null;
+        bool targetChanged = false;
 
         if (input.TargetInput is not null || input.MatchAnywhereInKeyId is not null)
         {
@@ -137,13 +138,36 @@ public sealed class HostSession(
                 parsedTarget = KeyIdPattern.Parse(rawTarget);
             }
 
-            bool targetChanged = !string.Equals(current.TargetInput, parsedTarget.Suffix, StringComparison.OrdinalIgnoreCase);
-            if (targetChanged && coordinator.CurrentState is not (CoordinatorState.Idle or CoordinatorState.Faulted))
-                throw new InvalidOperationException("Stop search to edit target.");
+            targetChanged = !string.Equals(current.TargetInput, parsedTarget.Suffix, StringComparison.OrdinalIgnoreCase);
         }
 
-        if (parsedTarget is not null && coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted)
+        bool timestampChanged = false;
+        uint? effectiveMin = null;
+        uint? effectiveMax = null;
+        if (input.ClearTimestampRange == true)
+        {
+            timestampChanged = coordinator.MinCreationTimestamp is not null || coordinator.MaxCreationTimestamp is not null;
+        }
+        else if (input.MinCreationTimestamp is not null || input.MaxCreationTimestamp is not null)
+        {
+            effectiveMin = input.MinCreationTimestamp is { } m1
+                ? (m1 > 0u ? m1 : null)
+                : coordinator.MinCreationTimestamp;
+            effectiveMax = input.MaxCreationTimestamp is { } m2
+                ? (m2 > 0u ? m2 : null)
+                : coordinator.MaxCreationTimestamp;
+            CreationTimestampRange.Validate(effectiveMin, effectiveMax, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            timestampChanged = effectiveMin != coordinator.MinCreationTimestamp || effectiveMax != coordinator.MaxCreationTimestamp;
+        }
+
+        if (parsedTarget is not null && targetChanged)
+        {
+            await coordinator.UpdateTargetPatternAsync(parsedTarget).ConfigureAwait(false);
+        }
+        else if (parsedTarget is not null && coordinator.CurrentState is CoordinatorState.Idle or CoordinatorState.Faulted)
+        {
             coordinator.SetTargetPattern(parsedTarget);
+        }
 
         if (input.AutoPauseOnHit is bool autoPause)
             coordinator.SetAutoPauseOnHit(autoPause);
@@ -153,17 +177,17 @@ public sealed class HostSession(
 
         if (input.ClearTimestampRange == true)
         {
-            coordinator.SetCreationTimestampRange(null, null);
+            if (timestampChanged)
+                await coordinator.UpdateCreationTimestampRangeAsync(null, null).ConfigureAwait(false);
+            else
+                coordinator.SetCreationTimestampRange(null, null);
         }
         else if (input.MinCreationTimestamp is not null || input.MaxCreationTimestamp is not null)
         {
-            uint? effectiveMin = input.MinCreationTimestamp is { } m1
-                ? (m1 > 0u ? m1 : null)
-                : coordinator.MinCreationTimestamp;
-            uint? effectiveMax = input.MaxCreationTimestamp is { } m2
-                ? (m2 > 0u ? m2 : null)
-                : coordinator.MaxCreationTimestamp;
-            coordinator.SetCreationTimestampRange(effectiveMin, effectiveMax);
+            if (timestampChanged)
+                await coordinator.UpdateCreationTimestampRangeAsync(effectiveMin, effectiveMax).ConfigureAwait(false);
+            else
+                coordinator.SetCreationTimestampRange(effectiveMin, effectiveMax);
         }
 
         _stateStore.Update(s =>
@@ -240,8 +264,7 @@ public sealed class HostSession(
             s.TargetInput = pattern.Suffix;
             s.HasCompletedSetup = true;
         });
-        if (coordinator.InvalidateCalibrationsForRecalibration())
-            await coordinator.StartSearchAsync(pattern).ConfigureAwait(false);
+        await coordinator.HotRecalibrateAsync(pattern).ConfigureAwait(false);
         return BuildStatusSnapshot();
     }
 

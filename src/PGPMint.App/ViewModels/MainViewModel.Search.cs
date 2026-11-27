@@ -38,26 +38,47 @@ public sealed partial class MainViewModel
         }
     }
 
-    public bool ApplyDraftTargetFromSettings()
+    public async Task<bool> ApplyDraftTargetFromSettingsAsync()
     {
-        if (!CanEditTarget || !TryParseDraft(out KeyIdPattern? parsed, out _) || parsed is null)
+        if (!TryParseDraft(out KeyIdPattern? parsed, out _) || parsed is null)
         {
             ValidateDraftTarget();
             return false;
         }
 
-        _activePatternObj = parsed;
-        ActiveTargetSuffix = parsed.Suffix;
-        ActiveFormattedPreview = parsed.FormattedDisplay;
-        ActiveTargetTooltip = parsed.FullSummaryDisplay;
-        LoadDraftRowsFromSerialized(parsed.Suffix);
+        if (!await _settingsOpGate.WaitAsync(0))
+        {
+            return false;
+        }
 
-        _stateStore.Update(s => s.TargetInput = parsed.Suffix);
-        _coordinator.SetTargetPattern(parsed);
+        IsApplyingSettings = true;
+        UpdateActionPermissions(_coordinator.LatestTelemetry);
         ValidateDraftTarget();
-        ApplyTelemetry(_coordinator.LatestTelemetry);
-        FlashNotice(Loc.Applied);
-        return true;
+        try
+        {
+            await _coordinator.UpdateTargetPatternAsync(parsed);
+
+            _activePatternObj = parsed;
+            ActiveTargetSuffix = parsed.Suffix;
+            ActiveFormattedPreview = parsed.FormattedDisplay;
+            ActiveTargetTooltip = parsed.FullSummaryDisplay;
+            LoadDraftRowsFromSerialized(parsed.Suffix);
+
+            _stateStore.Update(s => s.TargetInput = parsed.Suffix);
+            FlashNotice(Loc.Applied);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+            return false;
+        }
+        finally
+        {
+            IsApplyingSettings = false;
+            ApplyTelemetry(_coordinator.LatestTelemetry);
+            _settingsOpGate.Release();
+        }
     }
 
     partial void OnDraftTargetInputChanged(string value)
@@ -79,6 +100,7 @@ public sealed partial class MainViewModel
     partial void OnCanEditTargetChanged(bool value)
     {
         SyncDraftRowStates();
+        ValidateDraftTarget();
     }
 
     private void OnDraftRowTextChanged()
@@ -193,51 +215,78 @@ public sealed partial class MainViewModel
 
     public async Task RecalibrateAsync()
     {
-        if (!CanRecalibrate)
+        if (!CanRecalibrate || !KeyIdPattern.TryParse(ActiveTargetSuffix, out KeyIdPattern? pattern, out _) || pattern is null)
         {
             return;
         }
 
-        if (!_coordinator.InvalidateCalibrationsForRecalibration())
+        if (!await _settingsOpGate.WaitAsync(0))
         {
             return;
         }
 
-        _fgFullSpeedEmaHps = 0.0;
-        _trayFullSpeedEmaHps = 0.0;
-        _persistedTrayFullSpeedHps = 0.0;
+        IsApplyingSettings = true;
+        UpdateActionPermissions(_coordinator.LatestTelemetry);
+        try
+        {
+            _fgFullSpeedEmaHps = 0.0;
+            _trayFullSpeedEmaHps = 0.0;
+            _persistedTrayFullSpeedHps = 0.0;
 
-        FlashNotice(Loc.Recalibrating);
-        await PrimaryActionAsync();
+            FlashNotice(Loc.Recalibrating);
+            await _coordinator.HotRecalibrateAsync(pattern);
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+        }
+        finally
+        {
+            IsApplyingSettings = false;
+            ApplyTelemetry(_coordinator.LatestTelemetry);
+            _settingsOpGate.Release();
+        }
     }
 
     public async Task PrimaryActionAsync()
     {
-        if (!HasHardwareGpu || ShowSetupWizard)
+        if (!HasHardwareGpu || ShowSetupWizard || IsApplyingSettings)
         {
             return;
         }
 
-        switch (_coordinator.CurrentState)
+        if (!await _settingsOpGate.WaitAsync(0))
         {
-            case CoordinatorState.Idle:
-            case CoordinatorState.Faulted:
-                if (!KeyIdPattern.TryParse(ActiveTargetSuffix, out KeyIdPattern? pattern, out _))
-                {
-                    return;
-                }
+            return;
+        }
 
-                _activePatternObj = pattern;
-                HasError = false;
-                ErrorText = string.Empty;
-                await _coordinator.StartSearchAsync(pattern!);
-                break;
+        try
+        {
+            switch (_coordinator.CurrentState)
+            {
+                case CoordinatorState.Idle:
+                case CoordinatorState.Faulted:
+                    if (!KeyIdPattern.TryParse(ActiveTargetSuffix, out KeyIdPattern? pattern, out _))
+                    {
+                        return;
+                    }
 
-            case CoordinatorState.Calibrating:
-            case CoordinatorState.Running:
-            case CoordinatorState.Paused:
-                await _coordinator.StopAsync();
-                break;
+                    _activePatternObj = pattern;
+                    HasError = false;
+                    ErrorText = string.Empty;
+                    await _coordinator.StartSearchAsync(pattern!);
+                    break;
+
+                case CoordinatorState.Calibrating:
+                case CoordinatorState.Running:
+                case CoordinatorState.Paused:
+                    await _coordinator.StopAsync();
+                    break;
+            }
+        }
+        finally
+        {
+            _settingsOpGate.Release();
         }
     }
 
@@ -253,13 +302,29 @@ public sealed partial class MainViewModel
             return _coordinator.IsDeviceEnabled(deviceKey);
         }
 
-        _fgFullSpeedEmaHps = 0.0;
-        _trayFullSpeedEmaHps = 0.0;
-        _persistedTrayFullSpeedHps = 0.0;
+        if (!await _settingsOpGate.WaitAsync(0))
+        {
+            return _coordinator.IsDeviceEnabled(deviceKey);
+        }
 
-        await _coordinator.SetDeviceEnabledAsync(deviceKey, isEnabled);
-        SyncGpuToggleStates();
-        return _coordinator.IsDeviceEnabled(deviceKey);
+        IsApplyingSettings = true;
+        UpdateActionPermissions(_coordinator.LatestTelemetry);
+        try
+        {
+            _fgFullSpeedEmaHps = 0.0;
+            _trayFullSpeedEmaHps = 0.0;
+            _persistedTrayFullSpeedHps = 0.0;
+
+            await _coordinator.SetDeviceEnabledAsync(deviceKey, isEnabled);
+            SyncGpuToggleStates();
+            return _coordinator.IsDeviceEnabled(deviceKey);
+        }
+        finally
+        {
+            IsApplyingSettings = false;
+            ApplyTelemetry(_coordinator.LatestTelemetry);
+            _settingsOpGate.Release();
+        }
     }
 
     partial void OnAutoPauseOnHitChanged(bool value)
@@ -343,7 +408,7 @@ public sealed partial class MainViewModel
         _coordinator.SetMaxGpuTemperatureCelsius(normalized);
     }
 
-    public bool ApplyCreationTimestampRange()
+    public async Task<bool> ApplyCreationTimestampRangeAsync()
     {
         if (!CreationTimestampRange.TryParseInput(DraftMinCreationDate, out uint? minTs) ||
             !CreationTimestampRange.TryParseInput(DraftMaxCreationDate, out uint? maxTs) ||
@@ -354,12 +419,33 @@ public sealed partial class MainViewModel
             return false;
         }
 
-        _coordinator.SetCreationTimestampRange(minTs, maxTs);
-        DraftMinCreationDate = CreationTimestampRange.FormatUtcDate(minTs);
-        DraftMaxCreationDate = CreationTimestampRange.FormatUtcDate(maxTs);
-        HasTimestampRangeError = false;
-        TimestampRangeErrorText = string.Empty;
-        FlashNotice(Loc.Applied);
-        return true;
+        if (!await _settingsOpGate.WaitAsync(0))
+        {
+            return false;
+        }
+
+        IsApplyingSettings = true;
+        UpdateActionPermissions(_coordinator.LatestTelemetry);
+        try
+        {
+            await _coordinator.UpdateCreationTimestampRangeAsync(minTs, maxTs);
+            DraftMinCreationDate = CreationTimestampRange.FormatUtcDate(minTs);
+            DraftMaxCreationDate = CreationTimestampRange.FormatUtcDate(maxTs);
+            HasTimestampRangeError = false;
+            TimestampRangeErrorText = string.Empty;
+            FlashNotice(Loc.Applied);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+            return false;
+        }
+        finally
+        {
+            IsApplyingSettings = false;
+            ApplyTelemetry(_coordinator.LatestTelemetry);
+            _settingsOpGate.Release();
+        }
     }
 }

@@ -168,13 +168,19 @@ public sealed partial class MainWindow : Window
         UnlockDataDirText.Text = $"{L("DataDirectory")}: {_session.DirectoryPath}";
 
         SetupTitleText.Text = L("SetupTitle");
+        ToolTip.SetTip(SetupRuleHelpButton, L("SuffixRuleHint"));
+        AutomationProperties.SetName(SetupRuleHelpButton, L("SuffixRuleHint"));
+        SetupRuleHelpFlyoutText.Text = L("SuffixRuleHint");
         SetupTargetBox.PlaceholderText = L("TargetPlaceholder");
         AutomationProperties.SetName(SetupTargetBox, L("SectionTarget"));
         ToolTip.SetTip(SetupTargetRow0RemoveButton, L("TargetRemoveTooltip"));
         AutomationProperties.SetName(SetupTargetRow0RemoveButton, L("TargetRemoveTooltip"));
-        SetupAddTargetButton.Content = "+ " + L("TargetAddButton");
+        ToolTip.SetTip(SetupAddTargetButton, L("TargetAddButton"));
+        AutomationProperties.SetName(SetupAddTargetButton, L("TargetAddButton"));
         SetupMatchAnywhereLabel.Text = L("TargetMatchAnywhereLabel");
-        ToolTip.SetTip(SetupMatchAnywhereRow, L("TargetMatchAnywhereHint"));
+        ToolTip.SetTip(SetupMatchAnywhereHelpButton, L("TargetMatchAnywhereHint"));
+        AutomationProperties.SetName(SetupMatchAnywhereHelpButton, L("TargetMatchAnywhereHint"));
+        SetupMatchAnywhereHelpFlyoutText.Text = L("TargetMatchAnywhereHint");
         AutomationProperties.SetName(SetupMatchAnywhereToggle, L("TargetMatchAnywhereLabel"));
         foreach (var extra in _setupExtraTargetRows)
         {
@@ -183,7 +189,6 @@ public sealed partial class MainWindow : Window
             ToolTip.SetTip(extra.RemoveBtn, L("TargetRemoveTooltip"));
             AutomationProperties.SetName(extra.RemoveBtn, L("TargetRemoveTooltip"));
         }
-        SetupRuleHintText.Text = L("SuffixRuleHint");
         SetupGpusHeading.Text = L("SectionGpus");
         SetupNoGpuText.Text = L("NoGpuError");
         SetupLanguageLabel.Text = L("SectionLanguage");

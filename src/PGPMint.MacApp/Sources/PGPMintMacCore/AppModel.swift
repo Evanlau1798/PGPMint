@@ -97,7 +97,7 @@ public final class AppModel {
     public var hasHardwareGpu: Bool { !devices.isEmpty }
     public var hasEnabledGpu: Bool { devices.contains(where: { $0.isEnabled }) }
     public var canFinishSetup: Bool { hasHardwareGpu && isDraftValid && !isBusy }
-    public var canEditTarget: Bool { telemetry.state == "Idle" || telemetry.state == "Faulted" }
+    public var canEditTarget: Bool { !isBusy && telemetry.state != "Stopping" }
     public var isSearching: Bool { telemetry.state == "Running" || telemetry.state == "Calibrating" }
     public var isPaused: Bool { telemetry.state == "Paused" }
     public var isStopping: Bool { telemetry.state == "Stopping" }

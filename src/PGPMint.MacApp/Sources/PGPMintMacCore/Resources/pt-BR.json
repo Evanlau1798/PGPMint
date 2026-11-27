@@ -10,7 +10,7 @@
     "ValidationTooManyRules": "Muitos alvos ou regras deslizantes expandidas (máx. 16 alvos, 64 regras).",
     "TargetAddButton": "Adicionar alvo",
     "TargetRemoveTooltip": "Remover alvo",
-    "TargetMatchAnywhereLabel": "Corresponder em qualquer posição do Key ID de 16 caracteres (deslizante)",
+    "TargetMatchAnywhereLabel": "Qualquer posição",
     "TargetMatchAnywhereHint": "Corresponde à sequência hexadecimal consecutiva a partir de qualquer posição dentro do Key ID de 16 caracteres (ex.: 4x mais rápido para 13 caracteres).",
     "SuffixRuleHint": "1-16 caracteres hexadecimais (0-9, A-F) com curingas * opcionais para o Key ID de 16 caracteres",
     "TargetPlaceholder": "ex. 01 2345 6789",

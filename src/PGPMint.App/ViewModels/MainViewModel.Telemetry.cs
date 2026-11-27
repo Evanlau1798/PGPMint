@@ -112,7 +112,7 @@ public sealed partial class MainViewModel
             _suppressGpuToggleCallback = false;
 
             vm.BackendName = devSnap.BackendName;
-            vm.CanToggle = multiGpu && !busyCal;
+            vm.CanToggle = multiGpu && !IsApplyingSettings && t.State != CoordinatorState.Stopping;
             vm.StatusSummary = (t.State is CoordinatorState.Running or CoordinatorState.Calibrating && devSnap.IsEnabled)
                 ? FormattingHelpers.FormatDeviceStatusSummary(devSnap, Loc.ThermalGuardActiveSuffix, Loc.ThermalThrottleWarningSuffix)
                 : (devSnap.Error ?? string.Empty);
@@ -367,22 +367,28 @@ public sealed partial class MainViewModel
     {
         bool busyCal = t.State is CoordinatorState.Calibrating or CoordinatorState.Stopping;
         bool hasMeasuredBaseline = t.AllEnabledFullyCalibrated && t.TotalBaselineHps > 0.0;
-        CanEditTarget = t.State is CoordinatorState.Idle or CoordinatorState.Faulted;
-        IsTierSelectorEnabled = HasHardwareGpu && !busyCal && hasMeasuredBaseline;
+        CanEditTarget = !IsApplyingSettings && t.State != CoordinatorState.Stopping;
+        IsTierSelectorEnabled = HasHardwareGpu && !IsApplyingSettings && !busyCal && hasMeasuredBaseline;
 
         bool hasValidActiveTarget = KeyIdPattern.TryParse(ActiveTargetSuffix, out _, out _);
         CanRecalibrate = HasHardwareGpu && CanEditTarget && hasValidActiveTarget;
+
+        bool multiGpu = Gpus.Count > 1;
+        foreach (GpuItemViewModel vm in Gpus)
+        {
+            vm.CanToggle = multiGpu && CanEditTarget;
+        }
 
         switch (t.State)
         {
             case CoordinatorState.Running:
             case CoordinatorState.Paused:
                 PrimaryButtonText = Loc.Stop;
-                CanPrimaryAction = true;
+                CanPrimaryAction = !IsApplyingSettings;
                 break;
             case CoordinatorState.Calibrating:
                 PrimaryButtonText = CalibrationStopText(t.CalibrationRemainingSeconds);
-                CanPrimaryAction = true;
+                CanPrimaryAction = !IsApplyingSettings;
                 break;
             case CoordinatorState.Stopping:
                 PrimaryButtonText = Loc.Stopping;
@@ -390,7 +396,7 @@ public sealed partial class MainViewModel
                 break;
             default:
                 PrimaryButtonText = Loc.Start;
-                CanPrimaryAction = HasHardwareGpu && hasValidActiveTarget;
+                CanPrimaryAction = !IsApplyingSettings && HasHardwareGpu && hasValidActiveTarget;
                 break;
         }
     }

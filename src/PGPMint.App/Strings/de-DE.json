@@ -10,7 +10,7 @@
     "ValidationTooManyRules": "Zu viele Ziele oder erweiterte Gleitregeln (max. 16 Ziele, 64 Regeln).",
     "TargetAddButton": "Ziel hinzufügen",
     "TargetRemoveTooltip": "Ziel entfernen",
-    "TargetMatchAnywhereLabel": "Beliebige Position in der 16-stelligen Key ID (gleitend)",
+    "TargetMatchAnywhereLabel": "Beliebige Position",
     "TargetMatchAnywhereHint": "Findet die zusammenhängende Hex-Folge an jeder Position innerhalb der 16-stelligen Key ID (z. B. 4x schneller bei 13 Zeichen).",
     "SuffixRuleHint": "1-16 Hex-Zeichen (0-9, A-F) mit optionalen * Platzhaltern für die 16-stellige Key ID",
     "TargetPlaceholder": "z. B. 01 2345 6789",

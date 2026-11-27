@@ -13,6 +13,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
 
     private readonly object _lifecycleLock = new();
     private readonly object _submissionGate = new();
+    private readonly SemaphoreSlim _hotUpdateGate = new(1, 1);
     private readonly Dictionary<string, bool> _enabledDevices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CalibrationRecord> _calibrations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorkerRuntimeState> _workerStates = new(StringComparer.Ordinal);
@@ -241,6 +242,26 @@ public sealed partial class MultiGpuCoordinator : IDisposable
         });
     }
 
+    public async Task UpdateCreationTimestampRangeAsync(uint? minInclusive, uint? maxInclusive)
+    {
+        CreationTimestampRange.Validate(minInclusive, maxInclusive, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        await _hotUpdateGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_state is not (CoordinatorState.Idle or CoordinatorState.Faulted))
+            {
+                await StopAsync().ConfigureAwait(false);
+            }
+
+            SetCreationTimestampRange(minInclusive, maxInclusive);
+            PublishTelemetry();
+        }
+        finally
+        {
+            _hotUpdateGate.Release();
+        }
+    }
+
     public void SetTargetPattern(KeyIdPattern pattern)
     {
         ArgumentNullException.ThrowIfNull(pattern);
@@ -258,51 +279,103 @@ public sealed partial class MultiGpuCoordinator : IDisposable
         PublishTelemetry();
     }
 
+    public async Task UpdateTargetPatternAsync(KeyIdPattern pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        await _hotUpdateGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_state is not (CoordinatorState.Idle or CoordinatorState.Faulted))
+            {
+                await StopAsync().ConfigureAwait(false);
+            }
+
+            SetTargetPattern(pattern);
+        }
+        finally
+        {
+            _hotUpdateGate.Release();
+        }
+    }
+
     public async Task SetDeviceEnabledAsync(string deviceKey, bool enabled)
     {
-        bool shouldRestart;
-        KeyIdPattern? pattern;
-
-        lock (_lifecycleLock)
+        await _hotUpdateGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (!_enabledDevices.ContainsKey(deviceKey))
+            lock (_lifecycleLock)
             {
-                return;
+                if (!_enabledDevices.ContainsKey(deviceKey))
+                {
+                    return;
+                }
+
+                if (_enabledDevices[deviceKey] == enabled)
+                {
+                    return;
+                }
+
+                if (!enabled && _enabledDevices.Count(kv => kv.Value) <= 1)
+                {
+                    return;
+                }
             }
 
-            if (_state is CoordinatorState.Calibrating or CoordinatorState.Stopping)
+            if (_state is not (CoordinatorState.Idle or CoordinatorState.Faulted))
             {
-                return;
+                await StopAsync().ConfigureAwait(false);
             }
 
-            if (!enabled && _enabledDevices.Count(kv => kv.Value) <= 1)
+            List<string>? enabledKeys = null;
+            lock (_lifecycleLock)
             {
-                return;
+                if (!_enabledDevices.ContainsKey(deviceKey))
+                {
+                    return;
+                }
+
+                if (!enabled && _enabledDevices.Count(kv => kv.Value) <= 1)
+                {
+                    return;
+                }
+
+                _enabledDevices[deviceKey] = enabled;
+                enabledKeys = _enabledDevices.Where(kv => kv.Value).Select(kv => kv.Key).ToList();
             }
 
-            _enabledDevices[deviceKey] = enabled;
-            List<string> enabledKeys = _enabledDevices.Where(kv => kv.Value).Select(kv => kv.Key).ToList();
-            _stateStore.Update(s => s.EnabledDeviceKeys = enabledKeys);
-
-            shouldRestart = _state is CoordinatorState.Running or CoordinatorState.Paused &&
-                            Volatile.Read(ref _autoPauseTriggered) == 0 &&
-                            (_activeOpCts is null || !_activeOpCts.IsCancellationRequested);
-            pattern = _activePattern;
-        }
-
-        if (shouldRestart && pattern is not null)
-        {
-            bool wasExplicitlyPaused = _pausedExplicitly;
-            await StopAsync().ConfigureAwait(false);
-            if (wasExplicitlyPaused)
+            if (enabledKeys is not null)
             {
-                _pausedExplicitly = true;
+                _stateStore.Update(s => s.EnabledDeviceKeys = enabledKeys);
             }
-            await StartSearchAsync(pattern).ConfigureAwait(false);
-        }
-        else
-        {
+
             PublishTelemetry();
+        }
+        finally
+        {
+            _hotUpdateGate.Release();
+        }
+    }
+
+    public async Task HotRecalibrateAsync(KeyIdPattern pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        await _hotUpdateGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_state is not (CoordinatorState.Idle or CoordinatorState.Faulted))
+            {
+                await StopAsync().ConfigureAwait(false);
+            }
+
+            SetTargetPattern(pattern);
+            if (InvalidateCalibrationsForRecalibration())
+            {
+                await StartSearchAsync(pattern).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _hotUpdateGate.Release();
         }
     }
 

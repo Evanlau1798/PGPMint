@@ -10,7 +10,7 @@
     "ValidationTooManyRules": "Trop de cibles ou de règles glissantes générées (max. 16 cibles, 64 règles).",
     "TargetAddButton": "Ajouter une cible",
     "TargetRemoveTooltip": "Supprimer la cible",
-    "TargetMatchAnywhereLabel": "Correspondance libre dans le Key ID de 16 caractères (glissant)",
+    "TargetMatchAnywhereLabel": "Position libre",
     "TargetMatchAnywhereHint": "Recherche la séquence hexadécimale consécutive à n'importe quelle position dans le Key ID de 16 caractères (ex. 4x plus rapide pour 13 caractères).",
     "SuffixRuleHint": "1 à 16 caractères hexadécimaux (0-9, A-F) avec jokers * optionnels pour le Key ID de 16 caractères",
     "TargetPlaceholder": "ex. 01 2345 6789",

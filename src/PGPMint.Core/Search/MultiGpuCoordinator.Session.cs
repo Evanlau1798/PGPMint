@@ -85,19 +85,63 @@ public sealed partial class MultiGpuCoordinator
 
     private void SyncPatternProgressScope(KeyIdPattern pattern)
     {
-        if (!string.Equals(_persistedPatternMask, pattern.CanonicalMask, StringComparison.Ordinal))
+        if (string.Equals(_persistedPatternMask, pattern.CanonicalMask, StringComparison.Ordinal))
         {
-            _persistedPatternMask = pattern.CanonicalMask;
-            _persistedTotalChecked = 0;
-            _progressLedger.Clear();
-            Interlocked.Exchange(ref _sessionChecked, 0);
-            _stateStore.Update(s =>
-            {
-                s.LastPatternMask = pattern.CanonicalMask;
-                s.TotalCheckedCandidates = 0;
-                s.ProgressLedger.Clear();
-            });
+            return;
         }
+
+        string previousMask = _persistedPatternMask;
+        var adaptedLedger = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        ulong adaptedTotal = 0;
+
+        if (!string.IsNullOrWhiteSpace(previousMask) &&
+            KeyIdPattern.TryParse(previousMask, out KeyIdPattern? previousPattern, out _) &&
+            previousPattern is not null &&
+            KeyIdPattern.TryComputeProgressAdaptationScale(previousPattern, pattern, out double scale))
+        {
+            bool isExact = string.Equals(previousPattern.CanonicalMask, pattern.CanonicalMask, StringComparison.Ordinal);
+            if (_progressLedger.Count > 0)
+            {
+                foreach ((string sessionId, ulong rawCount) in _progressLedger)
+                {
+                    ulong scaled = isExact ? rawCount : KeyIdPattern.ScaleCandidateCount(rawCount, scale);
+                    if (scaled == 0UL)
+                    {
+                        continue;
+                    }
+
+                    string key = (!isExact && !sessionId.StartsWith("adapted:", StringComparison.Ordinal))
+                        ? $"adapted:{previousPattern.CanonicalMask}:{sessionId}"
+                        : sessionId;
+                    if (scaled > adaptedLedger.GetValueOrDefault(key))
+                    {
+                        adaptedLedger[key] = scaled;
+                    }
+                }
+                adaptedTotal = SyncBundleService.SumLedger(adaptedLedger);
+            }
+            else if (_persistedTotalChecked > 0UL)
+            {
+                ulong scaled = isExact ? _persistedTotalChecked : KeyIdPattern.ScaleCandidateCount(_persistedTotalChecked, scale);
+                if (scaled > 0UL)
+                {
+                    string key = isExact ? "legacy" : $"adapted:{previousPattern.CanonicalMask}:legacy";
+                    adaptedLedger[key] = scaled;
+                    adaptedTotal = scaled;
+                }
+            }
+        }
+
+        _persistedPatternMask = pattern.CanonicalMask;
+        _progressLedger = adaptedLedger;
+        _persistedTotalChecked = adaptedTotal;
+        Interlocked.Exchange(ref _sessionChecked, 0);
+        _stateStore.Update(s =>
+        {
+            s.LastPatternMask = pattern.CanonicalMask;
+            s.TotalCheckedCandidates = adaptedTotal;
+            s.ProgressLedger = new Dictionary<string, ulong>(adaptedLedger, StringComparer.Ordinal);
+        });
     }
 
     private async Task RunMultiGpuSessionAsync(

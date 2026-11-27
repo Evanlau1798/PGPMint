@@ -206,6 +206,84 @@ public sealed class SyncBundleTests
     }
 
     [Fact]
+    public void LegacySingleSuffixBundleAdaptsToSlidingAndMultiTargetWithExactProbabilityPreservation()
+    {
+        using var root = new TempDir();
+        string dirOld = Path.Combine(root.Path, "old-v13");
+        string dirSliding = Path.Combine(root.Path, "new-sliding");
+        string dirMulti = Path.Combine(root.Path, "new-multi");
+        string dirNarrow = Path.Combine(root.Path, "narrow");
+        string oldBundle = Path.Combine(root.Path, "v13-suffix.pgpmint-sync");
+        string slidingBundle = Path.Combine(root.Path, "v14-sliding.pgpmint-sync");
+
+        KeyIdPattern singlePattern = KeyIdPattern.Parse("1145141919810");
+        KeyIdPattern slidingPattern = KeyIdPattern.Parse("~1145141919810");
+        KeyIdPattern multiPattern = KeyIdPattern.Parse("1145141919810,DEADBEEF12345");
+
+        const ulong oldChecked = 400_000_000_000UL;
+        var storeOld = new AppStateStore(dirOld);
+        storeOld.Update(s =>
+        {
+            s.LastPatternMask = singlePattern.CanonicalMask;
+            s.TargetInput = singlePattern.Suffix;
+            s.ProgressLedger["v13-sess"] = oldChecked;
+            s.TotalCheckedCandidates = oldChecked;
+        });
+        SyncBundleService.Export(storeOld, vaultStore: null, oldBundle, includeKeys: false, ReadOnlySpan<char>.Empty);
+
+        // 1. Import old v1.3 single-suffix bundle into v1.4 4x sliding target: scales by ~1/4 preserving exact cumulative probability.
+        var storeSliding = new AppStateStore(dirSliding);
+        storeSliding.Update(s =>
+        {
+            s.LastPatternMask = slidingPattern.CanonicalMask;
+            s.TargetInput = slidingPattern.Suffix;
+        });
+
+        SyncImportResult impSlide = SyncBundleService.Import(storeSliding, vaultStore: null, oldBundle, ReadOnlySpan<char>.Empty);
+        Assert.False(impSlide.PatternMismatchSkippedProgress);
+        Assert.Equal(slidingPattern.CanonicalMask, impSlide.PatternMask);
+        Assert.InRange(impSlide.AddedCandidates, 99_999_990_000UL, 100_000_010_000UL);
+        double oldProb = singlePattern.ComputeCumulativeProbability(oldChecked);
+        double adaptedProb = slidingPattern.ComputeCumulativeProbability(impSlide.NewTotalCheckedCandidates);
+        Assert.InRange(Math.Abs(oldProb - adaptedProb), 0.0, 1e-12);
+
+        // Re-importing the same old bundle must remain idempotent (zero double counting).
+        SyncImportResult impSlideAgain = SyncBundleService.Import(storeSliding, vaultStore: null, oldBundle, ReadOnlySpan<char>.Empty);
+        Assert.False(impSlideAgain.PatternMismatchSkippedProgress);
+        Assert.Equal(0UL, impSlideAgain.AddedCandidates);
+
+        // 2. Import old single-suffix bundle into 2-target list: scales by ~1/2 preserving exact cumulative probability.
+        var storeMulti = new AppStateStore(dirMulti);
+        storeMulti.Update(s =>
+        {
+            s.LastPatternMask = multiPattern.CanonicalMask;
+            s.TargetInput = multiPattern.Suffix;
+        });
+        SyncImportResult impMulti = SyncBundleService.Import(storeMulti, vaultStore: null, oldBundle, ReadOnlySpan<char>.Empty);
+        Assert.False(impMulti.PatternMismatchSkippedProgress);
+        Assert.InRange(impMulti.AddedCandidates, 199_999_990_000UL, 200_000_010_000UL);
+
+        // 3. Import superset sliding bundle into narrower single-suffix target: full 1:1 count transfers (never inflated > 1x).
+        storeSliding.Update(s =>
+        {
+            s.ProgressLedger.Clear();
+            s.ProgressLedger["v14-sess"] = 50_000UL;
+            s.TotalCheckedCandidates = 50_000UL;
+        });
+        SyncBundleService.Export(storeSliding, vaultStore: null, slidingBundle, includeKeys: false, ReadOnlySpan<char>.Empty);
+
+        var storeNarrow = new AppStateStore(dirNarrow);
+        storeNarrow.Update(s =>
+        {
+            s.LastPatternMask = singlePattern.CanonicalMask;
+            s.TargetInput = singlePattern.Suffix;
+        });
+        SyncImportResult impNarrow = SyncBundleService.Import(storeNarrow, vaultStore: null, slidingBundle, ReadOnlySpan<char>.Empty);
+        Assert.False(impNarrow.PatternMismatchSkippedProgress);
+        Assert.Equal(50_000UL, impNarrow.AddedCandidates);
+    }
+
+    [Fact]
     public async Task LiveHotImportIntoRunningCoordinatorPreservesDeltaAcrossBatchesAndStop()
     {
         using var root = new TempDir();

@@ -343,15 +343,36 @@ public static class SyncBundleService
             EnsureLegacyLedgerSeeded(s);
             ulong beforeTotal = Math.Max(s.TotalCheckedCandidates, SumLedger(s.ProgressLedger));
 
-            bool compatible = string.IsNullOrEmpty(s.LastPatternMask) ||
-                              string.IsNullOrEmpty(env.PatternMask) ||
-                              string.Equals(s.LastPatternMask, env.PatternMask, StringComparison.OrdinalIgnoreCase);
+            KeyIdPattern? localPattern = TryResolvePattern(s.LastPatternMask, s.TargetInput);
+            KeyIdPattern? bundlePattern = TryResolvePattern(env.PatternMask, env.TargetInput);
+
+            bool exactMaskMatch = string.IsNullOrEmpty(s.LastPatternMask) ||
+                                  string.IsNullOrEmpty(env.PatternMask) ||
+                                  string.Equals(s.LastPatternMask, env.PatternMask, StringComparison.OrdinalIgnoreCase);
+
+            double adaptationScale = 1.0;
+            bool isAdapted = false;
+            bool compatible;
+
+            if (localPattern is not null && bundlePattern is not null)
+            {
+                compatible = KeyIdPattern.TryComputeProgressAdaptationScale(bundlePattern, localPattern, out adaptationScale);
+                isAdapted = compatible && !string.Equals(bundlePattern.CanonicalMask, localPattern.CanonicalMask, StringComparison.Ordinal);
+                if (string.IsNullOrEmpty(s.LastPatternMask))
+                {
+                    s.LastPatternMask = localPattern.CanonicalMask;
+                }
+            }
+            else
+            {
+                compatible = exactMaskMatch;
+            }
 
             if (!compatible)
             {
                 patternMismatch = true;
                 newTotal = beforeTotal;
-                finalMask = s.LastPatternMask;
+                finalMask = s.LastPatternMask ?? string.Empty;
                 return;
             }
 
@@ -370,12 +391,20 @@ public static class SyncBundleService
                     ? new Dictionary<string, ulong>(StringComparer.Ordinal) { ["legacy"] = env.TotalCheckedCandidates }
                     : new Dictionary<string, ulong>(StringComparer.Ordinal));
 
-            foreach ((string sessionId, ulong count) in incoming)
+            string sourceScopeKey = bundlePattern?.CanonicalMask ?? env.PatternMask;
+            foreach ((string sessionId, ulong rawCount) in incoming)
             {
-                ulong existing = s.ProgressLedger.GetValueOrDefault(sessionId);
-                if (count > existing)
+                ulong effectiveCount = isAdapted
+                    ? KeyIdPattern.ScaleCandidateCount(rawCount, adaptationScale)
+                    : rawCount;
+                string ledgerKey = isAdapted && !sessionId.StartsWith("adapted:", StringComparison.Ordinal)
+                    ? $"adapted:{sourceScopeKey}:{sessionId}"
+                    : sessionId;
+
+                ulong existing = s.ProgressLedger.GetValueOrDefault(ledgerKey);
+                if (effectiveCount > existing)
                 {
-                    s.ProgressLedger[sessionId] = count;
+                    s.ProgressLedger[ledgerKey] = effectiveCount;
                 }
             }
 
@@ -484,6 +513,21 @@ public static class SyncBundleService
             CryptographicOperations.ZeroMemory(plaintext);
             throw;
         }
+    }
+
+    private static KeyIdPattern? TryResolvePattern(string? mask, string? targetInput)
+    {
+        if (!string.IsNullOrWhiteSpace(mask) && KeyIdPattern.TryParse(mask, out KeyIdPattern? fromMask, out _))
+        {
+            return fromMask;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetInput) && KeyIdPattern.TryParse(targetInput, out KeyIdPattern? fromInput, out _))
+        {
+            return fromInput;
+        }
+
+        return null;
     }
 
     private static ulong SaturatingAdd(ulong a, ulong b)

@@ -1005,6 +1005,104 @@ public sealed record KeyIdPattern(
         return kept;
     }
 
+    public static bool TryComputeProgressAdaptationScale(KeyIdPattern source, KeyIdPattern target, out double scale)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+
+        if (string.Equals(source.CanonicalMask, target.CanonicalMask, StringComparison.Ordinal))
+        {
+            scale = 1.0;
+            return true;
+        }
+
+        IReadOnlyList<KeyIdRule> srcRules = source.Rules;
+        IReadOnlyList<KeyIdRule> dstRules = target.Rules;
+        var covered = new List<KeyIdRule>(srcRules.Count + dstRules.Count);
+
+        for (int i = 0; i < srcRules.Count; i++)
+        {
+            KeyIdRule s = srcRules[i];
+            for (int j = 0; j < dstRules.Count; j++)
+            {
+                if (dstRules[j].Subsumes(s))
+                {
+                    covered.Add(s);
+                    break;
+                }
+            }
+        }
+
+        for (int j = 0; j < dstRules.Count; j++)
+        {
+            KeyIdRule d = dstRules[j];
+            for (int i = 0; i < srcRules.Count; i++)
+            {
+                if (srcRules[i].Subsumes(d))
+                {
+                    covered.Add(d);
+                    break;
+                }
+            }
+        }
+
+        if (covered.Count == 0)
+        {
+            scale = 0.0;
+            return false;
+        }
+
+        List<KeyIdRule> reducedCovered = ReduceMasksOnly(covered);
+        double qCovered = reducedCovered.Count == 1
+            ? Math.Pow(16.0, -reducedCovered[0].FixedHexLength)
+            : ComputeUnionHitProbability(reducedCovered);
+        double qTarget = target.HitProbabilityPerCandidate;
+
+        if (qCovered <= 0.0 || qTarget <= 0.0)
+        {
+            scale = 0.0;
+            return false;
+        }
+
+        if (qCovered >= qTarget || qTarget >= 1.0)
+        {
+            scale = 1.0;
+            return true;
+        }
+
+        double logCovered = Log1p(-qCovered);
+        double logTarget = Log1p(-qTarget);
+        if (logTarget == 0.0 || double.IsNaN(logCovered) || double.IsNaN(logTarget))
+        {
+            scale = Math.Clamp(qCovered / qTarget, 0.0, 1.0);
+            return true;
+        }
+
+        scale = Math.Clamp(logCovered / logTarget, 0.0, 1.0);
+        return true;
+    }
+
+    public static ulong ScaleCandidateCount(ulong count, double scale)
+    {
+        if (count == 0UL || scale <= 0.0 || double.IsNaN(scale))
+        {
+            return 0UL;
+        }
+
+        if (scale >= 1.0)
+        {
+            return count;
+        }
+
+        double scaled = Math.Round(count * scale, MidpointRounding.AwayFromZero);
+        if (scaled <= 0.0)
+        {
+            return 0UL;
+        }
+
+        return scaled >= count ? count : (ulong)scaled;
+    }
+
     private static int HexValue(char c) => c switch
     {
         >= '0' and <= '9' => c - '0',

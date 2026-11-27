@@ -45,9 +45,22 @@ struct SettingsView: View {
                 if model.isUnlocked {
                     SurfaceCard {
                         VStack(spacing: 10) {
-                            Text(model.loc.text("SectionTarget"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 6) {
+                                Text(model.loc.text("SectionTarget"))
+                                    .font(.system(size: 13, weight: .semibold))
+                                HelpCircleButton(text: model.loc.text("SuffixRuleHint"))
+                                Spacer()
+                                Button {
+                                    model.addDraftTargetRow()
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(!model.canAddDraftTargetRow)
+                                .help(model.loc.text("TargetAddButton"))
+                                .accessibilityLabel(model.loc.text("TargetAddButton"))
+                            }
 
                             Text(model.draftFormattedPreview)
                                 .font(.system(size: 20, weight: .semibold, design: .monospaced))
@@ -88,16 +101,16 @@ struct SettingsView: View {
                                     .strokeBorder(model.hasDraftError ? Color.red : Color.clear, lineWidth: 1.5)
                             )
 
-                            HStack(spacing: 8) {
-                                Button {
-                                    model.addDraftTargetRow()
-                                } label: {
-                                    Label(model.loc.text("TargetAddButton"), systemImage: "plus")
-                                        .font(.system(size: 12))
+                            HStack(spacing: 6) {
+                                Toggle(isOn: $model.draftMatchAnywhereInKeyId) {
+                                    Text(model.loc.text("TargetMatchAnywhereLabel"))
+                                        .font(.system(size: 12.5))
                                 }
-                                .buttonStyle(.bordered)
+                                .toggleStyle(.switch)
                                 .controlSize(.small)
-                                .disabled(!model.canAddDraftTargetRow)
+                                .disabled(!model.canEditTarget)
+
+                                HelpCircleButton(text: model.loc.text("TargetMatchAnywhereHint"))
 
                                 Spacer()
 
@@ -108,32 +121,20 @@ struct SettingsView: View {
                                 .disabled(!model.canApplyDraftTarget)
                             }
 
-                            Toggle(model.loc.text("TargetMatchAnywhereLabel"), isOn: $model.draftMatchAnywhereInKeyId)
-                                .font(.system(size: 12.5))
-                                .disabled(!model.canEditTarget)
-                                .help(model.loc.text("TargetMatchAnywhereHint"))
-
                             if model.hasDraftError && !model.draftErrorText.isEmpty {
                                 Text(model.draftErrorText)
                                     .font(.system(size: 12))
                                     .foregroundStyle(.red)
                             }
 
-                            if !model.canEditTarget {
-                                Text(model.loc.text("StopToEditHint"))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
+                            Divider()
+
+                            HStack(spacing: 6) {
+                                Text(model.loc.text("SettingTimestampRange"))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                HelpCircleButton(text: model.loc.text("SettingTimestampRangeError"))
+                                Spacer()
                             }
-
-                            Text(model.loc.text("SuffixRuleHint"))
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Text(model.loc.text("SettingTimestampRange"))
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 2)
 
                             HStack(spacing: 8) {
                                 TextField(model.loc.text("SettingTimestampSincePlaceholder"), text: $model.draftMinCreationDate)
@@ -148,7 +149,7 @@ struct SettingsView: View {
                                     Task { _ = await model.applyCreationTimestampRange() }
                                 }
                                 .buttonStyle(.bordered)
-                                .disabled(!model.canEditTarget || model.isBusy)
+                                .disabled(!model.canEditTarget)
                             }
                         }
                     }
@@ -207,7 +208,7 @@ struct SettingsView: View {
                                             }
                                         }
                                         .toggleStyle(.checkbox)
-                                        .disabled(model.devices.count <= 1 || model.isBusy || model.telemetry.state == "Calibrating" || model.telemetry.state == "Stopping")
+                                        .disabled(model.devices.count <= 1 || !model.canEditTarget)
 
                                         Spacer()
                                         BackendBadgeView(name: gpu.backendName)

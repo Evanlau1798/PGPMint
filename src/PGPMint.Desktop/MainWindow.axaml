@@ -69,7 +69,23 @@
     <!-- 2. FIRST-LAUNCH SETUP WIZARD -->
     <Border x:Name="SetupWizardPanel" Classes="card" IsVisible="False">
       <StackPanel Spacing="12">
-        <TextBlock x:Name="SetupTitleText" FontSize="16" FontWeight="SemiBold" />
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+          <TextBlock x:Name="SetupTitleText" Grid.Column="0" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button x:Name="SetupRuleHelpButton" Grid.Column="1" Classes="help-circle" Content="?">
+            <Button.Flyout>
+              <Flyout Placement="Bottom">
+                <TextBlock x:Name="SetupRuleHelpFlyoutText" MaxWidth="260" FontSize="12" TextWrapping="Wrap" />
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button x:Name="SetupAddTargetButton"
+                  Grid.Column="3"
+                  Classes="icon-ghost"
+                  Content="+"
+                  FontFamily="{StaticResource MonoFont}"
+                  FontSize="15"
+                  Click="OnSetupAddTargetClick" />
+        </Grid>
 
         <TextBlock x:Name="SetupPreviewText"
                    FontFamily="{StaticResource MonoFont}"
@@ -79,7 +95,7 @@
                    HorizontalAlignment="Center"
                    Text="**** **** **** ****" />
 
-        <StackPanel Spacing="6">
+        <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox x:Name="SetupTargetBox"
                      Grid.Column="0"
@@ -97,32 +113,26 @@
                     Click="OnSetupRemoveRow0Click" />
           </Grid>
           <StackPanel x:Name="SetupExtraTargetRowsPanel" Spacing="6" />
-          <Button x:Name="SetupAddTargetButton"
-                  HorizontalAlignment="Center"
-                  FontSize="12"
-                  Padding="10,4"
-                  Click="OnSetupAddTargetClick" />
-          <Grid x:Name="SetupMatchAnywhereRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <TextBlock x:Name="SetupMatchAnywhereLabel"
-                       Grid.Column="0"
-                       FontSize="12.5"
-                       TextWrapping="Wrap"
-                       VerticalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
             <ToggleSwitch x:Name="SetupMatchAnywhereToggle"
-                          Grid.Column="1"
                           OnContent=""
                           OffContent=""
+                          VerticalAlignment="Center"
                           IsCheckedChanged="OnSetupMatchAnywhereChanged" />
-          </Grid>
+            <TextBlock x:Name="SetupMatchAnywhereLabel"
+                       FontSize="12.5"
+                       VerticalAlignment="Center" />
+            <Button x:Name="SetupMatchAnywhereHelpButton" Classes="help-circle" Content="?">
+              <Button.Flyout>
+                <Flyout Placement="Bottom">
+                  <TextBlock x:Name="SetupMatchAnywhereHelpFlyoutText" MaxWidth="260" FontSize="12" TextWrapping="Wrap" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
           <TextBlock x:Name="SetupValidationText"
                      IsVisible="False"
                      Foreground="#EF4444"
-                     FontSize="12"
-                     HorizontalAlignment="Center"
-                     TextAlignment="Center"
-                     TextWrapping="Wrap" />
-          <TextBlock x:Name="SetupRuleHintText"
-                     Foreground="{DynamicResource TextSecondaryBrush}"
                      FontSize="12"
                      HorizontalAlignment="Center"
                      TextAlignment="Center"

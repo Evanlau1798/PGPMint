@@ -10,7 +10,7 @@
     "ValidationTooManyRules": "Too many targets or expanded sliding rules (max 16 targets, 64 rules).",
     "TargetAddButton": "Add target",
     "TargetRemoveTooltip": "Remove target",
-    "TargetMatchAnywhereLabel": "Match anywhere in 16-hex Key ID (sliding)",
+    "TargetMatchAnywhereLabel": "Match anywhere",
     "TargetMatchAnywhereHint": "Matches the consecutive hex string starting at any position inside the 16-char Key ID (e.g. 4x faster for 13 hex).",
     "SuffixRuleHint": "1-16 hex characters (0-9, A-F) with optional * wildcards, matched against the 16-char Key ID",
     "TargetPlaceholder": "e.g. 01 2345 6789",

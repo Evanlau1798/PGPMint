@@ -10,7 +10,7 @@
     "ValidationTooManyRules": "目標過多或滑動展開後超過上限（最多 16 組輸入、64 條規則）。",
     "TargetAddButton": "新增目標",
     "TargetRemoveTooltip": "移除目標",
-    "TargetMatchAnywhereLabel": "在 16 碼 Key ID 內任意位置滑動",
+    "TargetMatchAnywhereLabel": "任意位置滑動",
     "TargetMatchAnywhereHint": "允許連續字串從 16 碼 Key ID 的任意位置開始（例如 13 碼可獲 4 倍命中率）。",
     "SuffixRuleHint": "支援 1-16 碼十六進位字元（0-9、A-F）與任意位置 * 萬用字元，比對 16 碼 Key ID",
     "TargetPlaceholder": "例如 01 2345 6789",

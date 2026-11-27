@@ -191,7 +191,6 @@ public sealed partial class SettingsWindow : Window
     {
         SettingsValidationErrorText.Visibility = ViewModel.HasDraftError ? Visibility.Visible : Visibility.Collapsed;
         TimestampRangeErrorText.Visibility = ViewModel.HasTimestampRangeError ? Visibility.Visible : Visibility.Collapsed;
-        StopToEditNotice.Visibility = !ViewModel.CanEditTarget ? Visibility.Visible : Visibility.Collapsed;
 
         ApplyFrameValidationVisual(SettingsInputFrame, ViewModel.HasDraftError);
         SyncLanguageCombo();
@@ -279,16 +278,42 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private void OnApplyTargetClick(object sender, RoutedEventArgs e)
+    private async void OnApplyTargetClick(object sender, RoutedEventArgs e)
     {
-        ViewModel.ApplyDraftTargetFromSettings();
-        UpdateVisualStates();
+        try
+        {
+            await ViewModel.ApplyDraftTargetFromSettingsAsync();
+            if (!_isClosed)
+            {
+                UpdateVisualStates();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosed)
+            {
+                ViewModel.ReportError(ex.Message);
+            }
+        }
     }
 
-    private void OnApplyTimestampRangeClick(object sender, RoutedEventArgs e)
+    private async void OnApplyTimestampRangeClick(object sender, RoutedEventArgs e)
     {
-        ViewModel.ApplyCreationTimestampRange();
-        UpdateVisualStates();
+        try
+        {
+            await ViewModel.ApplyCreationTimestampRangeAsync();
+            if (!_isClosed)
+            {
+                UpdateVisualStates();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosed)
+            {
+                ViewModel.ReportError(ex.Message);
+            }
+        }
     }
 
     private async void OnRecalibrateClick(object sender, RoutedEventArgs e)

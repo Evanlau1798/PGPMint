@@ -10,7 +10,7 @@
     "ValidationTooManyRules": "Demasiados objetivos o reglas deslizantes generadas (máx. 16 objetivos, 64 reglas).",
     "TargetAddButton": "Agregar objetivo",
     "TargetRemoveTooltip": "Eliminar objetivo",
-    "TargetMatchAnywhereLabel": "Coincidir en cualquier posición del Key ID de 16 caracteres (deslizante)",
+    "TargetMatchAnywhereLabel": "Cualquier posición",
     "TargetMatchAnywhereHint": "Busca la cadena hexadecimal consecutiva empezando en cualquier posición dentro del Key ID de 16 caracteres (p. ej. 4x más rápido para 13 caracteres).",
     "SuffixRuleHint": "1-16 caracteres hexadecimales (0-9, A-F) con comodines * opcionales para el Key ID de 16 caracteres",
     "TargetPlaceholder": "p. ej. 01 2345 6789",

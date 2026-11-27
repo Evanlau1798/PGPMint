@@ -1,6 +1,37 @@
 import SwiftUI
 import PGPMintMacCore
 
+struct HelpCircleButton: View {
+    let text: String
+    @State private var isPresented = false
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            Text("?")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 19, height: 19)
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.secondary.opacity(0.7), lineWidth: 1)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(text)
+        .accessibilityLabel(text)
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            Text(text)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 260, alignment: .leading)
+                .padding(12)
+        }
+    }
+}
+
 struct SetupWizardView: View {
     @Bindable var model: AppModel
 
@@ -17,17 +48,30 @@ struct SetupWizardView: View {
 
                 SurfaceCard {
                     VStack(spacing: 14) {
-                        Text(model.loc.text("SetupTitle"))
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 6) {
+                            Text(model.loc.text("SetupTitle"))
+                                .font(.system(size: 16, weight: .semibold))
+                            HelpCircleButton(text: model.loc.text("SuffixRuleHint"))
+                            Spacer()
+                            Button {
+                                model.addDraftTargetRow()
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(!model.canAddDraftTargetRow)
+                            .help(model.loc.text("TargetAddButton"))
+                            .accessibilityLabel(model.loc.text("TargetAddButton"))
+                        }
 
                         Text(model.draftFormattedPreview)
                             .font(.system(size: 22, weight: .semibold, design: .monospaced))
                             .tracking(1.2)
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 4)
+                            .padding(.top, 2)
 
-                        VStack(spacing: 6) {
+                        VStack(spacing: 8) {
                             VStack(spacing: 6) {
                                 ForEach(Array(model.draftTargetRows.indices), id: \.self) { index in
                                     HStack(spacing: 6) {
@@ -66,19 +110,15 @@ struct SetupWizardView: View {
                                     .strokeBorder(model.hasDraftError ? Color.red : Color.clear, lineWidth: 1.5)
                             )
 
-                            Button {
-                                model.addDraftTargetRow()
-                            } label: {
-                                Label(model.loc.text("TargetAddButton"), systemImage: "plus")
-                                    .font(.system(size: 12))
+                            HStack(spacing: 6) {
+                                Toggle(isOn: $model.draftMatchAnywhereInKeyId) {
+                                    Text(model.loc.text("TargetMatchAnywhereLabel"))
+                                        .font(.system(size: 12.5))
+                                }
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                HelpCircleButton(text: model.loc.text("TargetMatchAnywhereHint"))
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(!model.canAddDraftTargetRow)
-
-                            Toggle(model.loc.text("TargetMatchAnywhereLabel"), isOn: $model.draftMatchAnywhereInKeyId)
-                                .font(.system(size: 12.5))
-                                .help(model.loc.text("TargetMatchAnywhereHint"))
 
                             if model.hasDraftError && !model.draftErrorText.isEmpty {
                                 Text(model.draftErrorText)
@@ -86,11 +126,6 @@ struct SetupWizardView: View {
                                     .foregroundStyle(.red)
                                     .multilineTextAlignment(.center)
                             }
-
-                            Text(model.loc.text("SuffixRuleHint"))
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
                         }
 
                         Divider()

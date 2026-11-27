@@ -106,7 +106,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             case "applySettings":
             {
                 ApplySettingsParams p = DeserializeParams(request.Params, HostJsonContext.Default.ApplySettingsParams);
-                return session.ApplySettings(p);
+                return await session.ApplySettingsAsync(p).ConfigureAwait(false);
             }
 
             case "setPowerTier":

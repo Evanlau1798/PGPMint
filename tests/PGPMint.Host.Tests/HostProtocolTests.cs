@@ -316,6 +316,55 @@ public sealed class HostProtocolTests
     }
 
     [Fact]
+    public async Task ApplySettingsHotUpdatesTargetAndTimestampRangeByStoppingRunningSearchFirst()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new InMemorySecretStore();
+        var backend = new DeterministicHitBackend(matchOnFirstBatch: false);
+        var options = new CoordinatorOptions
+        {
+            FullCalibrationDuration = TimeSpan.FromSeconds(5),
+            TelemetryInterval = TimeSpan.FromMilliseconds(50)
+        };
+
+        await using var session = new HostSession(backend, temp.Path, secrets, options);
+        await using var harness = new ServerHarness(session);
+
+        await harness.SendAsync("1", "unlockAutomatic");
+        await harness.SendAsync("2", "applySettings", new { targetInput = "DEADBEEF", hasCompletedSetup = true });
+        JsonDocument started = await harness.SendAsync("3", "startSearch", new { targetInput = "DEADBEEF" });
+        Assert.True(started.RootElement.GetProperty("ok").GetBoolean());
+        string activeState = started.RootElement.GetProperty("result").GetProperty("telemetry").GetProperty("state").GetString()!;
+        Assert.True(activeState is "Running" or "Calibrating");
+
+        JsonDocument hotTarget = await harness.SendAsync("4", "applySettings", new
+        {
+            targetInput = "CAFEBABE,11451419",
+            matchAnywhereInKeyId = true
+        });
+        Assert.True(hotTarget.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement hotResult = hotTarget.RootElement.GetProperty("result");
+        Assert.Equal("Idle", hotResult.GetProperty("telemetry").GetProperty("state").GetString());
+        Assert.Equal("~CAFEBABE,11451419", hotResult.GetProperty("settings").GetProperty("targetInput").GetString());
+
+        JsonDocument restarted = await harness.SendAsync("5", "startSearch", new { targetInput = "~CAFEBABE,11451419" });
+        Assert.True(restarted.RootElement.GetProperty("ok").GetBoolean());
+
+        JsonDocument hotRange = await harness.SendAsync("6", "applySettings", new
+        {
+            minCreationTimestamp = 1_650_000_000u,
+            maxCreationTimestamp = 1_660_000_000u
+        });
+        Assert.True(hotRange.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement rangeResult = hotRange.RootElement.GetProperty("result");
+        Assert.Equal("Idle", rangeResult.GetProperty("telemetry").GetProperty("state").GetString());
+        Assert.Equal(1_650_000_000u, rangeResult.GetProperty("settings").GetProperty("minCreationTimestamp").GetUInt32());
+
+        await harness.SendAsync("7", "shutdown");
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task MalformedJsonAndUnknownMethodReturnStructuredErrorsWithoutCrashing()
     {
         using var temp = new TempDirectory();

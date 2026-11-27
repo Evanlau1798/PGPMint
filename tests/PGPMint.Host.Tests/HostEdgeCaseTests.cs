@@ -38,7 +38,7 @@ public sealed class HostEdgeCaseTests
     }
 
     [Fact]
-    public async Task RunningSearchRejectsTargetChangeAllowsPauseResumeAndClearMatches()
+    public async Task RunningSearchAllowsPowerTierPauseResumeAndHotTargetUpdateStopsFirst()
     {
         using var temp = new TempDir();
         var secrets = new DictionarySecretStore();
@@ -52,7 +52,7 @@ public sealed class HostEdgeCaseTests
 
         await using var session = new HostSession(backend, temp.Path, secrets, options);
         Assert.True(session.UnlockAutomatic().Unlocked);
-        session.ApplySettings(new ApplySettingsParams(TargetInput: "CAFE", HasCompletedSetup: true));
+        await session.ApplySettingsAsync(new ApplySettingsParams(TargetInput: "CAFE", HasCompletedSetup: true));
         await session.StartSearchAsync("CAFE");
 
         // Wait until calibration completes and state reaches Running
@@ -60,10 +60,6 @@ public sealed class HostEdgeCaseTests
         while (DateTime.UtcNow < deadline && session.Coordinator!.CurrentState != CoordinatorState.Running)
             await Task.Delay(25);
         Assert.Equal(CoordinatorState.Running, session.Coordinator!.CurrentState);
-
-        // Changing target while running must fail
-        Assert.Throws<InvalidOperationException>(() =>
-            session.ApplySettings(new ApplySettingsParams(TargetInput: "BEEF")));
 
         // Setting power tier after calibration succeeds
         HostStatusSnapshot eco = session.SetPowerTier(PowerTier.Eco);
@@ -75,8 +71,10 @@ public sealed class HostEdgeCaseTests
         HostStatusSnapshot resumed = session.Resume();
         Assert.Equal("Running", resumed.Telemetry!.State);
 
-        HostStatusSnapshot stopped = await session.StopAsync();
-        Assert.Equal("Idle", stopped.Telemetry!.State);
+        // Hot-updating target while running stops computation cleanly before applying the new target
+        HostStatusSnapshot hotUpdated = await session.ApplySettingsAsync(new ApplySettingsParams(TargetInput: "BEEF"));
+        Assert.Equal("Idle", hotUpdated.Telemetry!.State);
+        Assert.Equal("BEEF", hotUpdated.Settings.TargetInput);
 
         ClearMatchesResult cleared = session.ClearMatches();
         Assert.Equal(0, cleared.Removed);

@@ -63,8 +63,7 @@ public sealed partial class MainWindow
             if (_session.Coordinator is not { } coordinator) return;
             AppPersistedState state = _session.StateStore.Load();
             if (!KeyIdPattern.TryParse(state.TargetInput, out KeyIdPattern? parsed, out _) || parsed is null) return;
-            coordinator.SetTargetPattern(parsed);
-            if (coordinator.InvalidateCalibrationsForRecalibration()) await coordinator.StartSearchAsync(parsed);
+            await coordinator.HotRecalibrateAsync(parsed);
             FlashNotice(L("Recalibrating"));
             _platform?.SyncMenuState();
         });

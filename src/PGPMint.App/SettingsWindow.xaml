@@ -32,18 +32,45 @@
                         <ComboBox x:Name="LanguageComboBox"
                                   Grid.Column="1"
                                   MinWidth="184"
+                                  IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
                                   DisplayMemberPath="DisplayName"
                                   SelectedValuePath="Code"
                                   SelectionChanged="OnLanguageSelectionChanged" />
                     </Grid>
                 </Border>
 
-                <!-- 2. Target Key ID Suffix Card (No speculative speed/ETA) -->
+                <!-- 2. Target Key ID Card -->
                 <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="{x:Bind ViewModel.Loc.SectionTarget, Mode=OneWay}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+                            <TextBlock Grid.Column="0"
+                                       Text="{x:Bind ViewModel.Loc.SectionTarget, Mode=OneWay}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Style="{StaticResource HelpCircleButtonStyle}"
+                                    Content="?"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.SuffixRuleHint, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.SuffixRuleHint, Mode=OneWay}">
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <TextBlock Text="{x:Bind ViewModel.Loc.SuffixRuleHint, Mode=OneWay}"
+                                                   MaxWidth="280"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button Grid.Column="3"
+                                    Style="{StaticResource IconGhostButtonStyle}"
+                                    IsEnabled="{x:Bind ViewModel.CanAddDraftTargetRow, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetAddButton, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.TargetAddButton, Mode=OneWay}"
+                                    Click="OnAddDraftTargetRowClick">
+                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                            </Button>
+                        </Grid>
 
                         <TextBlock Text="{x:Bind ViewModel.DraftFormattedPreview, Mode=OneWay}"
                                    FontFamily="{StaticResource MonoFont}"
@@ -86,17 +113,31 @@
                             </ItemsControl>
                         </Border>
 
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                            <Button Grid.Column="0"
-                                    Padding="10,4"
-                                    IsEnabled="{x:Bind ViewModel.CanAddDraftTargetRow, Mode=OneWay}"
-                                    Click="OnAddDraftTargetRowClick">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon Glyph="&#xE710;" FontSize="11" />
-                                    <TextBlock Text="{x:Bind ViewModel.Loc.TargetAddButton, Mode=OneWay}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
+                            <ToggleSwitch Grid.Column="0"
+                                          IsOn="{x:Bind ViewModel.DraftMatchAnywhereInKeyId, Mode=TwoWay}"
+                                          IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                          OnContent="" OffContent="" MinWidth="0" Padding="0"
+                                          VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind ViewModel.Loc.TargetMatchAnywhereLabel, Mode=OneWay}"
+                                       FontSize="12.5"
+                                       VerticalAlignment="Center" />
                             <Button Grid.Column="2"
+                                    Style="{StaticResource HelpCircleButtonStyle}"
+                                    Content="?"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetMatchAnywhereHint, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.TargetMatchAnywhereHint, Mode=OneWay}">
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <TextBlock Text="{x:Bind ViewModel.Loc.TargetMatchAnywhereHint, Mode=OneWay}"
+                                                   MaxWidth="280"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button Grid.Column="4"
                                     Content="{x:Bind ViewModel.Loc.Apply, Mode=OneWay}"
                                     Style="{StaticResource AccentButtonStyle}"
                                     MinWidth="76"
@@ -104,40 +145,34 @@
                                     Click="OnApplyTargetClick" />
                         </Grid>
 
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"
-                              ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetMatchAnywhereHint, Mode=OneWay}">
-                            <TextBlock Grid.Column="0"
-                                       Text="{x:Bind ViewModel.Loc.TargetMatchAnywhereLabel, Mode=OneWay}"
-                                       FontSize="12.5"
-                                       TextWrapping="Wrap"
-                                       VerticalAlignment="Center" />
-                            <ToggleSwitch Grid.Column="1"
-                                          IsOn="{x:Bind ViewModel.DraftMatchAnywhereInKeyId, Mode=TwoWay}"
-                                          IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
-                                          OnContent="" OffContent="" MinWidth="0" Padding="0" />
-                        </Grid>
-
                         <TextBlock x:Name="SettingsValidationErrorText"
                                    Text="{x:Bind ViewModel.DraftErrorText, Mode=OneWay}"
                                    Foreground="#EF4444"
                                    FontSize="12"
+                                   TextWrapping="Wrap"
                                    Visibility="Collapsed" />
 
-                        <TextBlock x:Name="StopToEditNotice"
-                                   Text="{x:Bind ViewModel.Loc.StopToEditHint, Mode=OneWay}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   FontSize="12"
-                                   Visibility="Collapsed" />
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,2" />
 
-                        <TextBlock Text="{x:Bind ViewModel.Loc.SuffixRuleHint, Mode=OneWay}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-
-                        <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRange, Mode=OneWay}"
-                                   FontSize="12.5"
-                                   FontWeight="SemiBold"
-                                   Margin="0,4,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRange, Mode=OneWay}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Style="{StaticResource HelpCircleButtonStyle}"
+                                    Content="?"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.SettingTimestampRangeError, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.SettingTimestampRangeError, Mode=OneWay}">
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRangeError, Mode=OneWay}"
+                                                   MaxWidth="280"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
 
                         <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
                             <TextBox Grid.Column="0"
@@ -205,6 +240,7 @@
                             <ComboBox x:Name="MaxGpuTempComboBox"
                                       Grid.Column="1"
                                       MinWidth="128"
+                                      IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
                                       DisplayMemberPath="DisplayName"
                                       SelectedValuePath="LimitValue"
                                       SelectionChanged="OnMaxGpuTempSelectionChanged" />
@@ -283,10 +319,12 @@
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Stretch"
                                     Content="{x:Bind ViewModel.Loc.SyncExportButton, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
                                     Click="OnExportSyncClick" />
                             <Button Grid.Column="1"
                                     HorizontalAlignment="Stretch"
                                     Content="{x:Bind ViewModel.Loc.SyncImportButton, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
                                     Click="OnImportSyncClick" />
                         </Grid>
                     </StackPanel>
