@@ -18,9 +18,11 @@ internal readonly record struct PatternPlan(
     int BroadEnd = 0,
     uint NarrowCommonLowMask = 0u,
     ushort PureHighNibble15Mask = 0,
-    ushort BroadNibble7Mask = 0)
+    ushort BroadNibble7Mask = 0,
+    bool HasExtendedPredicates = false)
 {
     public const int MaxRules = KeyIdPattern.MaxExpandedRules; // 64
+    public const int MaxExtendedRules = KeyIdPattern.MaxExtendedRules; // 16
     public const int BloomWordCount = 32; // 1024-bit Bloom filter (8 uvec4)
     public const int RuleTableHeaderUints = 4; // 1 uvec4: ruleCount, effectiveBloomLowMask, flags|pureHighNibMask, sliceBounds|broadNibMask
     public const int RuleTableUints = RuleTableHeaderUints + BloomWordCount + MaxRules * 4; // 292 uints = 73 uvec4 = 1,168 bytes
@@ -31,6 +33,7 @@ internal readonly record struct PatternPlan(
     public const uint FlagUseBloom = 2u;
     public const uint FlagUseBroadNibbleMask = 4u;
     public const uint FlagUsePureHighNibbleMask = 8u;
+    public const uint FlagExtendedRules = 16u;
 
     private const uint LowInitialWord = 0xC3D2E1F0u;
     private const uint HighInitialWord = 0x10325476u;
@@ -52,6 +55,38 @@ internal readonly record struct PatternPlan(
         IReadOnlyList<KeyIdRule> sourceRules = pattern.Rules;
         int ruleCount = sourceRules.Count;
         ArgumentOutOfRangeException.ThrowIfLessThan(ruleCount, 1);
+
+        if (pattern.HasExtendedPredicates)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(ruleCount, MaxExtendedRules);
+            var extRules = sourceRules.ToArray();
+            foreach (KeyIdRule r in extRules)
+            {
+                ValidateExtendedRule(r);
+            }
+
+            KeyIdRule extLead = extRules[0];
+            uint extLowNoK3 = unchecked(
+                BitOperations.RotateLeft(unchecked(extLead.TargetLow - LowInitialWord), 2)
+                - Sha1ScheduleHelper.PhaseConstants[3]);
+
+            return new PatternPlan(
+                LowMask: extLead.MaskLow,
+                LowTarget: extLead.TargetLow,
+                HighMask: extLead.MaskHigh,
+                HighTarget: extLead.TargetHigh,
+                LowTargetExactNoK3: extLowNoK3,
+                RuleCount: ruleCount,
+                CommonLowMask: 0u,
+                FilterFlags: FlagExtendedRules,
+                BloomWords: new uint[BloomWordCount],
+                Rules: extRules,
+                PureHighEnd: 0,
+                BroadEnd: 0,
+                NarrowCommonLowMask: 0u,
+                HasExtendedPredicates: true);
+        }
+
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ruleCount, MaxRules);
 
         if (ruleCount == 1)
@@ -196,6 +231,34 @@ internal readonly record struct PatternPlan(
 
         destination[..RuleTableUints].Clear();
         destination[0] = (uint)RuleCount;
+
+        if (HasExtendedPredicates)
+        {
+            destination[1] = 0u;
+            destination[2] = FlagExtendedRules;
+            destination[3] = 0u;
+
+            int rulesOffsetExt = RuleTableHeaderUints + BloomWordCount;
+            for (int r = 0; r < RuleCount; r++)
+            {
+                KeyIdRule rule = Rules[r];
+                destination[RuleTableHeaderUints + r] = rule.GetExtFlags();
+                int idx = rulesOffsetExt + r * 16;
+                destination[idx + 0] = rule.MaskLow;
+                destination[idx + 1] = rule.TargetLow;
+                destination[idx + 2] = rule.DecLowMask88;
+                destination[idx + 3] = rule.AlphaLowMask88;
+                destination[idx + 4] = rule.MaskHigh;
+                destination[idx + 5] = rule.TargetHigh;
+                destination[idx + 6] = rule.DecHighMask88;
+                destination[idx + 7] = rule.AlphaHighMask88;
+                rule.CopyPackedLutLowTo(destination.Slice(idx + 8, 4));
+                rule.CopyPackedLutHighTo(destination.Slice(idx + 12, 4));
+            }
+
+            return;
+        }
+
         destination[1] = UseBloom ? NarrowCommonLowMask : CommonLowMask;
         destination[2] = FilterFlags | ((uint)PureHighNibble15Mask << 16);
         destination[3] = (uint)PureHighEnd | ((uint)BroadEnd << 8) | ((uint)BroadNibble7Mask << 16);
@@ -211,6 +274,35 @@ internal readonly record struct PatternPlan(
             destination[idx + 1] = r.TargetLow;
             destination[idx + 2] = r.MaskHigh;
             destination[idx + 3] = r.TargetHigh;
+        }
+    }
+
+    private static void ValidateExtendedRule(KeyIdRule rule)
+    {
+        if (rule.FixedHexLength < 0 || rule.FixedHexLength > KeyIdPattern.KeyIdHexLength ||
+            BitOperations.PopCount(rule.Mask) != rule.FixedHexLength * 4 ||
+            (rule.Target & ~rule.Mask) != 0)
+        {
+            throw new ArgumentException("Extended rule fixed mask is invalid.");
+        }
+
+        ReadOnlySpan<ushort> nibbles = rule.NibbleMasksSpan;
+        bool hasConstraint = rule.StructureMode != KeyIdStructureMode.None;
+        for (int i = 0; i < KeyIdPattern.KeyIdHexLength; i++)
+        {
+            if (nibbles[i] == 0)
+            {
+                throw new ArgumentException("Extended rule contains an empty nibble mask.");
+            }
+            if (nibbles[i] != 0xFFFF)
+            {
+                hasConstraint = true;
+            }
+        }
+
+        if (!hasConstraint)
+        {
+            throw new ArgumentException("Extended rule must constrain at least one nibble or structure.");
         }
     }
 

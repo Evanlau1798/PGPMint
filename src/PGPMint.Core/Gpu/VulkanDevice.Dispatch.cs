@@ -124,7 +124,7 @@ public sealed unsafe partial class VulkanDevice
                 0, 0, 0, 0);
         }
 
-        ulong activePipeline = plan.IsMultiRule
+        ulong activePipeline = (plan.IsMultiRule || plan.HasExtendedPredicates)
             ? (_jitMultiPipeline != 0 ? _jitMultiPipeline : _multiPipeline)
             : _singlePipeline;
         VulkanNative.vkCmdBindPipeline(_commandBuffer, VulkanNative.VkPipelineBindPointCompute, activePipeline);
@@ -270,7 +270,7 @@ public sealed unsafe partial class VulkanDevice
 
     private void EnsureJitMultiPipeline(string canonicalMask, PatternPlan plan)
     {
-        if (!plan.IsMultiRule)
+        if (!plan.IsMultiRule && !plan.HasExtendedPredicates)
         {
             return;
         }

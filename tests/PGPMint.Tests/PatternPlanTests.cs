@@ -153,4 +153,74 @@ public sealed class PatternPlanTests
         Assert.True(slide9Plan.UseBroadNibbleMask);
         Assert.Equal(0xFFF00000u, slide9Plan.NarrowCommonLowMask);
     }
+
+    [Fact]
+    public void ExtendedCharacterClassAndStructurePatternsParseRoundTripAndComputeExactProbabilities()
+    {
+        // [0-9]{16}
+        KeyIdPattern dec16 = KeyIdPattern.Parse("[0-9]{16}");
+        Assert.True(dec16.HasExtendedPredicates);
+        Assert.Equal(0, dec16.FixedHexLength);
+        Assert.Equal(Math.Pow(10.0 / 16.0, 16), dec16.HitProbabilityPerCandidate, 12);
+        Assert.Equal(dec16.CanonicalMask, KeyIdPattern.Parse(dec16.CanonicalMask).CanonicalMask);
+        Assert.Equal(dec16.CanonicalMask, KeyIdPattern.Parse(dec16.Suffix).CanonicalMask);
+        Assert.True(dec16.MatchesKeyIdHex("0123456789012345"));
+        Assert.False(dec16.MatchesKeyIdHex("0123456789ABCDEF"));
+
+        // Asymmetric nibble ordering check: pos 0 = [0-9] (MSB H3>>28), pos 15 = [0123] (LSB H4&0xF)
+        KeyIdPattern asym = KeyIdPattern.Parse("[0-9]*{14}[0123]");
+        Assert.True(asym.HasExtendedPredicates);
+        Assert.True(asym.Matches(0x9000_0000_0000_0003ul));
+        Assert.False(asym.Matches(0xA000_0000_0000_0003ul));
+        Assert.False(asym.Matches(0x9000_0000_0000_0004ul));
+        Assert.Equal((10.0 / 16.0) * (4.0 / 16.0), asym.HitProbabilityPerCandidate, 12);
+
+        // Twin & Palindrome structures
+        KeyIdPattern twin = KeyIdPattern.Parse("CAFE", matchAnywhere: false, KeyIdStructureMode.Twin);
+        Assert.Equal(KeyIdStructureMode.Twin, twin.PrimaryStructureMode);
+        Assert.StartsWith("twin:", twin.Suffix, StringComparison.Ordinal);
+        Assert.Equal(twin.CanonicalMask, KeyIdPattern.Parse(twin.CanonicalMask).CanonicalMask);
+        Assert.Equal(twin.CanonicalMask, KeyIdPattern.Parse(twin.Suffix).CanonicalMask);
+        Assert.True(twin.Matches(0x1234CAFE_1234CAFEul));
+        Assert.False(twin.Matches(0x1234CAFE_1234CAF0ul));
+        Assert.InRange(Math.Abs(Math.Pow(16.0, -12) - twin.HitProbabilityPerCandidate) / Math.Pow(16.0, -12), 0.0, 1e-12);
+
+        KeyIdPattern palDec = KeyIdPattern.Parse("pal:[0-9]{16}");
+        Assert.Equal(KeyIdStructureMode.Palindrome, palDec.PrimaryStructureMode);
+        double expectedPalDec = Math.Pow(10.0 / 256.0, 8);
+        Assert.InRange(Math.Abs(expectedPalDec - palDec.HitProbabilityPerCandidate) / expectedPalDec, 0.0, 1e-12);
+        Assert.True(palDec.MatchesKeyIdHex("0123456776543210"));
+        Assert.False(palDec.MatchesKeyIdHex("0123456701234567"));
+        Assert.False(palDec.MatchesKeyIdHex("ABCDEFFEDCBA1234"));
+
+        // Union of intersecting Twin and Palindrome (4-way orbit intersection!)
+        KeyIdPattern unionSym = KeyIdPattern.Parse("twin,pal");
+        double pTwin = Math.Pow(16.0, -8);
+        double pPal = Math.Pow(16.0, -8);
+        double pBoth = Math.Pow(16.0, -12); // 4 orbits of size 4 => 16^(-12)
+        double expectedUnionSym = pTwin + pPal - pBoth;
+        Assert.InRange(Math.Abs(expectedUnionSym - unionSym.HitProbabilityPerCandidate) / expectedUnionSym, 0.0, 1e-12);
+
+        // PatternPlan ABI invariant check (292 uints)
+        PatternPlan symPlan = PatternPlan.From(palDec);
+        Assert.Equal(PatternPlan.FlagExtendedRules, symPlan.FilterFlags);
+        uint[] tbl = new uint[PatternPlan.RuleTableUints];
+        symPlan.WriteRuleTable(tbl);
+        Assert.Equal(1u, tbl[0]);
+        Assert.Equal(PatternPlan.FlagExtendedRules, tbl[2]);
+
+        // Unsatisfiable / invalid / unconstrained guards
+        Assert.False(KeyIdPattern.TryParse("twin:CAFE0000DEAD0000", out _, out KeyIdValidationError unsatErr));
+        Assert.Equal(KeyIdValidationError.Unsatisfiable, unsatErr);
+        Assert.False(KeyIdPattern.TryParse("pal:[0-9]*{14}[A-F]", out _, out KeyIdValidationError unsatErr2));
+        Assert.Equal(KeyIdValidationError.Unsatisfiable, unsatErr2);
+        Assert.False(KeyIdPattern.TryParse("[0-9A-F]{16}", out _, out KeyIdValidationError unconstErr));
+        Assert.Equal(KeyIdValidationError.InvalidCharacters, unconstErr);
+        Assert.False(KeyIdPattern.TryParse("[]", out _, out KeyIdValidationError emptyClassErr));
+        Assert.Equal(KeyIdValidationError.InvalidCharacters, emptyClassErr);
+
+        // AdaptiveBatchSizer handles FixedHexLength == 0 cleanly via ForPattern
+        AdaptiveBatchSizer sizer = AdaptiveBatchSizer.ForPattern(1L << 28, 4, dec16.HitProbabilityPerCandidate);
+        Assert.True(sizer.NextCandidateLimit >= 512L && sizer.NextCandidateLimit < (1L << 20));
+    }
 }

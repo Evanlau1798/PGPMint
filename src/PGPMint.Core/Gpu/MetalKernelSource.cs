@@ -7,7 +7,7 @@ namespace PGPMint.Core.Gpu;
 
 public static class MetalKernelSource
 {
-    public const string KernelVersion = "metal-sha1-four-v4";
+    public const string KernelVersion = "metal-sha1-four-v5";
 
     private static readonly string[] PhaseMixExpressions =
     {
@@ -28,6 +28,17 @@ public static class MetalKernelSource
         sb.AppendLine("#include <metal_stdlib>");
         sb.AppendLine("using namespace metal;");
         sb.AppendLine("inline uint rol(uint x, uint n) { return (x << n) | (x >> (32u - n)); }");
+        sb.AppendLine("inline uint rev_nibbles(uint v) {");
+        sb.AppendLine("    const uint bs = ((v & 0x000000ffu) << 24) | ((v & 0x0000ff00u) << 8) | ((v & 0x00ff0000u) >> 8) | ((v & 0xff000000u) >> 24);");
+        sb.AppendLine("    return ((bs & 0x0f0f0f0fu) << 4) | ((bs & 0xf0f0f0f0u) >> 4);");
+        sb.AppendLine("}");
+        sb.AppendLine("inline bool check_ext_lut(constant uint *lut, uint w) {");
+        sb.AppendLine("    if (lut[0] != 0xffffffffu && (((lut[0] >> (w & 15u)) & (lut[0] >> (16u + ((w >> 4) & 15u))) & 1u) == 0u)) return false;");
+        sb.AppendLine("    if (lut[1] != 0xffffffffu && (((lut[1] >> ((w >> 8) & 15u)) & (lut[1] >> (16u + ((w >> 12) & 15u))) & 1u) == 0u)) return false;");
+        sb.AppendLine("    if (lut[2] != 0xffffffffu && (((lut[2] >> ((w >> 16) & 15u)) & (lut[2] >> (16u + ((w >> 20) & 15u))) & 1u) == 0u)) return false;");
+        sb.AppendLine("    if (lut[3] != 0xffffffffu && (((lut[3] >> ((w >> 24) & 15u)) & (lut[3] >> (16u + ((w >> 28) & 15u))) & 1u) == 0u)) return false;");
+        sb.AppendLine("    return true;");
+        sb.AppendLine("}");
         sb.AppendLine("struct DispatchParam { uint first, count, maskLow, targetLow, maskHigh, targetHigh, capacity, resultMode; };");
         sb.AppendLine($"typedef struct {{ uint header[4]; uint bloom[{PatternPlan.BloomWordCount}]; uint rules[{PatternPlan.MaxRules * 4}]; }} RuleParam;");
         sb.AppendLine($"typedef struct {{ uint w[{Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; RuleParam ruleTable; }} ScheduleParam;");
@@ -139,7 +150,46 @@ public static class MetalKernelSource
                     string w76 = $"{schedAccessor}w[{76 * 4 + lane}]";
                     sb.AppendLine($"        {{ const uint a76_nk = (s{lane}.e + MIX3(s{lane}.b, s{lane}.c, s{lane}.d) + rol(s{lane}.a, 5u)) + ({w75} ^ {tw75});");
                     sb.AppendLine("          bool matched = false;");
-                    sb.AppendLine("          if (ruleCount == 1u) {");
+                    sb.AppendLine("          if ((filterFlags & 16u) != 0u) {");
+                    sb.AppendLine($"              const uint a76 = a76_nk + {schedAccessor}k[3];");
+                    sb.AppendLine("              const uint h4 = rol(a76, 30u) + 0xc3d2e1f0u;");
+                    sb.AppendLine("              const uint ge10Low = h4 & ((h4 << 1u) | (h4 << 2u));");
+                    sb.AppendLine("              uint lowPassMask = 0u;");
+                    sb.AppendLine("              for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("                  const uint extFlags = sched.ruleTable.bloom[r];");
+                    sb.AppendLine("                  const uint ri = r * 16u;");
+                    sb.AppendLine("                  bool lowOk = ((extFlags & 4u) == 0u) || ((h4 & sched.ruleTable.rules[ri]) == sched.ruleTable.rules[ri + 1u]);");
+                    sb.AppendLine("                  if (lowOk && ((extFlags & 8u) != 0u)) { lowOk = ((ge10Low & sched.ruleTable.rules[ri + 2u]) == 0u) && ((ge10Low & sched.ruleTable.rules[ri + 3u]) == sched.ruleTable.rules[ri + 3u]); }");
+                    sb.AppendLine("                  if (lowOk && ((extFlags & 16u) != 0u)) { lowOk = check_ext_lut(&sched.ruleTable.rules[ri + 8u], h4); }");
+                    sb.AppendLine("                  if (lowOk) {");
+                    sb.AppendLine("                      if ((extFlags & 256u) == 0u) { matched = true; break; }");
+                    sb.AppendLine("                      lowPassMask |= (1u << r);");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("              if (!matched && (lowPassMask != 0u)) {");
+                    sb.AppendLine($"                  const uint c76 = rol(s{lane}.b, 30u);");
+                    sb.AppendLine($"                  const uint tw76 = {tw76Expr};");
+                    sb.AppendLine($"                  const uint a77 = (s{lane}.d + MIX3(s{lane}.a, c76, s{lane}.c) + rol(a76, 5u)) + (({w76} ^ tw76) + {schedAccessor}k[3]);");
+                    sb.AppendLine("                  const uint h3 = rol(a77, 30u) + 0x10325476u;");
+                    sb.AppendLine("                  const uint ge10High = h3 & ((h3 << 1u) | (h3 << 2u));");
+                    sb.AppendLine("                  const uint h4Rev = rev_nibbles(h4);");
+                    sb.AppendLine("                  for (uint r = 0u; r < ruleCount; r++) {");
+                    sb.AppendLine("                      if ((lowPassMask & (1u << r)) == 0u) continue;");
+                    sb.AppendLine("                      const uint extFlags = sched.ruleTable.bloom[r];");
+                    sb.AppendLine("                      const uint ri = r * 16u;");
+                    sb.AppendLine("                      const uint sMode = extFlags & 3u;");
+                    sb.AppendLine("                      bool highOk;");
+                    sb.AppendLine("                      if (sMode == 1u) { highOk = (h3 == h4); }");
+                    sb.AppendLine("                      else if (sMode == 2u) { highOk = (h3 == h4Rev); }");
+                    sb.AppendLine("                      else {");
+                    sb.AppendLine("                          highOk = ((extFlags & 32u) == 0u) || ((h3 & sched.ruleTable.rules[ri + 4u]) == sched.ruleTable.rules[ri + 5u]);");
+                    sb.AppendLine("                          if (highOk && ((extFlags & 64u) != 0u)) { highOk = ((ge10High & sched.ruleTable.rules[ri + 6u]) == 0u) && ((ge10High & sched.ruleTable.rules[ri + 7u]) == sched.ruleTable.rules[ri + 7u]); }");
+                    sb.AppendLine("                          if (highOk && ((extFlags & 128u) != 0u)) { highOk = check_ext_lut(&sched.ruleTable.rules[ri + 12u], h3); }");
+                    sb.AppendLine("                      }");
+                    sb.AppendLine("                      if (highOk) { matched = true; break; }");
+                    sb.AppendLine("                  }");
+                    sb.AppendLine("              }");
+                    sb.AppendLine("          } else if (ruleCount == 1u) {");
                     sb.AppendLine($"              const bool lowMatches = maskLow == 0xffffffffu ? (a76_nk == targetLowNoK3) : (maskLow == 0u || (((rol(a76_nk + {schedAccessor}k[3], 30u) + 0xc3d2e1f0u) & maskLow) == targetLow));");
                     sb.AppendLine("              if (lowMatches) {");
                     sb.AppendLine("                  bool highMatches = true;");

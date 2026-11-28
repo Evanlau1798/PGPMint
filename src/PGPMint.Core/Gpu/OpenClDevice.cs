@@ -210,7 +210,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         }
 
         PatternPlan plan = PatternPlan.From(pattern);
-        if (plan.IsMultiRule)
+        if (plan.IsMultiRule || plan.HasExtendedPredicates)
         {
             EnsureJitMultiKernel(pattern.CanonicalMask, plan);
             if (_jitMultiKernel == 0)
@@ -269,7 +269,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         uint capArg = (uint)capacity;
         uint modeArg = (uint)resultMode;
 
-        nint activeKernel = plan.IsMultiRule
+        nint activeKernel = (plan.IsMultiRule || plan.HasExtendedPredicates)
             ? (_jitMultiKernel != 0 ? _jitMultiKernel : _kernel)
             : _singleKernel;
 

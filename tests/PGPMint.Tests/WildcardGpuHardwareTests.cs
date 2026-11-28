@@ -271,4 +271,77 @@ public sealed class WildcardGpuHardwareTests(ITestOutputHelper output)
             output.WriteLine($"{backendKind} Cold-OR verified {pattern.CanonicalMask}");
         }
     }
+
+    [Theory]
+    [InlineData("Vulkan")]
+    [InlineData("OpenCL")]
+#if WINDOWS
+    [InlineData("DirectCompute")]
+#endif
+    public void BackendMatchesCpuOracleOnExtendedSwarLutTwinAndPalindromePatterns(string backendKind)
+    {
+        IGpuBackend backend = backendKind switch
+        {
+            "Vulkan" => new VulkanBackend(),
+            "OpenCL" => new OpenClBackend(),
+#if WINDOWS
+            "DirectCompute" => new DirectComputeBackend(),
+#endif
+            _ => throw new ArgumentOutOfRangeException(nameof(backendKind))
+        };
+
+        GpuDeviceInfo info = backend.EnumerateHardwareGpus().First();
+        using IGpuSearchDevice device = backend.CreateDevice(info);
+
+        byte[][] keys = Enumerable.Range(0, 4)
+            .Select(lane => Enumerable.Range(0, 32).Select(i => (byte)(0x90 + i + lane * 19)).ToArray())
+            .ToArray();
+
+        const uint first = 1_700_200_000u;
+        const uint count = 8192u;
+        const uint plantedTs = first + 2026u;
+        ulong planted = OpenPgpV4Packet.ComputeKeyIdUInt64(keys[0], plantedTs);
+        string pHex = planted.ToString("X16");
+
+        // Build custom character classes covering the planted key's characters to guarantee hits!
+        string pos0Class = pHex[0] <= '9' ? "[0-9]" : "[A-F]";
+        string pos15Class = $"[{pHex[15]}{((char)(pHex[15] == '0' ? '1' : '0'))}]";
+
+        KeyIdPattern[] patterns =
+        [
+            KeyIdPattern.Parse("[0-9]{16}"),
+            KeyIdPattern.Parse("[A-F]{16}"),
+            KeyIdPattern.Parse($"{pHex[..4]}[0-9]{{4}}[A-F]{{4}}{pHex[12..]}"),
+            KeyIdPattern.Parse($"{pos0Class}*{{14}}{pos15Class}"),
+            KeyIdPattern.Parse($"[0123]{{4}}*{pHex[5..8]}********"),
+            KeyIdPattern.Parse($"twin:{pHex[12..]}"),
+            KeyIdPattern.Parse($"pal:{pHex[12..]}"),
+            KeyIdPattern.Parse("twin:[0-9]{4}****"),
+            KeyIdPattern.Parse($"[0-9]{{16}},twin:{pHex[12..]},{pHex[..4]}[A-F]{{4}}********")
+        ];
+
+        foreach (KeyIdPattern pattern in patterns)
+        {
+            SearchBatchResult res = device.ScanBatch(keys, first, count, pattern, capacity: 2048, resultMode: SearchResultMode.EnumerateAll);
+            Assert.True(res.ResultsComplete, $"{backendKind} incomplete for {pattern.CanonicalMask}");
+            Assert.True(res.HashRangeFullyProcessed, $"{backendKind} truncated for {pattern.CanonicalMask}");
+
+            for (int lane = 0; lane < 4; lane++)
+            {
+                var expected = new List<uint>();
+                for (uint i = 0; i < count; i++)
+                {
+                    uint ts = first + i;
+                    if (pattern.Matches(OpenPgpV4Packet.ComputeKeyIdUInt64(keys[lane], ts)))
+                    {
+                        expected.Add(ts);
+                    }
+                }
+
+                Assert.Equal(expected.ToArray(), res.Hits[lane].Order().ToArray());
+            }
+
+            output.WriteLine($"{backendKind} ({info.Name}) verified extended pattern {pattern.CanonicalMask}");
+        }
+    }
 }

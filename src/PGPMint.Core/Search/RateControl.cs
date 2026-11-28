@@ -151,8 +151,13 @@ public static class CalibrationValidator
         GpuKernelConfiguration? configuration = device.KernelConfiguration;
         string shape = configuration is null ? "legacy-shape" : FormattableString.Invariant(
             $"{configuration.KeysPerWorkItem}x{configuration.WorkgroupSize}/unroll-{configuration.OuterLoopUnroll}/{configuration.ScheduleVariant}");
-        int minFixed = pattern.MinFixedHexLength;
-        string modePrefix = pattern.IsMultiRule ? "multi" : "exact";
+        bool isExtended = pattern.HasExtendedPredicates;
+        int minFixed = isExtended
+            ? (int)Math.Clamp(Math.Round(-Math.Log(Math.Max(1e-20, pattern.HitProbabilityPerCandidate), 16.0)), 1, 16)
+            : pattern.MinFixedHexLength;
+        string modePrefix = isExtended
+            ? (pattern.IsMultiRule ? "ext-multi" : "ext-exact")
+            : (pattern.IsMultiRule ? "multi" : "exact");
         string suffixGroup = minFixed <= 4
             ? FormattableString.Invariant($"{modePrefix}-short-{minFixed}")
             : minFixed <= 8

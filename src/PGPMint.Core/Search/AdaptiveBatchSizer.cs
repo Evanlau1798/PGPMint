@@ -10,18 +10,27 @@ internal sealed class AdaptiveBatchSizer
     private double _lastDispatchWallMilliseconds;
 
     internal AdaptiveBatchSizer(long maxCandidates, int keysPerBatch, int suffixHexLength)
+        : this(maxCandidates, keysPerBatch, suffixHexLength >= 1 && suffixHexLength <= 16 ? Math.Pow(16.0, -suffixHexLength) : throw new ArgumentOutOfRangeException(nameof(suffixHexLength)), validateHexRange: true)
     {
+    }
+
+    internal static AdaptiveBatchSizer ForPattern(long maxCandidates, int keysPerBatch, double hitProbabilityPerCandidate) =>
+        new(maxCandidates, keysPerBatch, hitProbabilityPerCandidate, validateHexRange: false);
+
+    private AdaptiveBatchSizer(long maxCandidates, int keysPerBatch, double hitProbabilityPerCandidate, bool validateHexRange)
+    {
+        _ = validateHexRange;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keysPerBatch);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCandidates, keysPerBatch);
-        ArgumentOutOfRangeException.ThrowIfLessThan(suffixHexLength, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(suffixHexLength, 16);
 
         _keysPerBatch = keysPerBatch;
         long candidateLimit = maxCandidates;
-        if (suffixHexLength <= 4)
+        double safeProb = double.IsFinite(hitProbabilityPerCandidate) && hitProbabilityPerCandidate > 0.0
+            ? Math.Min(0.999999, hitProbabilityPerCandidate)
+            : 1e-18;
+        if (safeProb >= Math.Pow(16.0, -4))
         {
-            double probability = 1.0 / (1L << (4 * suffixHexLength));
-            long likelyHitLimit = (long)Math.Ceiling(Math.Log(0.01) / Math.Log(1.0 - probability));
+            long likelyHitLimit = (long)Math.Ceiling(Math.Log(0.01) / Math.Log(1.0 - safeProb));
             candidateLimit = Math.Min(maxCandidates, Math.Max(512L, likelyHitLimit));
         }
 
