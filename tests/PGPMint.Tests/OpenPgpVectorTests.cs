@@ -82,9 +82,9 @@ public class OpenPgpVectorTests
     }
 
     [Fact]
-    public void GpuKernelSourcesAdvertiseAndEmitV7Contracts()
+    public void GpuKernelSourcesAdvertiseAndEmitV8Contracts()
     {
-        Assert.Equal("opencl-sha1-four-v7", OpenClKernelSource.KernelVersion);
+        Assert.Equal("opencl-sha1-four-v8", OpenClKernelSource.KernelVersion);
         Assert.Equal("d3d11-sha1-four-v7", DirectComputeShaderSource.KernelVersion);
         Assert.Equal("metal-sha1-four-v4", MetalKernelSource.KernelVersion);
 
@@ -93,6 +93,12 @@ public class OpenPgpVectorTests
         Assert.Contains("RuleParam", openCl, StringComparison.Ordinal);
         Assert.Contains("targetLowNoK3", openCl, StringComparison.Ordinal);
         Assert.Contains("0xc3d2e1f0u", openCl, StringComparison.Ordinal);
+
+        string openClJit = OpenClKernelSource.BuildSpecializedMultiRuleKernelOnly(
+            PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("~CAFE1234,~BEEF5678")),
+            useByValueSchedule: true);
+        Assert.Contains("matched |= (uint)", openClJit, StringComparison.Ordinal);
+        Assert.DoesNotContain("!matched &&", openClJit, StringComparison.Ordinal);
 
         string hlsl = DirectComputeShaderSource.BuildFourKeyHlsl();
         Assert.Contains("register(b1)", hlsl, StringComparison.Ordinal);

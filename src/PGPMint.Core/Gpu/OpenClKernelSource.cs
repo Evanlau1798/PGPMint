@@ -7,7 +7,7 @@ namespace PGPMint.Core.Gpu;
 
 public static class OpenClKernelSource
 {
-    public const string KernelVersion = "opencl-sha1-four-v7";
+    public const string KernelVersion = "opencl-sha1-four-v8";
 
     private static readonly string[] PhaseMixExpressions =
     {
@@ -407,7 +407,7 @@ public static class OpenClKernelSource
                     string w75 = $"{schedAccessor}w[{75 * 4 + lane}]";
                     string w76 = $"{schedAccessor}w[{76 * 4 + lane}]";
                     sb.AppendLine($"        {{ const uint a76_nk = (s{lane}.e + MIX3(s{lane}.b, s{lane}.c, s{lane}.d) + rotate(s{lane}.a, 5u)) + ({w75} ^ {tw75});");
-                    sb.AppendLine("          bool matched = false;");
+                    sb.AppendLine("          uint matched = 0u;");
 
                     bool computedA76 = false;
                     if (needsH4 || pureHigh.Length > 0)
@@ -422,7 +422,6 @@ public static class OpenClKernelSource
 
                     bool computedA77 = false;
                     bool computedH3 = false;
-                    bool hasPriorCheck = false;
                     if (pureHigh.Length > 0)
                     {
                         sb.AppendLine($"          const uint c76 = rotate(s{lane}.b, 30u);");
@@ -434,8 +433,7 @@ public static class OpenClKernelSource
                             computedH3 = true;
                         }
                         string pureExpr = string.Join(" | ", pureHigh.Select(static r => HighCheckExpr(r, "h3")));
-                        sb.AppendLine($"          matched = ({pureExpr}) != 0;");
-                        hasPriorCheck = true;
+                        sb.AppendLine($"          matched = (uint)(({pureExpr}) != 0);");
                     }
 
                     foreach (KeyIdRule[] grp in lowGroups)
@@ -456,9 +454,7 @@ public static class OpenClKernelSource
                                 : $"(hm == 0x{r.TargetLow:x8}u)");
                         }
                         string gateExpr = $"({string.Join(" | ", gateTerms.Distinct())}) != 0";
-                        string prefix = hasPriorCheck ? "!matched && " : string.Empty;
-                        hasPriorCheck = true;
-                        sb.AppendLine($"if ({prefix}({gateExpr})) {{");
+                        sb.AppendLine($"if ({gateExpr}) {{");
 
                         bool grpNeedsA77 = grp.Any(static r => r.MaskHigh != 0u);
                         bool grpNeedsCookedH3 = grp.Any(static r => r.MaskHigh != 0u && r.MaskHigh != 0xFFFFFFFFu);
@@ -478,7 +474,7 @@ public static class OpenClKernelSource
 
                         if (grp.Length == 1)
                         {
-                            sb.AppendLine($"              matched = ({HighCheckExpr(grp[0], "h3")}) != 0;");
+                            sb.AppendLine($"              matched |= (uint)(({HighCheckExpr(grp[0], "h3")}) != 0);");
                         }
                         else
                         {
@@ -490,12 +486,12 @@ public static class OpenClKernelSource
                                     : $"(hm == 0x{r.TargetLow:x8}u)";
                                 bodyTerms.Add(r.MaskHigh == 0u ? lc : $"({lc} & {HighCheckExpr(r, "h3")})");
                             }
-                            sb.AppendLine($"              matched = ({string.Join(" | ", bodyTerms)}) != 0;");
+                            sb.AppendLine($"              matched |= (uint)(({string.Join(" | ", bodyTerms)}) != 0);");
                         }
                         sb.AppendLine("          } }");
                     }
 
-                    sb.AppendLine("          if (matched) {");
+                    sb.AppendLine("          if (matched != 0u) {");
                     sb.AppendLine($"              __global uint *out = matches + {lane}u * (capacity + 1u);");
                     sb.AppendLine("              const uint index = resultMode != 0u ? atomic_cmpxchg(out, 0u, 1u) : atomic_inc(out);");
                     sb.AppendLine("              if (index < capacity) out[1u + index] = ts;");

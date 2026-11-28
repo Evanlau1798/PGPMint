@@ -208,4 +208,67 @@ public sealed class WildcardGpuHardwareTests(ITestOutputHelper output)
             output.WriteLine($"{backendKind} ({info.Name}) verified {pattern.Suffix} ({pattern.EffectiveRuleCount} rules): {totalExpected} exact hits.");
         }
     }
+
+    [Theory]
+    [InlineData("Vulkan")]
+    [InlineData("OpenCL")]
+    public void ColdOrMultiRuleJitPreservesUnionMatchAcrossPriorHitAndLaterGatePassHighFail(string backendKind)
+    {
+        IGpuBackend backend = backendKind switch
+        {
+            "Vulkan" => new VulkanBackend(),
+            "OpenCL" => new OpenClBackend(),
+            _ => throw new ArgumentOutOfRangeException(nameof(backendKind))
+        };
+
+        GpuDeviceInfo info = backend.EnumerateHardwareGpus().First();
+        using IGpuSearchDevice device = backend.CreateDevice(info);
+
+        byte[][] keys = Enumerable.Range(0, 4)
+            .Select(lane => Enumerable.Range(0, 32).Select(i => (byte)(0x55 + i + lane * 29)).ToArray())
+            .ToArray();
+
+        const uint first = 1_700_120_000u;
+        const uint count = 4096u;
+        const uint plantedTs = first + 512u;
+        ulong planted = OpenPgpV4Packet.ComputeKeyIdUInt64(keys[1], plantedTs);
+        string hex = planted.ToString("X16");
+        uint h3WrongTop = ((uint)(planted >> 32) ^ 0xF0000000u);
+        string wrongH3Str = h3WrongTop.ToString("X8");
+
+        // Group order in JIT: fullLow first -> partialLow high PopCount -> partialLow low PopCount -> pureHigh.
+        // Case A: fullLow hits exact target (true); later partialLow group passes H4 gate (4 low nibbles match)
+        //         but fails H3 high check (different top nibble). Cold-OR must NOT overwrite true -> false.
+        // Case B: Both fullLow and partialLow match the planted key simultaneously (no duplicate count).
+        KeyIdPattern[] patterns =
+        [
+            KeyIdPattern.Parse($"{hex},{wrongH3Str[0]}*******{hex[8..12]}****"),
+            KeyIdPattern.Parse($"{hex[8..]},{hex[..4]}****{hex[8..12]}****")
+        ];
+
+        foreach (KeyIdPattern pattern in patterns)
+        {
+            SearchBatchResult res = device.ScanBatch(keys, first, count, pattern, capacity: 256, resultMode: SearchResultMode.EnumerateAll);
+            Assert.True(res.ResultsComplete);
+            Assert.True(res.HashRangeFullyProcessed);
+
+            for (int lane = 0; lane < 4; lane++)
+            {
+                var expected = new List<uint>();
+                for (uint i = 0; i < count; i++)
+                {
+                    uint ts = first + i;
+                    if (pattern.Matches(OpenPgpV4Packet.ComputeKeyIdUInt64(keys[lane], ts)))
+                    {
+                        expected.Add(ts);
+                    }
+                }
+
+                Assert.Equal(expected.ToArray(), res.Hits[lane].Order().ToArray());
+            }
+
+            Assert.Contains(plantedTs, res.Hits[1]);
+            output.WriteLine($"{backendKind} Cold-OR verified {pattern.CanonicalMask}");
+        }
+    }
 }
