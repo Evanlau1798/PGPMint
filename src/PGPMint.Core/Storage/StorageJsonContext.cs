@@ -11,6 +11,7 @@ namespace PGPMint.Core.Storage;
 [JsonSerializable(typeof(EfficiencyCurveSample))]
 [JsonSerializable(typeof(PowerTier))]
 [JsonSerializable(typeof(List<MatchedKeyRecord>))]
+[JsonSerializable(typeof(List<MilestoneKeyRecord>))]
 [JsonSerializable(typeof(Dictionary<string, ulong>))]
 [JsonSerializable(typeof(SyncBundleEnvelope))]
 [JsonSerializable(typeof(List<SyncBundleKeyEntry>))]

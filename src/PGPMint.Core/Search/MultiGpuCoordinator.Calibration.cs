@@ -16,6 +16,8 @@ public sealed partial class MultiGpuCoordinator
         rt.Error = null;
         var batchSizer = AdaptiveBatchSizer.ForPattern(device.MaxCandidatesPerBatch, device.KeysPerBatch, pattern.HitProbabilityPerCandidate);
         rt.BatchSizer = batchSizer;
+        bool ladderActive = _enableProgressiveLadder && LadderEvaluator.IsEligible(pattern);
+        KeyIdPattern devicePattern = ladderActive ? LadderEvaluator.BuildPrefilterPattern(pattern) : pattern;
         using var keyPool = new KeySchedulePool(device.KeysPerBatch);
         PreparedKeyGroup initialGroup = keyPool.TakeNext(ct);
         Ed25519KeyPair[] keys = initialGroup.Keys;
@@ -33,7 +35,7 @@ public sealed partial class MultiGpuCoordinator
                     new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel),
                     end - cursor);
 
-                ScanSearchBatch(device, keys, pubKeys, cursor, warmupStamps, pattern, batchSizer, ct, failureToken, out bool retired);
+                ScanSearchBatch(device, keys, pubKeys, cursor, warmupStamps, pattern, devicePattern, ladderActive, batchSizer, ct, failureToken, out bool retired);
                 cursor = AdvanceKeyGroupCursor(keys, cursor, warmupStamps, end, retired);
             }
 
@@ -83,7 +85,7 @@ public sealed partial class MultiGpuCoordinator
                     new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel),
                     end - cursor);
 
-                long batchCandidates = ScanSearchBatch(device, keys, pubKeys, cursor, stamps, pattern, batchSizer, ct, failureToken, out bool retired);
+                long batchCandidates = ScanSearchBatch(device, keys, pubKeys, cursor, stamps, pattern, devicePattern, ladderActive, batchSizer, ct, failureToken, out bool retired);
                 cursor = AdvanceKeyGroupCursor(keys, cursor, stamps, end, retired);
                 windowChecked += batchCandidates;
                 stage1TotalMeasured += batchCandidates;
@@ -240,7 +242,7 @@ public sealed partial class MultiGpuCoordinator
                         rampDirective,
                         end - cursor);
 
-                    long batchCandidates = ScanSearchBatch(device, keys, pubKeys, cursor, stamps, pattern, batchSizer, ct, failureToken, out bool retired);
+                    long batchCandidates = ScanSearchBatch(device, keys, pubKeys, cursor, stamps, pattern, devicePattern, ladderActive, batchSizer, ct, failureToken, out bool retired);
                     cursor = AdvanceKeyGroupCursor(keys, cursor, stamps, end, retired);
                     binCandidates += batchCandidates;
                     double batchBudgetSec = batchCandidates / (double)targetHps;

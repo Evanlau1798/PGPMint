@@ -4,10 +4,10 @@ namespace PGPMint.Core.Storage;
 
 internal static class VaultFileLock
 {
-    internal static FileStream Acquire(string directory)
+    internal static FileStream Acquire(string directory, string lockFileName = ".vault.lock")
     {
         PrivateFileSystem.SecureDirectory(directory);
-        string path = Path.Combine(directory, ".vault.lock");
+        string path = Path.Combine(directory, lockFileName);
         var timer = Stopwatch.StartNew();
         while (true)
         {

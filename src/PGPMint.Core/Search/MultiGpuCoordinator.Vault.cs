@@ -33,6 +33,95 @@ public sealed partial class MultiGpuCoordinator
         return removed;
     }
 
+    public IReadOnlyList<MilestoneKeyRecord> LoadMilestones()
+    {
+        lock (_milestoneGate)
+        {
+            return _milestoneStore.LoadMilestones();
+        }
+    }
+
+    public byte[] DecryptMilestonePrivateSeed(MilestoneKeyRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return _milestoneStore.DecryptPrivateSeed(record);
+    }
+
+    public bool DeleteMilestone(string recordId)
+    {
+        bool deleted;
+        lock (_milestoneGate)
+        {
+            deleted = _milestoneStore.DeleteMilestone(recordId);
+            if (deleted)
+            {
+                RefreshActiveBestMilestoneLocked();
+            }
+        }
+
+        if (deleted)
+        {
+            PublishTelemetry();
+        }
+
+        return deleted;
+    }
+
+    public int ClearMilestones()
+    {
+        int removed;
+        lock (_milestoneGate)
+        {
+            removed = _milestoneStore.ClearAllMilestones();
+            Volatile.Write(ref _activeBestMilestone, null);
+            Volatile.Write(ref _activeBestMilestoneScore, 0);
+        }
+
+        if (removed > 0)
+        {
+            PublishTelemetry();
+        }
+
+        return removed;
+    }
+
+    private void RefreshActiveBestMilestone()
+    {
+        lock (_milestoneGate)
+        {
+            RefreshActiveBestMilestoneLocked();
+        }
+    }
+
+    private void RefreshActiveBestMilestoneLocked()
+    {
+        string? activeMask;
+        lock (_lifecycleLock)
+        {
+            activeMask = _activePattern?.CanonicalMask;
+            if (string.IsNullOrEmpty(activeMask))
+            {
+                activeMask = _persistedPatternMask;
+            }
+        }
+
+        try
+        {
+            IReadOnlyList<MilestoneKeyRecord> all = _milestoneStore.LoadMilestones();
+            MilestoneKeyRecord? match = string.IsNullOrEmpty(activeMask)
+                ? all.FirstOrDefault()
+                : all.FirstOrDefault(m => string.Equals(m.TargetPatternMask, activeMask, StringComparison.Ordinal));
+            Volatile.Write(ref _activeBestMilestone, match);
+            Volatile.Write(ref _activeBestMilestoneScore, match?.MatchedHexLength ?? 0);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Failed to refresh milestone cache: {0}", ex.GetType().Name);
+            Volatile.Write(ref _activeBestMilestone, null);
+            Volatile.Write(ref _activeBestMilestoneScore, 0);
+        }
+    }
+
     private void RecordVaultRemoval(int remainingCount)
     {
         Interlocked.Exchange(ref _totalMatchesCount, remainingCount);

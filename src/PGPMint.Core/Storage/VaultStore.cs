@@ -24,6 +24,9 @@ public class VaultStore
         VaultFilePath = Path.Combine(dir, "hits.vault.json");
     }
 
+    public MilestoneVaultStore CreateMilestoneStore() =>
+        new(Path.GetDirectoryName(VaultFilePath)!, _protector);
+
     public IReadOnlyList<MatchedKeyRecord> LoadMatches()
     {
         lock (VaultAccessGate)

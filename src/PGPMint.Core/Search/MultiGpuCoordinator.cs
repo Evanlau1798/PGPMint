@@ -7,12 +7,14 @@ public sealed partial class MultiGpuCoordinator : IDisposable
     private readonly IGpuBackend _backend;
     private readonly AppStateStore _stateStore;
     private readonly VaultStore _vaultStore;
+    private readonly MilestoneVaultStore _milestoneStore;
     private readonly CoordinatorOptions _options;
     private readonly IGpuTelemetrySensor _telemetrySensor;
     private readonly bool _ownsTelemetrySensor;
 
     private readonly object _lifecycleLock = new();
     private readonly object _submissionGate = new();
+    private readonly object _milestoneGate = new();
     private readonly SemaphoreSlim _hotUpdateGate = new(1, 1);
     private readonly Dictionary<string, bool> _enabledDevices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CalibrationRecord> _calibrations = new(StringComparer.Ordinal);
@@ -23,6 +25,9 @@ public sealed partial class MultiGpuCoordinator : IDisposable
     private string _persistedPatternMask = string.Empty;
     private int _selectedTier = (int)PowerTier.Max;
     private volatile bool _autoPauseOnHit = true;
+    private volatile bool _enableProgressiveLadder;
+    private MilestoneKeyRecord? _activeBestMilestone;
+    private int _activeBestMilestoneScore;
     private int _maxGpuTemperatureCelsius;
     private uint _minCreationTimestamp;
     private uint _maxCreationTimestamp;
@@ -53,6 +58,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
     public PowerTier SelectedTier => (PowerTier)Volatile.Read(ref _selectedTier);
     public double FullCalibrationDurationSeconds => Math.Max(1.0, _options.FullCalibrationDuration.TotalSeconds);
     public bool AutoPauseOnHit => _autoPauseOnHit;
+    public bool EnableProgressiveLadder => _enableProgressiveLadder;
     public int? MaxGpuTemperatureCelsius
     {
         get
@@ -82,6 +88,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
 
     public event EventHandler<CoordinatorTelemetry>? TelemetryUpdated;
     public event EventHandler<MatchedKeyRecord>? MatchFound;
+    public event EventHandler<MilestoneKeyRecord>? MilestoneFound;
 
     public MultiGpuCoordinator(
         IGpuBackend backend,
@@ -93,6 +100,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _vaultStore = vaultStore ?? throw new ArgumentNullException(nameof(vaultStore));
+        _milestoneStore = vaultStore.CreateMilestoneStore();
         _options = options ?? new CoordinatorOptions();
         if (telemetrySensor is not null)
         {
@@ -141,6 +149,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
                 : RateControl.TierFromLegacySlider(persisted.SliderPosition);
             Volatile.Write(ref _selectedTier, (int)resolvedTier);
             _autoPauseOnHit = persisted.AutoPauseOnHit;
+            _enableProgressiveLadder = persisted.EnableProgressiveLadder;
             Volatile.Write(ref _maxGpuTemperatureCelsius, ThermalGuardController.NormalizeLimit(persisted.MaxGpuTemperatureCelsius) ?? 0);
             if (CreationTimestampRange.TryValidate(persisted.MinCreationTimestamp, persisted.MaxCreationTimestamp, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out _))
             {
@@ -189,6 +198,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
             _totalMatchesCount = 0;
         }
 
+        RefreshActiveBestMilestone();
         PublishTelemetry();
     }
 
@@ -220,6 +230,47 @@ public sealed partial class MultiGpuCoordinator : IDisposable
     {
         _autoPauseOnHit = enabled;
         _stateStore.Update(s => s.AutoPauseOnHit = enabled);
+    }
+
+    public void SetEnableProgressiveLadder(bool enabled)
+    {
+        lock (_lifecycleLock)
+        {
+            if (_state is not (CoordinatorState.Idle or CoordinatorState.Faulted))
+            {
+                return;
+            }
+
+            _enableProgressiveLadder = enabled;
+        }
+
+        _stateStore.Update(s => s.EnableProgressiveLadder = enabled);
+        RefreshActiveBestMilestone();
+        PublishTelemetry();
+    }
+
+    public async Task UpdateEnableProgressiveLadderAsync(bool enabled)
+    {
+        await _hotUpdateGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            bool changed = _enableProgressiveLadder != enabled;
+            if (!changed)
+            {
+                return;
+            }
+
+            if (_state is not (CoordinatorState.Idle or CoordinatorState.Faulted))
+            {
+                await StopAsync().ConfigureAwait(false);
+            }
+
+            SetEnableProgressiveLadder(enabled);
+        }
+        finally
+        {
+            _hotUpdateGate.Release();
+        }
     }
 
     public void SetMaxGpuTemperatureCelsius(int? limitCelsius)
@@ -276,6 +327,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
             SyncPatternProgressScope(pattern);
         }
 
+        RefreshActiveBestMilestone();
         PublishTelemetry();
     }
 
@@ -571,6 +623,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
             _activeOpTask = Task.Run(() => RunMultiGpuSessionAsync(enabled, pattern, cts), CancellationToken.None);
         }
 
+        RefreshActiveBestMilestone();
         PublishTelemetry();
         return Task.CompletedTask;
     }

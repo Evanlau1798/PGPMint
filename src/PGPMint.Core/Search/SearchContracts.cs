@@ -46,6 +46,20 @@ public sealed record MatchedKeyRecord(
     string PublicKeyHex,
     string ProtectedPrivateSeedBase64);
 
+public sealed record MilestoneKeyRecord(
+    string Id,
+    string TargetPatternMask,
+    int MatchedHexLength,
+    int TargetHexLength,
+    string Fingerprint,
+    string KeyId,
+    uint CreationTimestamp,
+    string MatchedRuleMask,
+    string DeviceName,
+    DateTimeOffset FoundAtUtc,
+    string PublicKeyHex,
+    string ProtectedPrivateSeedBase64);
+
 public enum SearchResultMode
 {
     EnumerateAll,

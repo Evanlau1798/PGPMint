@@ -341,9 +341,15 @@ public sealed partial class MultiGpuCoordinator
         SearchWorkMetrics sessionWork;
         ulong totalChecked;
 
+        KeyIdPattern? activePattern;
+        MilestoneKeyRecord? bestMilestone;
+        bool ladderEnabled = _enableProgressiveLadder;
+
         var deviceSnaps = new List<GpuTelemetrySnapshot>(_devices.Count);
         lock (_lifecycleLock)
         {
+            activePattern = _activePattern;
+            bestMilestone = Volatile.Read(ref _activeBestMilestone);
             foreach (GpuDeviceInfo dev in _devices)
             {
                 bool enabled = _enabledDevices.TryGetValue(dev.DeviceKey, out bool en) && en;
@@ -506,7 +512,10 @@ public sealed partial class MultiGpuCoordinator
             MaxTemperatureCelsius = anyTemp ? maxTempCelsius : 0.0,
             IsThermalThrottled = anyThermalThrottled,
             IsThermalGuardActive = anyThermalGuard,
-            MaxGpuTemperatureLimitCelsius = MaxGpuTemperatureCelsius
+            MaxGpuTemperatureLimitCelsius = MaxGpuTemperatureCelsius,
+            IsLadderEnabled = ladderEnabled,
+            IsLadderActiveForPattern = ladderEnabled && LadderEvaluator.IsEligible(activePattern),
+            ActiveBestMilestone = bestMilestone
         };
     }
 

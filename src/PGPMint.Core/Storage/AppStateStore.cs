@@ -25,6 +25,7 @@ public sealed class AppPersistedState
     public int? MaxGpuTemperatureCelsius { get; set; }
     public uint? MinCreationTimestamp { get; set; }
     public uint? MaxCreationTimestamp { get; set; }
+    public bool EnableProgressiveLadder { get; set; }
     public Dictionary<string, ulong> ProgressLedger { get; set; } = new(StringComparer.Ordinal);
 }
 

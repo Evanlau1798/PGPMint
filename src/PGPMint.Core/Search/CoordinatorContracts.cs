@@ -78,6 +78,9 @@ public sealed record CoordinatorTelemetry(
     public bool IsThermalThrottled { get; init; }
     public bool IsThermalGuardActive { get; init; }
     public int? MaxGpuTemperatureLimitCelsius { get; init; }
+    public bool IsLadderEnabled { get; init; }
+    public bool IsLadderActiveForPattern { get; init; }
+    public MilestoneKeyRecord? ActiveBestMilestone { get; init; }
 }
 
 public sealed class CoordinatorOptions

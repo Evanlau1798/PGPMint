@@ -20,6 +20,9 @@ public sealed partial class MultiGpuCoordinator
         var batchSizer = AdaptiveBatchSizer.ForPattern(device.MaxCandidatesPerBatch, device.KeysPerBatch, pattern.HitProbabilityPerCandidate);
         rt.BatchSizer = batchSizer;
 
+        bool ladderActive = _enableProgressiveLadder && LadderEvaluator.IsEligible(pattern);
+        KeyIdPattern devicePattern = ladderActive ? LadderEvaluator.BuildPrefilterPattern(pattern) : pattern;
+
         using var keyPool = new KeySchedulePool(device.KeysPerBatch);
         PreparedKeyGroup initialGroup = keyPool.TakeNext(ct);
         Ed25519KeyPair[] keys = initialGroup.Keys;
@@ -255,7 +258,7 @@ public sealed partial class MultiGpuCoordinator
                     directive,
                     end - cursor);
 
-                long batchCandidates = ScanSearchBatch(device, keys, pubKeys, cursor, stamps, pattern, batchSizer, ct, failureToken, out bool retired);
+                long batchCandidates = ScanSearchBatch(device, keys, pubKeys, cursor, stamps, pattern, devicePattern, ladderActive, batchSizer, ct, failureToken, out bool retired);
                 sampleChecked += batchCandidates;
                 cursor = AdvanceKeyGroupCursor(keys, cursor, stamps, end, retired);
 
@@ -376,6 +379,8 @@ public sealed partial class MultiGpuCoordinator
         uint start,
         uint count,
         KeyIdPattern pattern,
+        KeyIdPattern devicePattern,
+        bool ladderActive,
         AdaptiveBatchSizer batchSizer,
         CancellationToken cancellationToken,
         CancellationToken failureToken,
@@ -383,8 +388,14 @@ public sealed partial class MultiGpuCoordinator
     {
         retired = false;
         long batchStarted = Stopwatch.GetTimestamp();
-        SearchBatchResult batch = device.ScanBatch(publicKeys, start, count, pattern,
-            resultMode: SearchResultMode.FindOne, cancellationToken: cancellationToken);
+        SearchBatchResult batch = device.ScanBatch(
+            publicKeys,
+            start,
+            count,
+            devicePattern,
+            capacity: ladderActive ? 1024 : 1,
+            resultMode: ladderActive ? SearchResultMode.EnumerateAll : SearchResultMode.FindOne,
+            cancellationToken: cancellationToken);
         long returnedHits = batch.ReturnedHits;
         if (batch.WasCancelled && !cancellationToken.IsCancellationRequested)
         {
@@ -392,8 +403,8 @@ public sealed partial class MultiGpuCoordinator
         }
 
         if (!batch.WasCancelled && (!batch.ResultsComplete || !batch.HashRangeFullyProcessed ||
-            returnedHits > 1 || batch.Hits.Length != keys.Length ||
-            batch.Hits.Any(lane => lane.Count > 0 && (lane[0] < start || (ulong)lane[0] >= (ulong)start + count))))
+            (!ladderActive && returnedHits > 1) || batch.Hits.Length != keys.Length ||
+            batch.Hits.Any(lane => lane.Any(ts => ts < start || (ulong)ts >= (ulong)start + count))))
         {
             throw new SearchSessionException(SearchFailure.IncompleteResults, $"Incomplete or invalid GPU search result on '{device.Info.Name}'.");
         }
@@ -415,7 +426,9 @@ public sealed partial class MultiGpuCoordinator
         // A user Stop lets completed readback reach the vault. A worker failure prevents new saves.
         if (!batch.WasCancelled && !failureToken.IsCancellationRequested && Volatile.Read(ref _autoPauseTriggered) == 0)
         {
-            retired = HandleVerifiedHits(device.Info, keys, batch.Hits, pattern, allowAutoPause: true, failureToken);
+            retired = ladderActive
+                ? HandleLadderPrehits(device.Info, keys, batch.Hits, pattern, allowAutoPause: true, failureToken)
+                : HandleVerifiedHits(device.Info, keys, batch.Hits, pattern, allowAutoPause: true, failureToken);
         }
 
         return batch.UniqueCandidatesCompleted;
