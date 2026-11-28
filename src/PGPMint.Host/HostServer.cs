@@ -14,6 +14,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
     {
         session.TelemetryEmitted += OnTelemetry;
         session.MatchFoundEmitted += OnMatchFound;
+        session.MilestoneFoundEmitted += OnMilestoneFound;
         try
         {
             while (!cancellationToken.IsCancellationRequested && !_shutdownRequested)
@@ -44,6 +45,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
         {
             session.TelemetryEmitted -= OnTelemetry;
             session.MatchFoundEmitted -= OnMatchFound;
+            session.MilestoneFoundEmitted -= OnMilestoneFound;
             await session.DisposeAsync().ConfigureAwait(false);
         }
     }
@@ -128,7 +130,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
                 TargetParams? p = request.Params.HasValue
                     ? DeserializeParams(request.Params, HostJsonContext.Default.TargetParams)
                     : null;
-                return await session.StartSearchAsync(p?.TargetInput, p?.MatchAnywhereInKeyId).ConfigureAwait(false);
+                return await session.StartSearchAsync(p?.TargetInput, p?.MatchAnywhereInKeyId, p?.StructureMode).ConfigureAwait(false);
             }
 
             case "pause":
@@ -145,7 +147,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
                 TargetParams? p = request.Params.HasValue
                     ? DeserializeParams(request.Params, HostJsonContext.Default.TargetParams)
                     : null;
-                return await session.RecalibrateAsync(p?.TargetInput, p?.MatchAnywhereInKeyId).ConfigureAwait(false);
+                return await session.RecalibrateAsync(p?.TargetInput, p?.MatchAnywhereInKeyId, p?.StructureMode).ConfigureAwait(false);
             }
 
             case "exportMatch":
@@ -162,6 +164,15 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
 
             case "clearMatches":
                 return session.ClearMatches();
+
+            case "deleteMilestone":
+            {
+                RecordIdParams p = DeserializeParams(request.Params, HostJsonContext.Default.RecordIdParams);
+                return session.DeleteMilestone(p.RecordId ?? string.Empty);
+            }
+
+            case "clearMilestones":
+                return session.ClearMilestones();
 
             case "inspectSyncBundle":
             {
@@ -227,6 +238,9 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
 
     private void OnMatchFound(HostMatchDto match) =>
         WriteEvent(new HostEvent("event", "matchFound", match));
+
+    private void OnMilestoneFound(HostMilestoneDto milestone) =>
+        WriteEvent(new HostEvent("event", "milestoneFound", milestone));
 
     private void WriteResponse(HostResponse response)
     {

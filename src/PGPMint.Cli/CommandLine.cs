@@ -6,7 +6,10 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
     internal bool Has(string name) => Options.ContainsKey(name);
     internal int Number(string name, int fallback) => Get(name) is { } value ? int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) : fallback;
     internal PGPMint.Core.Search.KeyIdPattern ParsePattern(string? fallback = null) =>
-        PGPMint.Core.Search.KeyIdPattern.Parse(Get("pattern") ?? fallback ?? throw new ArgumentException("Search requires --pattern."), matchAnywhere: Has("anywhere"));
+        PGPMint.Core.Search.KeyIdPattern.Parse(
+            Get("pattern") ?? fallback ?? throw new ArgumentException("Search requires --pattern."),
+            matchAnywhere: Has("anywhere"),
+            structureMode: ParseStructureMode(Get("structure")) ?? PGPMint.Core.Search.KeyIdStructureMode.None);
 
     internal static CommandLine Parse(string[] args)
     {
@@ -16,9 +19,9 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
         {
             "devices" => ["json", "backend"],
             "verify" => ["backend", "device", "workgroup"],
-            "benchmark" => ["backend", "device", "workgroup", "seconds", "rounds", "pattern", "anywhere", "mode", "timestamps"],
-            "curve" => ["backend", "device", "workgroup", "pattern", "anywhere", "settle-seconds", "measure-seconds", "out-csv", "out-json", "data-dir", "password-stdin"],
-            "search" => ["backend", "device", "pattern", "anywhere", "data-dir", "seconds", "password-stdin", "tier", "max-temp", "keep-running", "status-interval", "json", "on-hit-exec", "since", "until"],
+            "benchmark" => ["backend", "device", "workgroup", "seconds", "rounds", "pattern", "anywhere", "structure", "mode", "timestamps"],
+            "curve" => ["backend", "device", "workgroup", "pattern", "anywhere", "structure", "settle-seconds", "measure-seconds", "out-csv", "out-json", "data-dir", "password-stdin"],
+            "search" => ["backend", "device", "pattern", "anywhere", "structure", "ladder", "data-dir", "seconds", "password-stdin", "tier", "max-temp", "keep-running", "status-interval", "json", "on-hit-exec", "since", "until"],
             "export" => ["key", "name", "email", "output", "data-dir", "password-stdin", "no-encrypt-subkey", "expires"],
             "sync" => ["export", "import", "progress-only", "data-dir", "windows-dpapi", "password-stdin"],
             "help" or "metal-source" => [],
@@ -31,7 +34,7 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
             string name = args[i][2..];
             if (!allowed.Contains(name)) throw new ArgumentException($"Unsupported option --{name}.");
             string value = "true";
-            if (name is not ("json" or "password-stdin" or "keep-running" or "progress-only" or "windows-dpapi" or "no-encrypt-subkey" or "anywhere"))
+            if (name is not ("json" or "password-stdin" or "keep-running" or "progress-only" or "windows-dpapi" or "no-encrypt-subkey" or "anywhere" or "ladder"))
             {
                 if (++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal))
                     throw new ArgumentException($"Missing value for --{name}.");
@@ -79,6 +82,8 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
             throw new ArgumentException("Workgroup must be 64, 128 or 256.");
         if (options.TryGetValue("mode", out string? mode) && mode is not ("find-one" or "enumerate-all"))
             throw new ArgumentException("Mode must be find-one or enumerate-all.");
+        if (options.TryGetValue("structure", out string? structure) && ParseStructureMode(structure) is null)
+            throw new ArgumentException("Structure must be none, twin or pal.");
         if (command == "search" && !options.ContainsKey("pattern")) throw new ArgumentException("Search requires --pattern.");
         if (command == "export" && (!options.ContainsKey("key") || !options.ContainsKey("name") || !options.ContainsKey("output")))
             throw new ArgumentException("Export requires --key, --name and --output.");
@@ -100,6 +105,14 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
         "balanced" => PGPMint.Core.Search.PowerTier.Balanced,
         "efficiency" => PGPMint.Core.Search.PowerTier.Efficiency,
         "max" => PGPMint.Core.Search.PowerTier.Max,
+        _ => null
+    };
+
+    internal static PGPMint.Core.Search.KeyIdStructureMode? ParseStructureMode(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    {
+        "none" => PGPMint.Core.Search.KeyIdStructureMode.None,
+        "twin" => PGPMint.Core.Search.KeyIdStructureMode.Twin,
+        "pal" or "palindrome" => PGPMint.Core.Search.KeyIdStructureMode.Palindrome,
         _ => null
     };
 }

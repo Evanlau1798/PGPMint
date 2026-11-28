@@ -387,6 +387,93 @@ public sealed class HostProtocolTests
         await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task StructureModeExtendedPredicatesAndMilestonesRoundTripSafely()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new InMemorySecretStore();
+        var backend = new DeterministicHitBackend(matchOnFirstBatch: false);
+
+        // Pre-seed two milestones into milestones.vault.json before opening HostSession.
+        byte[] seed = Enumerable.Repeat((byte)0x42, 32).ToArray();
+        byte[] pub = Ed25519KeyGenerator.DerivePublicKey(seed);
+        const uint ts = 1_700_000_077u;
+        string fp = OpenPgpV4Packet.ComputeFingerprint(pub, ts);
+        string m1Id;
+        using (var protector = PasswordSeedProtector.Open(temp.Path, "host-pass".AsSpan()))
+        {
+            var mStore = new VaultStore(temp.Path, protector).CreateMilestoneStore();
+            MilestoneKeyRecord rec1 = mStore.TrySaveBetterMilestone(
+                seed, pub, ts, fp, "****AB1234567890", 10, 12, "****AB1234567890", "TestGpu")!;
+            m1Id = rec1.Id;
+        }
+
+        await using var session = new HostSession(backend, temp.Path, secrets);
+        await using var harness = new ServerHarness(session);
+
+        JsonDocument unlocked = await harness.SendAsync("1", "unlockPassword", new { password = "host-pass" });
+        Assert.True(unlocked.RootElement.GetProperty("ok").GetBoolean());
+
+        // Apply extended twin + charclass target with Ladder enabled
+        JsonDocument extSettings = await harness.SendAsync("2", "applySettings", new
+        {
+            targetInput = "[0-9]{4}",
+            structureMode = "twin",
+            enableProgressiveLadder = true,
+            hasCompletedSetup = true
+        });
+        Assert.True(extSettings.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement s1 = extSettings.RootElement.GetProperty("result").GetProperty("settings");
+        Assert.True(s1.GetProperty("enableProgressiveLadder").GetBoolean());
+        Assert.Equal("Twin", s1.GetProperty("structureMode").GetString());
+        Assert.True(s1.GetProperty("hasExtendedPredicates").GetBoolean());
+        Assert.False(s1.GetProperty("isLadderEligible").GetBoolean());
+
+        // Switch to contiguous 12-hex suffix target -> ladder eligible + activeBestMilestone populated
+        JsonDocument ladderSettings = await harness.SendAsync("3", "applySettings", new
+        {
+            targetInput = "AB1234567890",
+            structureMode = "none",
+            enableProgressiveLadder = true
+        });
+        Assert.True(ladderSettings.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement r3 = ladderSettings.RootElement.GetProperty("result");
+        Assert.True(r3.GetProperty("settings").GetProperty("isLadderEligible").GetBoolean());
+        Assert.True(r3.GetProperty("telemetry").GetProperty("isLadderActiveForPattern").GetBoolean());
+        Assert.Equal(m1Id, r3.GetProperty("telemetry").GetProperty("activeBestMilestone").GetProperty("id").GetString());
+        JsonElement milestones = r3.GetProperty("milestones");
+        Assert.Equal(1, milestones.GetArrayLength());
+        Assert.DoesNotContain("protectedPrivateSeed", milestones.GetRawText(), StringComparison.OrdinalIgnoreCase);
+
+        // Export milestone via exportMatch
+        string privOut = Path.Combine(temp.Path, "milestone.sec.asc");
+        string pubOut = Path.Combine(temp.Path, "milestone.pub.asc");
+        JsonDocument exported = await harness.SendAsync("4", "exportMatch", new
+        {
+            recordId = m1Id,
+            uid = "Milestone Host",
+            email = "mh@example.com",
+            passphrase = "export-secret-passphrase",
+            privatePath = privOut,
+            publicPath = pubOut
+        });
+        Assert.True(exported.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Contains("BEGIN PGP PRIVATE KEY BLOCK", File.ReadAllText(privOut));
+
+        // Delete milestone and clear milestones
+        JsonDocument del = await harness.SendAsync("5", "deleteMilestone", new { recordId = m1Id });
+        Assert.True(del.RootElement.GetProperty("ok").GetBoolean());
+        Assert.True(del.RootElement.GetProperty("result").GetProperty("deleted").GetBoolean());
+        Assert.Equal(0, del.RootElement.GetProperty("result").GetProperty("status").GetProperty("milestones").GetArrayLength());
+
+        JsonDocument clr = await harness.SendAsync("6", "clearMilestones");
+        Assert.True(clr.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(0, clr.RootElement.GetProperty("result").GetProperty("removed").GetInt32());
+
+        await harness.SendAsync("7", "shutdown");
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private sealed class InMemorySecretStore : IVaultSecretStore
     {
         private readonly Dictionary<string, string> _items = new(StringComparer.Ordinal);

@@ -2,17 +2,18 @@ namespace PGPMint.Cli;
 
 internal static class SecretInput
 {
-    internal static char[] Read(string prompt, bool fromStdin, bool allowEmpty = false)
+    internal static char[] Read(string prompt, bool fromStdin, bool allowEmpty = false, TextReader? stdinReader = null)
     {
         char[] result;
         if (fromStdin)
         {
+            TextReader reader = stdinReader ?? Console.In;
             char[] buffer = new char[4096];
             int length = 0;
             try
             {
                 int next;
-                while ((next = Console.In.Read()) >= 0 && next != '\n')
+                while ((next = reader.Read()) >= 0 && next != '\n')
                 {
                     if (next == '\r') continue;
                     if (length == buffer.Length) throw new ArgumentException("Password exceeds 4096 characters.");

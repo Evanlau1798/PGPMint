@@ -42,6 +42,19 @@ internal sealed record CliMatchEvent(
     string Device,
     string FoundAtUtc);
 
+internal sealed record CliMilestoneEvent(
+    string Type,
+    string Id,
+    string KeyId,
+    string Fingerprint,
+    int MatchedHexLength,
+    int TargetHexLength,
+    string TargetPatternMask,
+    string MatchedRuleMask,
+    uint CreationTimestamp,
+    string DeviceName,
+    string FoundAtUtc);
+
 internal sealed record CliSummaryEvent(
     string Event,
     string TimestampUtc,
@@ -75,6 +88,7 @@ internal sealed record CliCurveReport(
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CliStatusEvent))]
 [JsonSerializable(typeof(CliMatchEvent))]
+[JsonSerializable(typeof(CliMilestoneEvent))]
 [JsonSerializable(typeof(CliSummaryEvent))]
 [JsonSerializable(typeof(CliCurveReport))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;

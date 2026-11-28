@@ -76,7 +76,7 @@ public static class Program
 
     internal static string DataDirectory(CommandLine options) => Path.GetFullPath(options.Get("data-dir") ?? AppDataPaths.PasswordVaultDirectory);
 
-    internal static PasswordSeedProtector OpenVaultProtector(VaultSession session, CommandLine options, IVaultSecretStore? automaticSecrets = null)
+    internal static PasswordSeedProtector OpenVaultProtector(VaultSession session, CommandLine options, IVaultSecretStore? automaticSecrets = null, TextReader? stdinReader = null)
     {
         if (AutomaticVault.IsAutomatic(session.DirectoryPath))
         {
@@ -85,7 +85,7 @@ public static class Program
             return AutomaticVault.TryOpen(session, automaticSecrets)
                 ?? throw new InvalidDataException("The automatic vault metadata disappeared; the vault was not replaced.");
         }
-        char[] password = SecretInput.Read("Vault password: ", options.Has("password-stdin"));
+        char[] password = SecretInput.Read("Vault password: ", options.Has("password-stdin"), stdinReader: stdinReader);
         try { return PasswordSeedProtector.Open(session.DirectoryPath, password); }
         finally { Array.Clear(password); }
     }
@@ -96,11 +96,13 @@ public static class Program
         pgpmint verify [--backend NAME] [--device KEY] [--workgroup 64|128|256]
         pgpmint benchmark [--backend NAME] [--device KEY] [--workgroup 64|128|256]
                           [--seconds 60] [--rounds 3] [--pattern HEX[,HEX...]] [--anywhere]
-                          [--mode find-one|enumerate-all] [--timestamps COUNT]
+                          [--structure none|twin|pal] [--mode find-one|enumerate-all] [--timestamps COUNT]
         pgpmint curve [--backend NAME] [--device KEY] [--workgroup 64|128|256]
-                      [--pattern HEX[,HEX...]] [--anywhere] [--settle-seconds 3] [--measure-seconds 5]
+                      [--pattern HEX[,HEX...]] [--anywhere] [--structure none|twin|pal]
+                      [--settle-seconds 3] [--measure-seconds 5]
                       [--out-csv PATH] [--out-json PATH] [--data-dir PATH] [--password-stdin]
-        pgpmint search --pattern HEX_OR_MASK [--pattern ...] [--anywhere] [--backend NAME] [--device KEY]
+        pgpmint search --pattern HEX_OR_MASK [--pattern ...] [--anywhere] [--structure none|twin|pal]
+                       [--ladder] [--backend NAME] [--device KEY]
                        [--data-dir PATH] [--since DATE_OR_UNIX] [--until DATE_OR_UNIX]
                        [--tier eco|balanced|efficiency|max] [--max-temp 65..90]
                        [--keep-running] [--status-interval N] [--json]

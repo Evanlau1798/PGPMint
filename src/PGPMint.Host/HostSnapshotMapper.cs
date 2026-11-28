@@ -24,6 +24,7 @@ internal static class HostSnapshotMapper
         HostTelemetryDto? telemetryDto = null;
         IReadOnlyList<HostDeviceDto> devices = [];
         IReadOnlyList<HostMatchDto> matches = [];
+        IReadOnlyList<HostMilestoneDto> milestones = [];
         bool needsCal = false;
         double fullCalSeconds = coordinatorOptions?.FullCalibrationDuration.TotalSeconds ?? 30.0;
 
@@ -39,9 +40,12 @@ internal static class HostSnapshotMapper
                 try { matches = vault.LoadMatches().Select(MapMatch).ToArray(); }
                 catch { matches = []; }
             }
+
+            try { milestones = coordinator.LoadMilestones().Select(MapMilestone).ToArray(); }
+            catch { milestones = []; }
         }
 
-        string appVersion = typeof(HostSession).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
+        string appVersion = typeof(HostSession).Assembly.GetName().Version?.ToString(3) ?? "1.5.0";
         PowerTier effectiveTier = coordinator?.SelectedTier ?? state.PowerTier ?? PowerTier.Max;
         string targetRaw = state.TargetInput ?? string.Empty;
         KeyIdPattern.TryParse(targetRaw, out KeyIdPattern? parsedPattern, out _);
@@ -58,7 +62,11 @@ internal static class HostSnapshotMapper
             MaxCreationTimestamp = coordinator?.MaxCreationTimestamp ?? state.MaxCreationTimestamp,
             MatchAnywhereInKeyId = parsedPattern?.MatchAnywhereInKeyId ?? false,
             FormattedTargetPreview = parsedPattern?.FormattedDisplay,
-            EffectiveRuleCount = parsedPattern?.EffectiveRuleCount ?? 1
+            EffectiveRuleCount = parsedPattern?.EffectiveRuleCount ?? 1,
+            EnableProgressiveLadder = coordinator?.EnableProgressiveLadder ?? state.EnableProgressiveLadder,
+            StructureMode = (parsedPattern?.PrimaryStructureMode ?? KeyIdStructureMode.None).ToString(),
+            HasExtendedPredicates = parsedPattern?.HasExtendedPredicates ?? false,
+            IsLadderEligible = LadderEvaluator.IsEligible(parsedPattern)
         };
 
         return new HostStatusSnapshot(
@@ -76,7 +84,10 @@ internal static class HostSnapshotMapper
             Telemetry: telemetryDto,
             Matches: matches,
             NeedsFullCalibration: needsCal,
-            FullCalibrationDurationSeconds: fullCalSeconds);
+            FullCalibrationDurationSeconds: fullCalSeconds)
+        {
+            Milestones = milestones
+        };
     }
 
     public static HostTelemetryDto MapTelemetry(MultiGpuCoordinator coordinator, CoordinatorTelemetry t)
@@ -139,7 +150,10 @@ internal static class HostSnapshotMapper
             MaxTemperatureCelsius = t.MaxTemperatureCelsius,
             IsThermalThrottled = t.IsThermalThrottled,
             IsThermalGuardActive = t.IsThermalGuardActive,
-            MaxGpuTemperatureLimitCelsius = t.MaxGpuTemperatureLimitCelsius
+            MaxGpuTemperatureLimitCelsius = t.MaxGpuTemperatureLimitCelsius,
+            IsLadderEnabled = t.IsLadderEnabled,
+            IsLadderActiveForPattern = t.IsLadderActiveForPattern,
+            ActiveBestMilestone = t.ActiveBestMilestone is { } best ? MapMilestone(best) : null
         };
     }
 
@@ -150,6 +164,20 @@ internal static class HostSnapshotMapper
         FormattedKeyId: FormattingHelpers.FormatKeyIdSpaced(record.KeyId),
         CreationTimestamp: record.CreationTimestamp,
         MatchedPattern: record.MatchedPattern,
+        DeviceName: record.DeviceName,
+        FoundAtUtc: record.FoundAtUtc,
+        PublicKeyHex: record.PublicKeyHex);
+
+    public static HostMilestoneDto MapMilestone(MilestoneKeyRecord record) => new(
+        Id: record.Id,
+        TargetPatternMask: record.TargetPatternMask,
+        MatchedHexLength: record.MatchedHexLength,
+        TargetHexLength: record.TargetHexLength,
+        Fingerprint: record.Fingerprint,
+        KeyId: record.KeyId,
+        FormattedKeyId: FormattingHelpers.FormatKeyIdSpaced(record.KeyId),
+        CreationTimestamp: record.CreationTimestamp,
+        MatchedRuleMask: record.MatchedRuleMask,
         DeviceName: record.DeviceName,
         FoundAtUtc: record.FoundAtUtc,
         PublicKeyHex: record.PublicKeyHex);

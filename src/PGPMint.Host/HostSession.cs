@@ -34,6 +34,7 @@ public sealed class HostSession(
 
     public event Action<HostTelemetryDto>? TelemetryEmitted;
     public event Action<HostMatchDto>? MatchFoundEmitted;
+    public event Action<HostMilestoneDto>? MilestoneFoundEmitted;
 
     public HostStatusSnapshot GetStatus() => BuildStatusSnapshot();
 
@@ -124,19 +125,20 @@ public sealed class HostSession(
         KeyIdPattern? parsedTarget = null;
         bool targetChanged = false;
 
-        if (input.TargetInput is not null || input.MatchAnywhereInKeyId is not null)
+        if (input.TargetInput is not null || input.MatchAnywhereInKeyId is not null || input.StructureMode is not null)
         {
             AppPersistedState current = _stateStore.Load();
             string rawTarget = input.TargetInput ?? current.TargetInput;
-            if (input.MatchAnywhereInKeyId is bool explicitAnywhere)
-            {
-                (string[] entries, _) = KeyIdPattern.SplitSerializedInput(rawTarget);
-                parsedTarget = KeyIdPattern.Parse(entries, explicitAnywhere);
-            }
-            else
-            {
-                parsedTarget = KeyIdPattern.Parse(rawTarget);
-            }
+            (string[] entries, bool currentAnywhere, KeyIdStructureMode currentStructure) =
+                KeyIdPattern.SplitSerializedInputWithStructure(rawTarget);
+            bool effectiveAnywhere = input.MatchAnywhereInKeyId ?? currentAnywhere;
+            KeyIdStructureMode effectiveStructure = input.StructureMode is not null
+                ? ParseTargetStructureMode(input.StructureMode)
+                : currentStructure;
+
+            parsedTarget = entries.Length == 1 && string.IsNullOrEmpty(entries[0]) && effectiveStructure == KeyIdStructureMode.None
+                ? KeyIdPattern.Parse(rawTarget)
+                : KeyIdPattern.Parse(entries, effectiveAnywhere, effectiveStructure);
 
             targetChanged = !string.Equals(current.TargetInput, parsedTarget.Suffix, StringComparison.OrdinalIgnoreCase);
         }
@@ -158,6 +160,11 @@ public sealed class HostSession(
                 : coordinator.MaxCreationTimestamp;
             CreationTimestampRange.Validate(effectiveMin, effectiveMax, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             timestampChanged = effectiveMin != coordinator.MinCreationTimestamp || effectiveMax != coordinator.MaxCreationTimestamp;
+        }
+
+        if (input.EnableProgressiveLadder is bool enableLadder)
+        {
+            await coordinator.UpdateEnableProgressiveLadderAsync(enableLadder).ConfigureAwait(false);
         }
 
         if (parsedTarget is not null && targetChanged)
@@ -197,6 +204,7 @@ public sealed class HostSession(
             if (input.AutoPauseOnHit is bool ap) s.AutoPauseOnHit = ap;
             if (input.MinimizeToTrayOnClose is bool tray) s.MinimizeToTrayOnClose = tray;
             if (input.HasCompletedSetup is bool setup) s.HasCompletedSetup = setup;
+            if (input.EnableProgressiveLadder is bool ladderFlag) s.EnableProgressiveLadder = ladderFlag;
         });
 
         return BuildStatusSnapshot();
@@ -217,13 +225,10 @@ public sealed class HostSession(
         return BuildStatusSnapshot();
     }
 
-    public async Task<HostStatusSnapshot> StartSearchAsync(string? targetInput, bool? matchAnywhere = null)
+    public async Task<HostStatusSnapshot> StartSearchAsync(string? targetInput, bool? matchAnywhere = null, string? structureMode = null)
     {
         MultiGpuCoordinator coordinator = RequireCoordinator();
-        string raw = string.IsNullOrWhiteSpace(targetInput) ? _stateStore.Load().TargetInput : targetInput;
-        KeyIdPattern pattern = matchAnywhere is bool explicitAnywhere
-            ? KeyIdPattern.Parse(KeyIdPattern.SplitSerializedInput(raw).Entries, explicitAnywhere)
-            : KeyIdPattern.Parse(raw);
+        KeyIdPattern pattern = ParseTargetFromParams(targetInput, matchAnywhere, structureMode);
         _stateStore.Update(s =>
         {
             s.TargetInput = pattern.Suffix;
@@ -252,13 +257,10 @@ public sealed class HostSession(
         return BuildStatusSnapshot();
     }
 
-    public async Task<HostStatusSnapshot> RecalibrateAsync(string? targetInput, bool? matchAnywhere = null)
+    public async Task<HostStatusSnapshot> RecalibrateAsync(string? targetInput, bool? matchAnywhere = null, string? structureMode = null)
     {
         MultiGpuCoordinator coordinator = RequireCoordinator();
-        string raw = string.IsNullOrWhiteSpace(targetInput) ? _stateStore.Load().TargetInput : targetInput;
-        KeyIdPattern pattern = matchAnywhere is bool explicitAnywhere
-            ? KeyIdPattern.Parse(KeyIdPattern.SplitSerializedInput(raw).Entries, explicitAnywhere)
-            : KeyIdPattern.Parse(raw);
+        KeyIdPattern pattern = ParseTargetFromParams(targetInput, matchAnywhere, structureMode);
         _stateStore.Update(s =>
         {
             s.TargetInput = pattern.Suffix;
@@ -286,8 +288,14 @@ public sealed class HostSession(
         try
         {
             VaultStore vault = _vault ?? throw new InvalidOperationException("The vault is locked.");
-            MatchedKeyRecord record = vault.LoadMatches().FirstOrDefault(r => r.Id == input.RecordId)
-                ?? throw new InvalidOperationException("The requested key record was not found.");
+            MultiGpuCoordinator coordinator = RequireCoordinator();
+            MatchedKeyRecord? record = vault.LoadMatches().FirstOrDefault(r => r.Id == input.RecordId);
+            MilestoneKeyRecord? milestone = record is null
+                ? coordinator.LoadMilestones().FirstOrDefault(m => m.Id == input.RecordId)
+                : null;
+
+            if (record is null && milestone is null)
+                throw new InvalidOperationException("The requested key record was not found.");
 
             bool createdPrivate = false;
             bool createdPublic = false;
@@ -298,7 +306,11 @@ public sealed class HostSession(
                 using FileStream publicStream = PrivateFileSystem.CreateNew(publicFull);
                 createdPublic = true;
 
-                byte[] seed = vault.DecryptPrivateSeed(record);
+                byte[] seed = record is not null
+                    ? vault.DecryptPrivateSeed(record)
+                    : coordinator.DecryptMilestonePrivateSeed(milestone!);
+                string publicKeyHex = record?.PublicKeyHex ?? milestone!.PublicKeyHex;
+                uint creationTimestamp = record?.CreationTimestamp ?? milestone!.CreationTimestamp;
                 try
                 {
                     DateTimeOffset? expiresAtUtc = input.ExpiresAtUnix is long expUnix
@@ -306,8 +318,8 @@ public sealed class HostSession(
                         : null;
                     OpenPgpExportResult exported = OpenPgpArmorExporter.ExportKeyPair(new OpenPgpExportRequest(
                         PrivateSeed: seed,
-                        PublicKey: Convert.FromHexString(record.PublicKeyHex),
-                        CreationTimestamp: record.CreationTimestamp,
+                        PublicKey: Convert.FromHexString(publicKeyHex),
+                        CreationTimestamp: creationTimestamp,
                         UserName: input.Uid ?? string.Empty,
                         UserEmail: input.Email,
                         Passphrase: input.Passphrase,
@@ -357,6 +369,21 @@ public sealed class HostSession(
     {
         int removed = RequireCoordinator().ClearVaultMatches();
         return new ClearMatchesResult(removed, BuildStatusSnapshot());
+    }
+
+    public DeleteMilestoneResult DeleteMilestone(string recordId)
+    {
+        if (string.IsNullOrWhiteSpace(recordId))
+            throw new ArgumentException("A record ID is required.");
+
+        bool deleted = RequireCoordinator().DeleteMilestone(recordId);
+        return new DeleteMilestoneResult(deleted, BuildStatusSnapshot());
+    }
+
+    public ClearMilestonesResult ClearMilestones()
+    {
+        int removed = RequireCoordinator().ClearMilestones();
+        return new ClearMilestonesResult(removed, BuildStatusSnapshot());
     }
 
     public SyncInspectResultDto InspectSyncBundle(string bundlePath)
@@ -450,6 +477,7 @@ public sealed class HostSession(
 
         coordinator.TelemetryUpdated += OnTelemetryUpdated;
         coordinator.MatchFound += OnMatchFound;
+        coordinator.MilestoneFound += OnMilestoneFound;
         _coordinator = coordinator;
         _vaultMode = mode;
         _lastTelemetryEmitTick = 0;
@@ -462,6 +490,7 @@ public sealed class HostSession(
         {
             coordinator.TelemetryUpdated -= OnTelemetryUpdated;
             coordinator.MatchFound -= OnMatchFound;
+            coordinator.MilestoneFound -= OnMilestoneFound;
             coordinator.Dispose();
             _coordinator = null;
         }
@@ -480,6 +509,7 @@ public sealed class HostSession(
         {
             coordinator.TelemetryUpdated -= OnTelemetryUpdated;
             coordinator.MatchFound -= OnMatchFound;
+            coordinator.MilestoneFound -= OnMilestoneFound;
             await coordinator.StopAsync().ConfigureAwait(false);
             coordinator.Dispose();
             _coordinator = null;
@@ -509,6 +539,44 @@ public sealed class HostSession(
 
     private void OnMatchFound(object? sender, MatchedKeyRecord record) =>
         MatchFoundEmitted?.Invoke(HostSnapshotMapper.MapMatch(record));
+
+    private void OnMilestoneFound(object? sender, MilestoneKeyRecord record) =>
+        MilestoneFoundEmitted?.Invoke(HostSnapshotMapper.MapMilestone(record));
+
+    private KeyIdPattern ParseTargetFromParams(string? targetInput, bool? matchAnywhere, string? structureMode)
+    {
+        string raw = string.IsNullOrWhiteSpace(targetInput) ? _stateStore.Load().TargetInput : targetInput;
+        if (matchAnywhere is null && structureMode is null)
+        {
+            return KeyIdPattern.Parse(raw);
+        }
+
+        (string[] entries, bool currentAnywhere, KeyIdStructureMode currentStructure) =
+            KeyIdPattern.SplitSerializedInputWithStructure(raw);
+        bool effectiveAnywhere = matchAnywhere ?? currentAnywhere;
+        KeyIdStructureMode effectiveStructure = structureMode is not null
+            ? ParseTargetStructureMode(structureMode)
+            : currentStructure;
+        return entries.Length == 1 && string.IsNullOrEmpty(entries[0]) && effectiveStructure == KeyIdStructureMode.None
+            ? KeyIdPattern.Parse(raw)
+            : KeyIdPattern.Parse(entries, effectiveAnywhere, effectiveStructure);
+    }
+
+    private static KeyIdStructureMode ParseTargetStructureMode(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return KeyIdStructureMode.None;
+        }
+
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "none" => KeyIdStructureMode.None,
+            "twin" => KeyIdStructureMode.Twin,
+            "pal" or "palindrome" => KeyIdStructureMode.Palindrome,
+            _ => throw new ArgumentException("Structure mode must be none, twin or palindrome.")
+        };
+    }
 
     private HostStatusSnapshot BuildStatusSnapshot() =>
         HostSnapshotMapper.BuildStatus(

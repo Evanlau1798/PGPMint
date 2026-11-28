@@ -193,4 +193,60 @@ public sealed class CommandLineTests
         Assert.Equal(4, parsedComma.EffectiveRuleCount);
         Assert.True(parsedComma.MatchAnywhereInKeyId);
     }
+
+    [Fact]
+    public void StructureAndLadderOptionsParseValidateAndMilestoneExportWorks()
+    {
+        var twinSearch = CommandLine.Parse([
+            "search", "--pattern", "[0-9]{8}", "--structure", "twin", "--ladder"
+        ]);
+        Assert.True(twinSearch.Has("ladder"));
+        Assert.Equal(PGPMint.Core.Search.KeyIdStructureMode.Twin, CommandLine.ParseStructureMode(twinSearch.Get("structure")));
+        PGPMint.Core.Search.KeyIdPattern parsedTwin = twinSearch.ParsePattern();
+        Assert.Equal(PGPMint.Core.Search.KeyIdStructureMode.Twin, parsedTwin.PrimaryStructureMode);
+        Assert.True(parsedTwin.HasExtendedPredicates);
+
+        var palBench = CommandLine.Parse(["benchmark", "--pattern", "CAFEBABE", "--structure", "palindrome"]);
+        Assert.Equal(PGPMint.Core.Search.KeyIdStructureMode.Palindrome, palBench.ParsePattern().PrimaryStructureMode);
+
+        Assert.Throws<ArgumentException>(() =>
+            CommandLine.Parse(["search", "--pattern", "CAFE", "--structure", "invalid-mode"]));
+
+        // Verify ExportCommand can decrypt & export from milestones.vault.json when hits.vault.json has no matching record
+        string root = Path.Combine(Path.GetTempPath(), "PGPMint-CliMilestoneExp-" + Guid.NewGuid().ToString("N"));
+        string vaultDir = Path.Combine(root, "vault");
+        string outDir = Path.Combine(root, "export");
+        try
+        {
+            Directory.CreateDirectory(vaultDir);
+            byte[] seed = Enumerable.Repeat((byte)0x33, 32).ToArray();
+            byte[] pub = PGPMint.Core.Crypto.Ed25519KeyGenerator.DerivePublicKey(seed);
+            const uint ts = 1_700_000_050u;
+            string fp = PGPMint.Core.Crypto.OpenPgpV4Packet.ComputeFingerprint(pub, ts);
+            string keyId = fp[^16..];
+
+            using (var protector = PGPMint.Core.Storage.PasswordSeedProtector.Open(vaultDir, "clipass".AsSpan()))
+            {
+                var vault = new PGPMint.Core.Storage.VaultStore(vaultDir, protector);
+                var mStore = vault.CreateMilestoneStore();
+                mStore.TrySaveBetterMilestone(seed, pub, ts, fp, "****DEADBEEFCAFE", 10, 12, "****DEADBEEFCAFE", "FakeGPU");
+            }
+
+            using (var inputReader = new StringReader("clipass\nexport-pass\n"))
+            {
+                int rc = ExportCommand.Run(CommandLine.Parse([
+                    "export", "--key", keyId, "--name", "Milestone Cli", "--email", "m@example.com",
+                    "--output", outDir, "--data-dir", vaultDir, "--password-stdin"
+                ]), inputReader);
+                Assert.Equal(0, rc);
+            }
+
+            Assert.True(File.Exists(Path.Combine(outDir, keyId + ".secret.asc")));
+            Assert.True(File.Exists(Path.Combine(outDir, keyId + ".public.asc")));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
 }

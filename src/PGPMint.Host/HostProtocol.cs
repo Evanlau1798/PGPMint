@@ -31,6 +31,10 @@ public sealed record HostSettingsDto(
     public bool MatchAnywhereInKeyId { get; init; }
     public string? FormattedTargetPreview { get; init; }
     public int EffectiveRuleCount { get; init; } = 1;
+    public bool EnableProgressiveLadder { get; init; }
+    public string StructureMode { get; init; } = "None";
+    public bool HasExtendedPredicates { get; init; }
+    public bool IsLadderEligible { get; init; }
 }
 
 public sealed record HostDeviceDto(
@@ -87,6 +91,9 @@ public sealed record HostTelemetryDto(
     public bool IsThermalThrottled { get; init; }
     public bool IsThermalGuardActive { get; init; }
     public int? MaxGpuTemperatureLimitCelsius { get; init; }
+    public bool IsLadderEnabled { get; init; }
+    public bool IsLadderActiveForPattern { get; init; }
+    public HostMilestoneDto? ActiveBestMilestone { get; init; }
 }
 
 public sealed record HostMatchDto(
@@ -96,6 +103,20 @@ public sealed record HostMatchDto(
     string FormattedKeyId,
     uint CreationTimestamp,
     string MatchedPattern,
+    string DeviceName,
+    DateTimeOffset FoundAtUtc,
+    string PublicKeyHex);
+
+public sealed record HostMilestoneDto(
+    string Id,
+    string TargetPatternMask,
+    int MatchedHexLength,
+    int TargetHexLength,
+    string Fingerprint,
+    string KeyId,
+    string FormattedKeyId,
+    uint CreationTimestamp,
+    string MatchedRuleMask,
     string DeviceName,
     DateTimeOffset FoundAtUtc,
     string PublicKeyHex);
@@ -115,13 +136,20 @@ public sealed record HostStatusSnapshot(
     HostTelemetryDto? Telemetry,
     IReadOnlyList<HostMatchDto> Matches,
     bool NeedsFullCalibration,
-    double FullCalibrationDurationSeconds);
+    double FullCalibrationDurationSeconds)
+{
+    public IReadOnlyList<HostMilestoneDto> Milestones { get; init; } = [];
+}
 
 public sealed record UnlockAutomaticResult(bool Unlocked, HostStatusSnapshot Status);
 
 public sealed record DeleteMatchResult(bool Deleted, HostStatusSnapshot Status);
 
 public sealed record ClearMatchesResult(int Removed, HostStatusSnapshot Status);
+
+public sealed record DeleteMilestoneResult(bool Deleted, HostStatusSnapshot Status);
+
+public sealed record ClearMilestonesResult(int Removed, HostStatusSnapshot Status);
 
 public sealed record ExportMatchResult(string PrivatePath, string PublicPath);
 
@@ -137,13 +165,15 @@ public sealed record ApplySettingsParams(
     uint? MinCreationTimestamp = null,
     uint? MaxCreationTimestamp = null,
     bool? ClearTimestampRange = null,
-    bool? MatchAnywhereInKeyId = null);
+    bool? MatchAnywhereInKeyId = null,
+    bool? EnableProgressiveLadder = null,
+    string? StructureMode = null);
 
 public sealed record SetPowerTierParams(string? Tier);
 
 public sealed record SetDeviceEnabledParams(string? DeviceKey, bool Enabled);
 
-public sealed record TargetParams(string? TargetInput = null, bool? MatchAnywhereInKeyId = null);
+public sealed record TargetParams(string? TargetInput = null, bool? MatchAnywhereInKeyId = null, string? StructureMode = null);
 
 public sealed record RecordIdParams(string? RecordId);
 
@@ -204,9 +234,12 @@ public sealed record SyncImportResultDto(
 [JsonSerializable(typeof(UnlockAutomaticResult))]
 [JsonSerializable(typeof(DeleteMatchResult))]
 [JsonSerializable(typeof(ClearMatchesResult))]
+[JsonSerializable(typeof(DeleteMilestoneResult))]
+[JsonSerializable(typeof(ClearMilestonesResult))]
 [JsonSerializable(typeof(ExportMatchResult))]
 [JsonSerializable(typeof(HostTelemetryDto))]
 [JsonSerializable(typeof(HostMatchDto))]
+[JsonSerializable(typeof(HostMilestoneDto))]
 [JsonSerializable(typeof(UnlockPasswordParams))]
 [JsonSerializable(typeof(ApplySettingsParams))]
 [JsonSerializable(typeof(SetPowerTierParams))]

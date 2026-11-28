@@ -70,6 +70,15 @@ internal static class SearchCommand
 
                 coordinator.Initialize();
                 coordinator.SetAutoPauseOnHit(!keepRunning);
+                if (options.Has("ladder"))
+                {
+                    coordinator.SetEnableProgressiveLadder(true);
+                    if (!LadderEvaluator.IsEligible(pattern))
+                    {
+                        Console.Error.WriteLine(
+                            "Notice: --ladder requested, but the pattern is not a contiguous >= 10 hex suffix without extended predicates; running standard search.");
+                    }
+                }
                 if (hasSince || hasUntil)
                 {
                     coordinator.SetCreationTimestampRange(sinceTs, untilTs);
@@ -78,6 +87,29 @@ internal static class SearchCommand
                 {
                     coordinator.SetMaxGpuTemperatureCelsius(limit);
                 }
+
+                coordinator.MilestoneFound += (_, milestone) =>
+                {
+                    string evtLine = jsonMode
+                        ? JsonSerializer.Serialize(new CliMilestoneEvent(
+                            Type: "milestone",
+                            Id: milestone.Id,
+                            KeyId: milestone.KeyId,
+                            Fingerprint: milestone.Fingerprint,
+                            MatchedHexLength: milestone.MatchedHexLength,
+                            TargetHexLength: milestone.TargetHexLength,
+                            TargetPatternMask: milestone.TargetPatternMask,
+                            MatchedRuleMask: milestone.MatchedRuleMask,
+                            CreationTimestamp: milestone.CreationTimestamp,
+                            DeviceName: milestone.DeviceName,
+                            FoundAtUtc: milestone.FoundAtUtc.ToString("O")), CliJsonContext.Default.CliMilestoneEvent)
+                        : $"Milestone {milestone.MatchedHexLength}/{milestone.TargetHexLength} hex: {milestone.KeyId} ({milestone.Fingerprint}) on {milestone.DeviceName}; saved to milestone vault.";
+
+                    lock (outGate)
+                    {
+                        Console.WriteLine(evtLine);
+                    }
+                };
 
                 coordinator.MatchFound += (_, match) =>
                 {
