@@ -116,12 +116,12 @@
     "TargetStructureNone": "꺼짐",
     "TargetStructureTwin": "트윈 (AA)",
     "TargetStructurePalindrome": "회문 (ABBA)",
-    "TargetStructureHint": "16자리 Key ID 대칭 구조를 지정합니다(트윈: 앞 8자리 = 뒤 8자리, 회문: 거울). 일반 검색은 '꺼짐'을 유지하세요.",
+    "TargetStructureHint": "전체 16자리 Key ID를 대칭 구조로 제한합니다(일반 검색은 '끄기' 유지):\n- 트윈(Twin): 앞 8자리와 뒤 8자리가 동일(예: 12345678 12345678, twin:1234 입력 가능).\n- 회문(Palindrome): 16자리가 좌우 대칭(예: 01234567 76543210, pal:0123 입력 가능).",
     "TargetInsertDigitsTooltip": "[0-9] 숫자 문자 집합 삽입",
     "TargetInsertLettersTooltip": "[A-F] 16진 영문 문자 집합 삽입",
     "TargetInsertCustomClassTooltip": "[...] 사용자 지정 문자 집합 삽입",
     "SettingProgressiveLadder": "단계적 근접 일치 마일스톤",
-    "SettingProgressiveLadderHint": "10자리 이상 고정 접미사에서 검색을 멈추지 않고 9자리 이상 일치 키를 별도 마일스톤 보관함에 저장합니다.",
+    "SettingProgressiveLadderHint": "10자리 이상 고정 접미사 검색 중 9자리 이상 근접 일치가 나오면 본 검색을 중단하지 않고 별도 마일스톤 보관함에 자동 저장합니다. 예: 12자리 목표 검색 중 9~11자리 일치 키를 중간 성과로 기록합니다.",
     "MilestoneSectionTitle": "최고 근접 일치 마일스톤",
     "MilestoneScoreFormat": "{0} / {1}자리 일치",
     "MilestoneActiveHint": "마일스톤 래더 활성 (9자리 이상 중간 키 자동 기록)",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "삭제",
     "MilestoneClearButton": "지우기",
     "SectionAdvanced": "고급 설정",
-    "AdvancedDrawerHint": "문자 집합, 대칭 구조, 기간 범위, 마일스톤 및 온도 제한",
+    "AdvancedDrawerHint": "대칭 구조, 마일스톤 및 온도 상한",
     "AdvancedCharClassLabel": "문자 집합 빠른 삽입",
-    "AdvancedCharClassDesc": "위 대상에 숫자([0-9]), 영문([A-F]), 사용자 집합([...])을 삽입합니다. {n}으로 반복 횟수를 지정할 수 있습니다(예: [0-9]{8}).",
-    "AdvancedTimestampDesc": "선택 사항: 키 생성 시각의 UTC 날짜 범위(최소 7일 이상, 오늘 이하).",
-    "AdvancedThermalLimitDesc": "GPU 온도가 이 한도에 도달하면 자동으로 속도를 낮춰 보호합니다."
+    "AdvancedCharClassDesc": "버튼을 눌러 대상 끝에 문자 집합 구문을 삽입합니다: [0-9]는 임의의 숫자, [A-F]는 임의의 영문자, [...]는 사용자 지정 문자(예: [0123]). 뒤에 {n}을 붙여 반복할 수 있습니다(예: [0-9]{8}은 연속 숫자 8자리, DEAD[A-F]{4}는 DEAD 뒤 영문자 4자리).",
+    "AdvancedTimestampDesc": "생성되는 OpenPGP 키의 생성 시간(UTC)을 지정한 날짜 범위로 제한합니다(비워 두면 제한 없음). 시작일과 종료일은 최소 7일 이상 차이 나야 하며 미래 날짜는 불가합니다. 예: 2024-01-01 ~ 2024-12-31.",
+    "AdvancedThermalLimitDesc": "GPU 온도가 상한에 도달하면 자동으로 부하를 낮춰 하드웨어를 보호합니다. '끄기'는 온도 제한 해제. 예: 80°C 설정 시 80°C를 넘으면 감속하고 식으면 다시 속도를 높입니다.",
+    "TargetAdvancedDrawerTitle": "고급 대상 조건",
+    "TargetAdvancedDrawerHint": "문자 집합 빠른 삽입 및 생성 날짜 범위"
   }
 }

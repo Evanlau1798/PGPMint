@@ -116,12 +116,12 @@
     "TargetStructureNone": "オフ",
     "TargetStructureTwin": "ツイン (AA)",
     "TargetStructurePalindrome": "回文 (ABBA)",
-    "TargetStructureHint": "16桁 Key ID の対称構造を指定します（ツイン：前半8桁＝後半8桁、回文：鏡像）。通常は「オフ」のままで問題ありません。",
+    "TargetStructureHint": "16文字の Key ID 全体を対称構造に制限します（通常検索は「オフ」のままで問題ありません）：\n- ツイン（Twin）：前半8文字と後半8文字が同一（例：12345678 12345678、入力欄に twin:1234 も可）。\n- 回文（Palindrome）：16文字が左右対称（例：01234567 76543210、pal:0123 も可）。",
     "TargetInsertDigitsTooltip": "[0-9] 数字クラスを挿入",
     "TargetInsertLettersTooltip": "[A-F] 16進英字クラスを挿入",
     "TargetInsertCustomClassTooltip": "[...] カスタム文字クラスを挿入",
     "SettingProgressiveLadder": "段階的ニアミス・マイルストーン",
-    "SettingProgressiveLadderHint": "10桁以上の固定末尾に対し、検索を止めずに9桁以上一致の中間鍵を独立したマイルストーン保管庫へ保存します。",
+    "SettingProgressiveLadderHint": "10文字以上の固定末尾を検索中、9文字以上のニアミスを自動的に別のマイルストーン保管庫へ記録し、本検索は中断しません。例：12文字末尾を探している間に9〜11文字一致の鍵を途中成果として保存します。",
     "MilestoneSectionTitle": "最良ニアミス・マイルストーン",
     "MilestoneScoreFormat": "{0} / {1} 桁一致",
     "MilestoneActiveHint": "マイルストーン記録有効（9桁以上の一致を段階保存）",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "削除",
     "MilestoneClearButton": "クリア",
     "SectionAdvanced": "詳細設定",
-    "AdvancedDrawerHint": "文字クラス、対称構造、日時範囲、マイルストーン、温度上限",
+    "AdvancedDrawerHint": "対称構造・マイルストーン・温度上限",
     "AdvancedCharClassLabel": "文字クラス クイック挿入",
-    "AdvancedCharClassDesc": "上のターゲットに数字（[0-9]）、英字（[A-F]）、カスタム集合（[...]）を挿入します。{n} で反復指定できます（例：[0-9]{8}）。",
-    "AdvancedTimestampDesc": "任意：鍵の作成日時の UTC 範囲を指定します（7日間以上、本日まで）。",
-    "AdvancedThermalLimitDesc": "GPU 温度がこの上限に達すると自動的に速度を抑えて保護します。"
+    "AdvancedCharClassDesc": "ボタンを押すとターゲット末尾に文字クラス記法を挿入します：[0-9] は任意の数字、[A-F] は任意の英字、[...] は独自指定（例：[0123]）。後ろに {n} を付けると繰り返し指定が可能です（例：[0-9]{8} は8桁連続の数字、DEAD[A-F]{4} はDEADの後に英字4文字）。",
+    "AdvancedTimestampDesc": "生成する OpenPGP 鍵の作成日時（UTC）を指定期間内に制限します（空欄で無制限）。開始日と終了日は7日以上離し、未来日は指定できません。例：2024-01-01 ~ 2024-12-31 で2024年作成の鍵のみ探索。",
+    "AdvancedThermalLimitDesc": "GPU 温度が上限に達すると自動的に負荷を下げてハードウェアを保護します。「オフ」で温度制限を無効化。例：80°C に設定すると、80°C 超過時に減速し冷却後に元の速度へ戻ります。",
+    "TargetAdvancedDrawerTitle": "高度なターゲット条件",
+    "TargetAdvancedDrawerHint": "文字クラス挿入と作成日時範囲"
   }
 }

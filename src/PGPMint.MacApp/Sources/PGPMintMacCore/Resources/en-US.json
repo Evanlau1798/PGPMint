@@ -116,12 +116,12 @@
     "TargetStructureNone": "Off",
     "TargetStructureTwin": "Twin (AA)",
     "TargetStructurePalindrome": "Palindrome (ABBA)",
-    "TargetStructureHint": "Require 16-char Key ID symmetry: Twin (first 8 = last 8, e.g. AAAAAAAA) or Palindrome (mirror ABBA). Leave Off for normal search.",
+    "TargetStructureHint": "Forces the full 16-char Key ID into a symmetric pattern (leave Off for normal searches):\n- Twin: first 8 chars equal the last 8 chars, e.g., 12345678 12345678 (or type twin:1234).\n- Palindrome: 16 chars mirror left-to-right, e.g., 01234567 76543210 (or type pal:0123).",
     "TargetInsertDigitsTooltip": "Insert [0-9] decimal digits class",
     "TargetInsertLettersTooltip": "Insert [A-F] hex letters class",
     "TargetInsertCustomClassTooltip": "Insert [...] custom character class",
     "SettingProgressiveLadder": "Progressive near-miss milestones",
-    "SettingProgressiveLadderHint": "For fixed suffixes of 10+ hex chars, save stepping-stone keys (9+ matched chars) in a separate milestone vault without pausing search.",
+    "SettingProgressiveLadderHint": "When searching a fixed suffix of 10+ characters, automatically saves 9+ character near-misses into a separate milestone vault without interrupting the main search. Example: while hunting a 12-char suffix, 9-, 10-, and 11-char partial hits are recorded along the way.",
     "MilestoneSectionTitle": "Best Near-Miss Milestone",
     "MilestoneScoreFormat": "{0} / {1} hex matched",
     "MilestoneActiveHint": "Milestone ladder active (recording 9+ hex stepping stones)",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "Delete",
     "MilestoneClearButton": "Clear",
     "SectionAdvanced": "Advanced Settings",
-    "AdvancedDrawerHint": "Character classes, symmetry, timestamp range, milestones & thermal limit",
+    "AdvancedDrawerHint": "Symmetry structure, milestones & thermal limit",
     "AdvancedCharClassLabel": "Character-class quick insert",
-    "AdvancedCharClassDesc": "Insert [0-9] (digits), [A-F] (hex letters), or [...] (custom set) into the target above. Append {n} to repeat (e.g. [0-9]{8}).",
-    "AdvancedTimestampDesc": "Optional UTC date window for the key creation timestamp (at least 7 days, up to today).",
-    "AdvancedThermalLimitDesc": "Automatically throttle GPU speed when temperature reaches this limit."
+    "AdvancedCharClassDesc": "Click a button to insert character-class syntax at the end of your target: [0-9] matches any digit, [A-F] matches any hex letter, and [...] lets you list custom characters (e.g., [0123]). Append {n} to repeat, such as [0-9]{8} for 8 digits in a row or DEAD[A-F]{4} for DEAD followed by 4 letters.",
+    "AdvancedTimestampDesc": "Restricts the generated OpenPGP key creation timestamp (UTC) to a date range; leave blank for no limit. Start and end dates must be at least 7 days apart and cannot be in the future. Example: 2024-01-01 ~ 2024-12-31 searches only keys dated in 2024.",
+    "AdvancedThermalLimitDesc": "Automatically throttles GPU search load when core temperature reaches this limit to protect hardware; set to Off to disable throttling. Example: at 80°C, speed scales back above 80°C and ramps back up once cooled.",
+    "TargetAdvancedDrawerTitle": "Advanced Target Options",
+    "TargetAdvancedDrawerHint": "Character-class shortcuts & creation date range"
   }
 }

@@ -78,12 +78,20 @@ public sealed partial class SettingsWindow : Window
             ToolTip.SetTip(InsertLettersButton, _strings["TargetInsertLettersTooltip"]);
             ToolTip.SetTip(InsertCustomClassButton, _strings["TargetInsertCustomClassTooltip"]);
 
+            TargetAdvancedHeading.Text = _strings["TargetAdvancedDrawerTitle"];
+            TargetAdvancedHintText.Text = _strings["TargetAdvancedDrawerHint"];
             AdvancedHeading.Text = _strings["SectionAdvanced"];
             AdvancedDrawerHintText.Text = _strings["AdvancedDrawerHint"];
+
             AdvancedCharClassHeading.Text = _strings["AdvancedCharClassLabel"];
-            AdvancedCharClassDescText.Text = _strings["AdvancedCharClassDesc"];
+            ToolTip.SetTip(CharClassHelpButton, _strings["AdvancedCharClassDesc"]);
+            AutomationProperties.SetName(CharClassHelpButton, _strings["AdvancedCharClassDesc"]);
+            CharClassHelpFlyoutText.Text = _strings["AdvancedCharClassDesc"];
+
             StructureModeLabel.Text = _strings["TargetStructureLabel"];
-            StructureModeDescText.Text = _strings["TargetStructureHint"];
+            ToolTip.SetTip(StructureHelpButton, _strings["TargetStructureHint"]);
+            AutomationProperties.SetName(StructureHelpButton, _strings["TargetStructureHint"]);
+            StructureHelpFlyoutText.Text = _strings["TargetStructureHint"];
             StructureModeOption[] structureOptions =
             [
                 new(KeyIdStructureMode.None, _strings["TargetStructureNone"]),
@@ -93,7 +101,9 @@ public sealed partial class SettingsWindow : Window
             StructureModeCombo.ItemsSource = structureOptions;
             AutomationProperties.SetName(StructureModeCombo, _strings["TargetStructureLabel"]);
             TimestampRangeHeading.Text = _strings["SettingTimestampRange"];
-            TimestampRangeDescText.Text = _strings["AdvancedTimestampDesc"];
+            ToolTip.SetTip(TimestampRangeHelpButton, _strings["AdvancedTimestampDesc"]);
+            AutomationProperties.SetName(TimestampRangeHelpButton, _strings["AdvancedTimestampDesc"]);
+            TimestampRangeHelpFlyoutText.Text = _strings["AdvancedTimestampDesc"];
             TimestampSinceBox.PlaceholderText = _strings["SettingTimestampSincePlaceholder"];
             TimestampUntilBox.PlaceholderText = _strings["SettingTimestampUntilPlaceholder"];
             ApplyTimestampRangeButton.Content = _strings["Apply"];
@@ -103,9 +113,13 @@ public sealed partial class SettingsWindow : Window
             AutoPauseCheckBox.Content = _strings["SettingAutoPauseOnHit"];
             KeepInTrayCheckBox.Content = _strings["SettingMinimizeToTray"];
             ProgressiveLadderCheckBox.Content = _strings["SettingProgressiveLadder"];
-            ProgressiveLadderDescText.Text = _strings["SettingProgressiveLadderHint"];
+            ToolTip.SetTip(ProgressiveLadderHelpButton, _strings["SettingProgressiveLadderHint"]);
+            AutomationProperties.SetName(ProgressiveLadderHelpButton, _strings["SettingProgressiveLadderHint"]);
+            ProgressiveLadderHelpFlyoutText.Text = _strings["SettingProgressiveLadderHint"];
             MaxGpuTempLabel.Text = _strings["SettingMaxGpuTemp"];
-            MaxGpuTempDescText.Text = _strings["AdvancedThermalLimitDesc"];
+            ToolTip.SetTip(MaxGpuTempHelpButton, _strings["AdvancedThermalLimitDesc"]);
+            AutomationProperties.SetName(MaxGpuTempHelpButton, _strings["AdvancedThermalLimitDesc"]);
+            MaxGpuTempHelpFlyoutText.Text = _strings["AdvancedThermalLimitDesc"];
             NoTrayHintText.Text = _strings["NoTrayHint"];
 
             AppPersistedState state = _session.StateStore.Load();

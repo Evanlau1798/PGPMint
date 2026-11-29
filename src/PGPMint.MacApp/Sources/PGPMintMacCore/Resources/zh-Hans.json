@@ -116,12 +116,12 @@
     "TargetStructureNone": "关闭",
     "TargetStructureTwin": "双生 (AA)",
     "TargetStructurePalindrome": "回文 (ABBA)",
-    "TargetStructureHint": "强制 16 位 Key ID 呈现对称：双生（前 8 位＝后 8 位）或回文（左右镜像）。常规搜索保持“关闭”即可。",
+    "TargetStructureHint": "强制整个 16 位 Key ID 呈现特定对称结构（普通搜索保持「关闭」即可）：\n- 双生（Twin）：前 8 位与后 8 位完全相同，例如 12345678 12345678（也可直接输入 twin:1234）。\n- 回文（Palindrome）：16 位左右镜像对称，例如 01234567 76543210（也可输入 pal:0123）。",
     "TargetInsertDigitsTooltip": "插入 [0-9] 纯数字字符集",
     "TargetInsertLettersTooltip": "插入 [A-F] 十六进制字母字符集",
     "TargetInsertCustomClassTooltip": "插入 [...] 自定义字符集",
     "SettingProgressiveLadder": "渐进式近命中里程碑",
-    "SettingProgressiveLadderHint": "针对 10 位以上固定后缀，在独立里程碑保险库记录 9 位以上阶段性近命中密钥，不中断正式搜索。",
+    "SettingProgressiveLadderHint": "搜索 10 位以上固定后缀目标时，过程中若出现 9 位以上的近似命中（例如目标为 12 位后缀但先找到匹配后 9~11 位的密钥），会自动存入独立的里程碑保险库作为阶段成果，同时不中断正式搜索。",
     "MilestoneSectionTitle": "最佳近命中里程碑",
     "MilestoneScoreFormat": "已匹配 {0} / {1} 位",
     "MilestoneActiveHint": "里程碑阶梯已启用（自动记录 9 位以上阶段性密钥）",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "删除",
     "MilestoneClearButton": "清除",
     "SectionAdvanced": "高级设置",
-    "AdvancedDrawerHint": "字符集、对称结构、时间范围、里程碑与温控上限",
+    "AdvancedDrawerHint": "对称结构、里程碑与温控上限",
     "AdvancedCharClassLabel": "字符集快捷插入",
-    "AdvancedCharClassDesc": "在上方目标快速插入纯数字（[0-9]）、纯字母（[A-F]）或自定义字符集（[...]），可加 {n} 表示重复次数（例：[0-9]{8}）。",
-    "AdvancedTimestampDesc": "选填：限制密钥创建时间的 UTC 日期区间（至少需间隔 7 天，且不可超过今天）。",
-    "AdvancedThermalLimitDesc": "当 GPU 温度达到此上限时自动降速保护，设为“关闭”则不限制温度。"
+    "AdvancedCharClassDesc": "点击按钮即可在上方目标末尾插入字符集语法：[0-9] 代表任意数字、[A-F] 代表任意字母、[...] 可自定义允许字符（如 [0123]）。可在后面加上 {n} 指定重复次数，例如 [0-9]{8} 代表连续 8 位数字，或 DEAD[A-F]{4} 代表 DEAD 后接 4 位字母。",
+    "AdvancedTimestampDesc": "限制生成的 OpenPGP 密钥创建时间（UTC）落在指定日期区间内，留空表示不限制。起止日期至少需间隔 7 天且不可晚于今天，例如输入 2024-01-01 ~ 2024-12-31 即可仅搜索 2024 年创建的密钥。",
+    "AdvancedThermalLimitDesc": "当 GPU 核心温度达到设定上限时自动降低搜索负载以控温保护硬件；设为「关闭」表示不限温。例如设为 80°C，超过 80°C 时会动态降速，降温后恢复全速。",
+    "TargetAdvancedDrawerTitle": "高级目标条件",
+    "TargetAdvancedDrawerHint": "字符集快捷插入与创建时间范围"
   }
 }

@@ -442,6 +442,8 @@ public sealed class LocalizationService : ObservableObject
 
     public string SectionAdvanced => Get("SectionAdvanced");
     public string AdvancedDrawerHint => Get("AdvancedDrawerHint");
+    public string TargetAdvancedDrawerTitle => Get("TargetAdvancedDrawerTitle");
+    public string TargetAdvancedDrawerHint => Get("TargetAdvancedDrawerHint");
     public string AdvancedCharClassLabel => Get("AdvancedCharClassLabel");
     public string AdvancedCharClassDesc => Get("AdvancedCharClassDesc");
     public string AdvancedTimestampDesc => Get("AdvancedTimestampDesc");

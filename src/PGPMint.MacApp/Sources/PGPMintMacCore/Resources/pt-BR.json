@@ -116,12 +116,12 @@
     "TargetStructureNone": "Desativado",
     "TargetStructureTwin": "Gemeo (AA)",
     "TargetStructurePalindrome": "Palindromo (ABBA)",
-    "TargetStructureHint": "Exige simetria de 16 hex: Gemeo (8 primeiros = 8 ultimos) ou Palindromo (espelho). Deixe Desativado para busca padrao.",
+    "TargetStructureHint": "Força simetria nos 16 caracteres do Key ID (mantenha Desativado para buscas normais):\n- Gêmeo (Twin): 8 primeiros iguais aos 8 últimos, ex.: 12345678 12345678 (ou twin:1234).\n- Palíndromo: espelhado nos 16 caracteres, ex.: 01234567 76543210 (ou pal:0123).",
     "TargetInsertDigitsTooltip": "Inserir classe de digitos [0-9]",
     "TargetInsertLettersTooltip": "Inserir classe de letras hex [A-F]",
     "TargetInsertCustomClassTooltip": "Inserir classe personalizada [...]",
     "SettingProgressiveLadder": "Marcos progressivos de aproximacao",
-    "SettingProgressiveLadderHint": "Para sufixos fixos de 10+ hex, salva chaves intermediarias (9+ hex) em um cofre separado sem pausar a busca.",
+    "SettingProgressiveLadderHint": "Ao buscar sufixos fixos de 10+ caracteres, salva automaticamente quase-acertos de 9+ caracteres em um cofre de marcos separado sem interromper a busca. Exemplo: buscando 12 caracteres, acertos de 9 a 11 ficam registrados.",
     "MilestoneSectionTitle": "Melhor marco proximo",
     "MilestoneScoreFormat": "{0} / {1} hex correspondidos",
     "MilestoneActiveHint": "Escada de marcos ativa (registrando chaves de 9+ hex)",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "Excluir",
     "MilestoneClearButton": "Limpar",
     "SectionAdvanced": "Configuracoes avancadas",
-    "AdvancedDrawerHint": "Classes de caracteres, simetria, intervalo de datas, marcos e limite termico",
+    "AdvancedDrawerHint": "Estrutura simétrica, marcos e limite térmico",
     "AdvancedCharClassLabel": "Insercao rapida de classes",
-    "AdvancedCharClassDesc": "Insere [0-9] (digitos), [A-F] (letras hex) ou [...] (personalizado) no alvo. Use {n} para repetir (ex.: [0-9]{8}).",
-    "AdvancedTimestampDesc": "Intervalo de datas UTC opcional para criacao da chave (minimo 7 dias, ate hoje).",
-    "AdvancedThermalLimitDesc": "Reduz automaticamente a velocidade da GPU quando esta temperatura for atingida."
+    "AdvancedCharClassDesc": "Insere classes de caracteres ao final do alvo: [0-9] para qualquer dígito, [A-F] para letras hex e [...] para lista personalizada (ex.: [0123]). Use {n} para repetir, como [0-9]{8} para 8 dígitos seguidos ou DEAD[A-F]{4}.",
+    "AdvancedTimestampDesc": "Restringe a data de criação UTC da chave OpenPGP a um intervalo; deixe em branco para sem limite. Mínimo de 7 dias de diferença e sem datas futuras. Exemplo: 2024-01-01 ~ 2024-12-31 busca apenas chaves de 2024.",
+    "AdvancedThermalLimitDesc": "Reduz automaticamente a carga da GPU ao atingir este limite de temperatura para proteger o hardware; Desativado remove o limite. Exemplo: em 80°C, reduz acima de 80°C e retoma após esfriar.",
+    "TargetAdvancedDrawerTitle": "Opções avançadas de alvo",
+    "TargetAdvancedDrawerHint": "Classes de caracteres e intervalo de datas"
   }
 }

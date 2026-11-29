@@ -176,14 +176,26 @@
                                         </StackPanel>
                                     </Expander.Header>
                                     <StackPanel Spacing="12">
-                                        <StackPanel Spacing="5">
-                                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassLabel, Mode=OneWay}"
-                                                       FontSize="12"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassDesc, Mode=OneWay}"
-                                                       FontSize="11.5"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                       TextWrapping="Wrap" />
+                                        <StackPanel Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassLabel, Mode=OneWay}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Button Style="{StaticResource HelpCircleButtonStyle}"
+                                                        Content="?"
+                                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.AdvancedCharClassDesc, Mode=OneWay}"
+                                                        AutomationProperties.Name="{x:Bind ViewModel.Loc.AdvancedCharClassDesc, Mode=OneWay}">
+                                                    <Button.Flyout>
+                                                        <Flyout Placement="Bottom">
+                                                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassDesc, Mode=OneWay}"
+                                                                       MaxWidth="300"
+                                                                       FontSize="12"
+                                                                       TextWrapping="Wrap" />
+                                                        </Flyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                            </StackPanel>
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Button Content="[0-9]"
                                                         FontFamily="{StaticResource MonoFont}"
@@ -211,25 +223,33 @@
 
                                         <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
 
-                                        <StackPanel Spacing="5">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                <TextBlock Grid.Column="0"
-                                                           Text="{x:Bind ViewModel.Loc.TargetStructureLabel, Mode=OneWay}"
-                                                           FontSize="12"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center" />
-                                                <ComboBox x:Name="SetupStructureModeComboBox"
-                                                          Grid.Column="1"
-                                                          MinWidth="148"
-                                                          DisplayMemberPath="DisplayName"
-                                                          SelectedValuePath="ModeKey"
-                                                          SelectionChanged="OnSetupStructureModeSelectionChanged" />
-                                            </Grid>
-                                            <TextBlock Text="{x:Bind ViewModel.Loc.TargetStructureHint, Mode=OneWay}"
-                                                       FontSize="11.5"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{x:Bind ViewModel.Loc.TargetStructureLabel, Mode=OneWay}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <Button Grid.Column="1"
+                                                    Style="{StaticResource HelpCircleButtonStyle}"
+                                                    Content="?"
+                                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetStructureHint, Mode=OneWay}"
+                                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.TargetStructureHint, Mode=OneWay}">
+                                                <Button.Flyout>
+                                                    <Flyout Placement="Bottom">
+                                                        <TextBlock Text="{x:Bind ViewModel.Loc.TargetStructureHint, Mode=OneWay}"
+                                                                   MaxWidth="300"
+                                                                   FontSize="12"
+                                                                   TextWrapping="Wrap" />
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                            <ComboBox x:Name="SetupStructureModeComboBox"
+                                                      Grid.Column="3"
+                                                      MinWidth="148"
+                                                      DisplayMemberPath="DisplayName"
+                                                      SelectedValuePath="ModeKey"
+                                                      SelectionChanged="OnSetupStructureModeSelectionChanged" />
+                                        </Grid>
                                     </StackPanel>
                                 </Expander>
 

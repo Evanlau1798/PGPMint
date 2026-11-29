@@ -116,12 +116,12 @@
     "TargetStructureNone": "關閉",
     "TargetStructureTwin": "雙生 (AA)",
     "TargetStructurePalindrome": "迴文 (ABBA)",
-    "TargetStructureHint": "強制 16 碼 Key ID 呈現對稱：雙生（前 8 碼＝後 8 碼）或迴文（左右鏡像）。一般搜尋保持「關閉」即可。",
+    "TargetStructureHint": "強制整個 16 碼 Key ID 呈現特定對稱結構（一般搜尋維持「關閉」即可）：\n- 雙生（Twin）：前 8 碼與後 8 碼完全相同，例如 12345678 12345678（亦可直接輸入 twin:1234）。\n- 迴文（Palindrome）：16 碼左右鏡像對稱，例如 01234567 76543210（亦可輸入 pal:0123）。",
     "TargetInsertDigitsTooltip": "插入 [0-9] 純數字字元集",
     "TargetInsertLettersTooltip": "插入 [A-F] 十六進位英文字母字元集",
     "TargetInsertCustomClassTooltip": "插入 [...] 自訂字元集",
     "SettingProgressiveLadder": "漸進式近命中里程碑",
-    "SettingProgressiveLadderHint": "針對 10 碼以上固定尾綴，於獨立里程碑保險庫記錄 9 碼以上階段性近命中金鑰，不中斷正式搜尋。",
+    "SettingProgressiveLadderHint": "搜尋 10 碼以上固定尾綴目標時，過程中若出現 9 碼以上的近似命中（例如目標為 12 碼尾綴但先找到符合後 9～11 碼的金鑰），會自動存進獨立的里程碑保險庫作為階段性成果，同時不中斷原本的正式搜尋。",
     "MilestoneSectionTitle": "最佳近命中里程碑",
     "MilestoneScoreFormat": "已吻合 {0} / {1} 碼",
     "MilestoneActiveHint": "里程碑階梯已啟用（自動記錄 9 碼以上階段性金鑰）",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "刪除",
     "MilestoneClearButton": "清除",
     "SectionAdvanced": "進階設定",
-    "AdvancedDrawerHint": "字元集、對稱結構、時間範圍、里程碑與溫控上限",
+    "AdvancedDrawerHint": "對稱結構、里程碑與溫控上限",
     "AdvancedCharClassLabel": "字元集快捷插入",
-    "AdvancedCharClassDesc": "在上方目標快速插入純數字（[0-9]）、純字母（[A-F]）或自訂字元集（[...]），可加 {n} 表示重複次數（例：[0-9]{8}）。",
-    "AdvancedTimestampDesc": "選填：限制金鑰建立時間的 UTC 日期區間（至少需間隔 7 天，且不可超過今天）。",
-    "AdvancedThermalLimitDesc": "當 GPU 溫度達到此上限時自動降速保護，設為「關閉」則不限制溫度。"
+    "AdvancedCharClassDesc": "點選按鈕即可於上方目標尾端插入字元集語法：[0-9] 代表任意數字、[A-F] 代表任意英文字母、[...] 可自訂允許字元（如 [0123]）。可在後方加上 {n} 指定重複次數，例如 [0-9]{8} 代表連續 8 個數字，或 DEAD[A-F]{4} 代表 DEAD 後接 4 個字母。",
+    "AdvancedTimestampDesc": "限制產生的 OpenPGP 金鑰建立時間（UTC）落在指定日期區間內，留空代表不限制。起迄日期至少需間隔 7 天且不可晚於今天，例如輸入 2024-01-01 ~ 2024-12-31 即可只搜尋 2024 年建立的金鑰。",
+    "AdvancedThermalLimitDesc": "當 GPU 核心溫度達到設定上限時自動降低搜尋負載以控溫保護硬體；設為「關閉」代表不限制溫度。例如設為 80°C，溫度超過 80°C 時會動態降速，降溫後再恢復全速。",
+    "TargetAdvancedDrawerTitle": "進階目標條件",
+    "TargetAdvancedDrawerHint": "字元集快捷插入與建立時間範圍"
   }
 }

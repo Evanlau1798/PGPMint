@@ -116,12 +116,12 @@
     "TargetStructureNone": "Desactive",
     "TargetStructureTwin": "Jumeau (AA)",
     "TargetStructurePalindrome": "Palindrome (ABBA)",
-    "TargetStructureHint": "Impose une symetrie sur 16 hex : Jumeau (8 premiers = 8 derniers) ou Palindrome (miroir). Laissez Desactive par defaut.",
+    "TargetStructureHint": "Impose une symétrie sur les 16 caractères du Key ID (laissez Désactivé pour une recherche normale) :\n- Jumeau (Twin) : 8 premiers = 8 derniers, ex. 12345678 12345678 (ou twin:1234).\n- Palindrome : miroir sur 16 caractères, ex. 01234567 76543210 (ou pal:0123).",
     "TargetInsertDigitsTooltip": "Inserer la classe chiffres [0-9]",
     "TargetInsertLettersTooltip": "Inserer la classe lettres hex [A-F]",
     "TargetInsertCustomClassTooltip": "Inserer une classe personnalisee [...]",
     "SettingProgressiveLadder": "Jalons progressifs quasi-correspondants",
-    "SettingProgressiveLadderHint": "Pour les suffixes fixes de 10+ hex, enregistre les cles intermediaires (9+ hex) dans un coffre separe sans interrompre la recherche.",
+    "SettingProgressiveLadderHint": "Pour un suffixe fixe de 10+ caractères, enregistre automatiquement les quasi-correspondances de 9+ caractères dans un coffre de jalons dédié sans interrompre la recherche. Exemple : pour 12 caractères, les paliers 9 à 11 sont sauvegardés.",
     "MilestoneSectionTitle": "Meilleur jalon proche",
     "MilestoneScoreFormat": "{0} / {1} hex correspondants",
     "MilestoneActiveHint": "Echelle de jalons active (enregistrement des paliers 9+ hex)",
@@ -129,10 +129,12 @@
     "MilestoneDeleteButton": "Supprimer",
     "MilestoneClearButton": "Effacer",
     "SectionAdvanced": "Parametres avances",
-    "AdvancedDrawerHint": "Classes de caracteres, symetrie, plage de dates, jalons et limite thermique",
+    "AdvancedDrawerHint": "Structure symétrique, jalons et limite thermique",
     "AdvancedCharClassLabel": "Insertion rapide de classe",
-    "AdvancedCharClassDesc": "Insere [0-9] (chiffres), [A-F] (lettres hex) ou [...] (personnalise) dans la cible. Ajoutez {n} pour repeter (ex. [0-9]{8}).",
-    "AdvancedTimestampDesc": "Plage de dates UTC facultative pour la creation de cle (7 jours min., jusqu'a aujourd'hui).",
-    "AdvancedThermalLimitDesc": "Reduit automatiquement la vitesse du GPU lorsque cette temperature est atteinte."
+    "AdvancedCharClassDesc": "Insère une classe de caractères à la fin de la cible : [0-9] pour un chiffre, [A-F] pour une lettre hexa, [...] pour une liste personnalisée (ex. [0123]). Ajoutez {n} pour répéter, ex. [0-9]{8} pour 8 chiffres ou DEAD[A-F]{4}.",
+    "AdvancedTimestampDesc": "Restreint la date de création UTC de la clé OpenPGP à une plage donnée ; laissez vide pour aucune limite. Au moins 7 jours d'écart et pas de date future. Exemple : 2024-01-01 ~ 2024-12-31 pour des clés de 2024.",
+    "AdvancedThermalLimitDesc": "Réduit automatiquement la charge GPU lorsque la température atteint cette limite ; Désactivé supprime le bridage. Exemple : à 80°C, la vitesse baisse au-delà de 80°C puis remonte après refroidissement.",
+    "TargetAdvancedDrawerTitle": "Options avancées de cible",
+    "TargetAdvancedDrawerHint": "Classes de caractères et plage de dates"
   }
 }
