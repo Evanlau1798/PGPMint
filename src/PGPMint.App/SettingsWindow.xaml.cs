@@ -116,8 +116,11 @@ public sealed partial class SettingsWindow : Window
             return;
         }
 
-        int desiredClientLogicalHeight = (int)Math.Ceiling(contentHeight) + 38;
-        if (_centeredOnce && Math.Abs(desiredClientLogicalHeight - _lastDesiredLogicalHeight) <= 4)
+        // Title bar (38 DIP) + 2 DIP slack to absorb DPI scaling rounding so collapsed content never overflows into a 1px scroll.
+        int desiredClientLogicalHeight = (int)Math.Ceiling(contentHeight) + 40;
+        if (_centeredOnce
+            && desiredClientLogicalHeight <= _lastDesiredLogicalHeight
+            && (_lastDesiredLogicalHeight - desiredClientLogicalHeight) <= 4)
         {
             return;
         }
