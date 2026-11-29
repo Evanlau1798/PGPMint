@@ -218,7 +218,7 @@ public sealed class CommandLineTests
         string outDir = Path.Combine(root, "export");
         try
         {
-            Directory.CreateDirectory(vaultDir);
+            PGPMint.Core.Storage.PrivateFileSystem.CreateDirectory(vaultDir);
             byte[] seed = Enumerable.Repeat((byte)0x33, 32).ToArray();
             byte[] pub = PGPMint.Core.Crypto.Ed25519KeyGenerator.DerivePublicKey(seed);
             const uint ts = 1_700_000_050u;
