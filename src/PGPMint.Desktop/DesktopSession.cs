@@ -85,6 +85,72 @@ public sealed class DesktopSession(IGpuBackend backend, string directory, IVault
     public IReadOnlyList<MatchedKeyRecord> Matches() =>
         (_vault ?? throw new InvalidOperationException("The vault is locked.")).LoadMatches();
 
+    public IReadOnlyList<MilestoneKeyRecord> Milestones() =>
+        (Coordinator ?? throw new InvalidOperationException("The vault is locked.")).LoadMilestones();
+
+    public bool DeleteMilestone(string recordId) =>
+        (Coordinator ?? throw new InvalidOperationException("The vault is locked.")).DeleteMilestone(recordId);
+
+    public int ClearMilestones() =>
+        (Coordinator ?? throw new InvalidOperationException("The vault is locked.")).ClearMilestones();
+
+    public void ExportMilestone(
+        MilestoneKeyRecord record,
+        string uid,
+        string email,
+        string password,
+        string privatePath,
+        string publicPath,
+        bool includeEncryptionSubkey = true,
+        DateTimeOffset? expiresAtUtc = null)
+    {
+        if ((string.IsNullOrWhiteSpace(uid) && string.IsNullOrWhiteSpace(email)) || string.IsNullOrWhiteSpace(password))
+            throw new ArgumentException("A UID and nonempty export passphrase are required.");
+        _gate.Wait();
+        try
+        {
+            var coordinator = Coordinator ?? throw new InvalidOperationException("The vault is locked.");
+            record = coordinator.LoadMilestones().Single(r => r.Id == record.Id);
+            bool createdPrivate = false, createdPublic = false;
+            try
+            {
+                using var secret = PrivateFileSystem.CreateNew(privatePath);
+                createdPrivate = true;
+                using var pub = PrivateFileSystem.CreateNew(publicPath);
+                createdPublic = true;
+                byte[] seed = coordinator.DecryptMilestonePrivateSeed(record);
+                try
+                {
+                    var exported = OpenPgpArmorExporter.ExportKeyPair(new(
+                        seed,
+                        Convert.FromHexString(record.PublicKeyHex),
+                        record.CreationTimestamp,
+                        uid,
+                        email,
+                        password,
+                        IncludeEncryptionSubkey: includeEncryptionSubkey,
+                        ExpiresAtUtc: expiresAtUtc));
+                    using var pubWriter = new StreamWriter(pub, new UTF8Encoding(false), leaveOpen: true);
+                    pubWriter.Write(exported.PublicKeyArmor);
+                    pubWriter.Flush();
+                    pub.Flush(flushToDisk: true);
+                    using var writer = new StreamWriter(secret, new UTF8Encoding(false), leaveOpen: true);
+                    writer.Write(exported.PrivateKeyArmor);
+                    writer.Flush();
+                    secret.Flush(flushToDisk: true);
+                }
+                finally { CryptographicOperations.ZeroMemory(seed); }
+            }
+            catch
+            {
+                if (createdPrivate) File.Delete(privatePath);
+                if (createdPublic) File.Delete(publicPath);
+                throw;
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
     public void Export(
         MatchedKeyRecord record,
         string uid,

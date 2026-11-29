@@ -92,7 +92,7 @@ internal static class SearchCommand
                 {
                     string evtLine = jsonMode
                         ? JsonSerializer.Serialize(new CliMilestoneEvent(
-                            Type: "milestone",
+                            Event: "milestone",
                             Id: milestone.Id,
                             KeyId: milestone.KeyId,
                             Fingerprint: milestone.Fingerprint,

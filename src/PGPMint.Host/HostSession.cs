@@ -128,18 +128,7 @@ public sealed class HostSession(
         if (input.TargetInput is not null || input.MatchAnywhereInKeyId is not null || input.StructureMode is not null)
         {
             AppPersistedState current = _stateStore.Load();
-            string rawTarget = input.TargetInput ?? current.TargetInput;
-            (string[] entries, bool currentAnywhere, KeyIdStructureMode currentStructure) =
-                KeyIdPattern.SplitSerializedInputWithStructure(rawTarget);
-            bool effectiveAnywhere = input.MatchAnywhereInKeyId ?? currentAnywhere;
-            KeyIdStructureMode effectiveStructure = input.StructureMode is not null
-                ? ParseTargetStructureMode(input.StructureMode)
-                : currentStructure;
-
-            parsedTarget = entries.Length == 1 && string.IsNullOrEmpty(entries[0]) && effectiveStructure == KeyIdStructureMode.None
-                ? KeyIdPattern.Parse(rawTarget)
-                : KeyIdPattern.Parse(entries, effectiveAnywhere, effectiveStructure);
-
+            parsedTarget = ParseTargetFromParams(input.TargetInput, input.MatchAnywhereInKeyId, input.StructureMode, current.TargetInput);
             targetChanged = !string.Equals(current.TargetInput, parsedTarget.Suffix, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -543,9 +532,14 @@ public sealed class HostSession(
     private void OnMilestoneFound(object? sender, MilestoneKeyRecord record) =>
         MilestoneFoundEmitted?.Invoke(HostSnapshotMapper.MapMilestone(record));
 
-    private KeyIdPattern ParseTargetFromParams(string? targetInput, bool? matchAnywhere, string? structureMode)
+    private KeyIdPattern ParseTargetFromParams(
+        string? targetInput,
+        bool? matchAnywhere,
+        string? structureMode,
+        string? fallbackTarget = null)
     {
-        string raw = string.IsNullOrWhiteSpace(targetInput) ? _stateStore.Load().TargetInput : targetInput;
+        bool hasExplicitTarget = !string.IsNullOrWhiteSpace(targetInput);
+        string raw = hasExplicitTarget ? targetInput! : (fallbackTarget ?? _stateStore.Load().TargetInput);
         if (matchAnywhere is null && structureMode is null)
         {
             return KeyIdPattern.Parse(raw);
@@ -553,10 +547,18 @@ public sealed class HostSession(
 
         (string[] entries, bool currentAnywhere, KeyIdStructureMode currentStructure) =
             KeyIdPattern.SplitSerializedInputWithStructure(raw);
-        bool effectiveAnywhere = matchAnywhere ?? currentAnywhere;
-        KeyIdStructureMode effectiveStructure = structureMode is not null
+        KeyIdStructureMode? explicitStructure = structureMode is not null
             ? ParseTargetStructureMode(structureMode)
-            : currentStructure;
+            : null;
+
+        bool effectiveAnywhere = (hasExplicitTarget && currentAnywhere)
+            ? true
+            : (matchAnywhere ?? currentAnywhere);
+        KeyIdStructureMode effectiveStructure =
+            (hasExplicitTarget && currentStructure != KeyIdStructureMode.None && explicitStructure == KeyIdStructureMode.None)
+                ? currentStructure
+                : (explicitStructure ?? currentStructure);
+
         return entries.Length == 1 && string.IsNullOrEmpty(entries[0]) && effectiveStructure == KeyIdStructureMode.None
             ? KeyIdPattern.Parse(raw)
             : KeyIdPattern.Parse(entries, effectiveAnywhere, effectiveStructure);

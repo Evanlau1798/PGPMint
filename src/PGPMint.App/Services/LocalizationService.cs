@@ -422,4 +422,28 @@ public sealed class LocalizationService : ObservableObject
     public string SettingTimestampSincePlaceholder => Get("SettingTimestampSincePlaceholder");
     public string SettingTimestampUntilPlaceholder => Get("SettingTimestampUntilPlaceholder");
     public string SettingTimestampRangeError => Get("SettingTimestampRangeError");
+
+    public string TargetStructureLabel => Get("TargetStructureLabel");
+    public string TargetStructureNone => Get("TargetStructureNone");
+    public string TargetStructureTwin => Get("TargetStructureTwin");
+    public string TargetStructurePalindrome => Get("TargetStructurePalindrome");
+    public string TargetStructureHint => Get("TargetStructureHint");
+    public string TargetInsertDigitsTooltip => Get("TargetInsertDigitsTooltip");
+    public string TargetInsertLettersTooltip => Get("TargetInsertLettersTooltip");
+    public string TargetInsertCustomClassTooltip => Get("TargetInsertCustomClassTooltip");
+    public string SettingProgressiveLadder => Get("SettingProgressiveLadder");
+    public string SettingProgressiveLadderHint => Get("SettingProgressiveLadderHint");
+    public string MilestoneSectionTitle => Get("MilestoneSectionTitle");
+    public string MilestoneActiveHint => Get("MilestoneActiveHint");
+    public string MilestoneExportButton => Get("MilestoneExportButton");
+    public string MilestoneDeleteButton => Get("MilestoneDeleteButton");
+    public string MilestoneClearButton => Get("MilestoneClearButton");
+    public string FormatMilestoneScore(int matched, int target) => SafeFormat("MilestoneScoreFormat", matched, target);
+
+    public string SectionAdvanced => Get("SectionAdvanced");
+    public string AdvancedDrawerHint => Get("AdvancedDrawerHint");
+    public string AdvancedCharClassLabel => Get("AdvancedCharClassLabel");
+    public string AdvancedCharClassDesc => Get("AdvancedCharClassDesc");
+    public string AdvancedTimestampDesc => Get("AdvancedTimestampDesc");
+    public string AdvancedThermalLimitDesc => Get("AdvancedThermalLimitDesc");
 }

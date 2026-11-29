@@ -159,6 +159,80 @@
                                     </Button>
                                 </StackPanel>
 
+                                <Expander x:Name="SetupAdvancedExpander"
+                                          IsExpanded="False"
+                                          HorizontalAlignment="Stretch"
+                                          HorizontalContentAlignment="Stretch"
+                                          Padding="12,10">
+                                    <Expander.Header>
+                                        <StackPanel Spacing="1" Padding="0,2">
+                                            <TextBlock Text="{x:Bind ViewModel.Loc.SectionAdvanced, Mode=OneWay}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedDrawerHint, Mode=OneWay}"
+                                                       FontSize="11"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel Spacing="12">
+                                        <StackPanel Spacing="5">
+                                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassLabel, Mode=OneWay}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassDesc, Mode=OneWay}"
+                                                       FontSize="11.5"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button Content="[0-9]"
+                                                        FontFamily="{StaticResource MonoFont}"
+                                                        FontSize="11.5"
+                                                        Padding="8,3"
+                                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetInsertDigitsTooltip, Mode=OneWay}"
+                                                        Tag="[0-9]"
+                                                        Click="OnInsertTokenClick" />
+                                                <Button Content="[A-F]"
+                                                        FontFamily="{StaticResource MonoFont}"
+                                                        FontSize="11.5"
+                                                        Padding="8,3"
+                                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetInsertLettersTooltip, Mode=OneWay}"
+                                                        Tag="[A-F]"
+                                                        Click="OnInsertTokenClick" />
+                                                <Button Content="[...]"
+                                                        FontFamily="{StaticResource MonoFont}"
+                                                        FontSize="11.5"
+                                                        Padding="8,3"
+                                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetInsertCustomClassTooltip, Mode=OneWay}"
+                                                        Tag="[0123]"
+                                                        Click="OnInsertTokenClick" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                                        <StackPanel Spacing="5">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{x:Bind ViewModel.Loc.TargetStructureLabel, Mode=OneWay}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <ComboBox x:Name="SetupStructureModeComboBox"
+                                                          Grid.Column="1"
+                                                          MinWidth="148"
+                                                          DisplayMemberPath="DisplayName"
+                                                          SelectedValuePath="ModeKey"
+                                                          SelectionChanged="OnSetupStructureModeSelectionChanged" />
+                                            </Grid>
+                                            <TextBlock Text="{x:Bind ViewModel.Loc.TargetStructureHint, Mode=OneWay}"
+                                                       FontSize="11.5"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Expander>
+
                                 <TextBlock x:Name="SetupValidationErrorText"
                                            Text="{x:Bind ViewModel.DraftErrorText, Mode=OneWay}"
                                            Foreground="#EF4444"
@@ -243,12 +317,11 @@
             <!-- ==================== MINIMALIST MAIN DASHBOARD ==================== -->
             <Grid x:Name="DashboardPanel"
                   Grid.Row="1"
-                  RowDefinitions="Auto,Auto,*"
-                  RowSpacing="12"
+                  RowDefinitions="Auto,Auto,Auto,*"
                   Visibility="Collapsed">
 
                 <!-- 1. Live Speed, Current Target & 4-Tier Efficiency Card -->
-                <Border Grid.Row="0" Style="{StaticResource SurfaceCardStyle}">
+                <Border Grid.Row="0" Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,12">
                     <StackPanel Spacing="12">
                         <TextBlock Text="{x:Bind ViewModel.ActiveFormattedPreview, Mode=OneWay}"
                                    ToolTipService.ToolTip="{x:Bind ViewModel.ActiveTargetTooltip, Mode=OneWay}"
@@ -368,7 +441,7 @@
                 </Border>
 
                 <!-- 2. Progress & Telemetry Strip -->
-                <Border Grid.Row="1" Style="{StaticResource SurfaceCardStyle}" Padding="16,12">
+                <Border Grid.Row="1" Style="{StaticResource SurfaceCardStyle}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel Spacing="8">
                         <ProgressBar Minimum="0"
                                      Maximum="100"
@@ -400,9 +473,69 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 3. Always-Visible Results Card (Stretches to fill remaining window height) -->
-                <Border x:Name="MatchesCard"
+                <!-- 3. Progressive Near-Miss Milestone Card (Visible when Ladder active or milestone exists) -->
+                <Border x:Name="MilestoneCard"
                         Grid.Row="2"
+                        Style="{StaticResource SurfaceCardStyle}"
+                        Padding="14,10"
+                        Margin="0,0,0,12"
+                        Visibility="Collapsed">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Grid.Column="0"
+                                       Text="{x:Bind ViewModel.Loc.MilestoneSectionTitle, Mode=OneWay}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="MilestoneScoreBadgeText"
+                                       Grid.Column="1"
+                                       Text="{x:Bind ViewModel.ActiveBestMilestoneScoreText, Mode=OneWay}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+
+                        <TextBlock x:Name="MilestoneWaitingHintText"
+                                   Text="{x:Bind ViewModel.Loc.MilestoneActiveHint, Mode=OneWay}"
+                                   FontSize="11.5"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed" />
+
+                        <Grid x:Name="MilestoneDetailsRow"
+                              ColumnDefinitions="*,Auto,Auto"
+                              ColumnSpacing="8"
+                              Visibility="Collapsed">
+                            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.ActiveBestMilestoneKeyId, Mode=OneWay}"
+                                           FontFamily="{StaticResource MonoFont}"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           IsTextSelectionEnabled="True" />
+                                <TextBlock Text="{x:Bind ViewModel.ActiveBestMilestoneMetaText, Mode=OneWay}"
+                                           FontSize="11"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="{x:Bind ViewModel.Loc.MilestoneExportButton, Mode=OneWay}"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Click="OnExportMilestoneClick" />
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource IconGhostButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.MilestoneDeleteButton, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.MilestoneDeleteButton, Mode=OneWay}"
+                                    Click="OnDeleteMilestoneClick">
+                                <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Always-Visible Results Card (Stretches to fill remaining window height) -->
+                <Border x:Name="MatchesCard"
+                        Grid.Row="3"
                         Style="{StaticResource SurfaceCardStyle}"
                         Padding="14,10"
                         MinHeight="68"

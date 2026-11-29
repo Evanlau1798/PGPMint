@@ -538,6 +538,9 @@ extension AppModel {
                     }
                     self.onMatchNotification?(match.formattedKeyId)
                     self.onMenuBarStateChanged?()
+                case .milestoneFound(let milestone):
+                    self.milestones.removeAll { $0.id == milestone.id }
+                    self.milestones.insert(milestone, at: 0)
                 case .terminated(let code, _):
                     self.powerManager.setActive(false)
                     self.sleepProtected = self.powerManager.sleepProtected
@@ -558,6 +561,8 @@ extension AppModel {
         devices = status.devices
         gpuDiagnostics = status.gpuDiagnostics
         matches = status.matches
+        milestones = status.milestones ?? []
+        enableProgressiveLadder = status.settings.enableProgressiveLadder ?? false
         needsFullCalibration = status.needsFullCalibration
 
         loc.applySetting(status.settings.language)

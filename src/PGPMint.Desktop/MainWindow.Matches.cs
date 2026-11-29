@@ -12,6 +12,85 @@ namespace PGPMint.Desktop;
 
 public sealed partial class MainWindow
 {
+    private MilestoneKeyRecord? _activeBestMilestone;
+
+    private void RenderMilestone(CoordinatorTelemetry telemetry)
+    {
+        MilestoneKeyRecord? best = telemetry.ActiveBestMilestone;
+        _activeBestMilestone = best;
+        bool showCard = best is not null || telemetry.IsLadderActiveForPattern;
+        bool wasVisible = MilestoneCard.IsVisible;
+        MilestoneCard.IsVisible = showCard;
+        if (!showCard)
+        {
+            if (wasVisible) RefreshAutoHeight();
+            return;
+        }
+
+        if (best is not null)
+        {
+            MilestoneScoreText.Text = DesktopDisplayMapper.Format(
+                L("MilestoneScoreFormat"),
+                best.MatchedHexLength.ToString(),
+                best.TargetHexLength.ToString());
+            MilestoneKeyIdText.Text = FormattingHelpers.FormatKeyIdSpaced(best.KeyId);
+            MilestoneMetaText.Text = $"{best.DeviceName} · {best.FoundAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}";
+            MilestoneDetailsRow.IsVisible = true;
+            MilestoneWaitingHintText.IsVisible = false;
+        }
+        else
+        {
+            MilestoneScoreText.Text = string.Empty;
+            MilestoneDetailsRow.IsVisible = false;
+            MilestoneWaitingHintText.IsVisible = true;
+        }
+
+        if (!wasVisible) RefreshAutoHeight();
+    }
+
+    private async void OnExportMilestoneClick(object? sender, RoutedEventArgs e)
+    {
+        if (_activeBestMilestone is not { } record) return;
+        await RunAsync(() => ExportMilestoneRecordAsync(record));
+    }
+
+    private async void OnDeleteMilestoneClick(object? sender, RoutedEventArgs e)
+    {
+        if (_activeBestMilestone is not { } record) return;
+        if (await ConfirmAsync(this, L("DeleteConfirmTitle"), record.Fingerprint, _strings))
+        {
+            await RunAsync(() =>
+            {
+                _session.DeleteMilestone(record.Id);
+                return Task.CompletedTask;
+            });
+        }
+    }
+
+    private async Task ExportMilestoneRecordAsync(MilestoneKeyRecord record)
+    {
+        SecretInput? input = await new SecretDialog(_strings, export: true).ShowDialog<SecretInput?>(this);
+        if (input is null) return;
+        try
+        {
+            string? secret = await SavePathAsync("ExportPrivate", record.KeyId + ".secret.asc");
+            if (secret is null) return;
+            string? pub = await SavePathAsync("ExportPublic", record.KeyId + ".public.asc");
+            if (pub is null) return;
+            await Task.Run(() => _session.ExportMilestone(
+                record,
+                input.Uid,
+                input.Email,
+                new string(input.Password),
+                secret,
+                pub,
+                input.IncludeEncryptionSubkey,
+                input.ExpiresAtUtc));
+            FlashNotice(L("ExportSuccess"));
+        }
+        finally { Array.Clear(input.Password); }
+    }
+
     private void RenderMatches(IReadOnlyList<MatchedKeyRecord> matches)
     {
         NoMatchesPanel.IsVisible = matches.Count == 0;

@@ -14,6 +14,11 @@ namespace PGPMint.Desktop;
 
 public sealed partial class MainWindow : Window
 {
+    private sealed record SetupStructureOption(KeyIdStructureMode Mode, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
+    }
+
     private readonly DesktopSession _session;
     private readonly LocalizationService _strings;
     private readonly SemaphoreSlim _actions = new(1, 1);
@@ -52,6 +57,10 @@ public sealed partial class MainWindow : Window
         SetupTargetBox.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBox.TextProperty && !_syncing) ValidateSetupDraft();
+        };
+        SetupStructureModeCombo.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing) ValidateSetupDraft();
         };
 
         ApplyTierTooltips();
@@ -182,6 +191,32 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(SetupMatchAnywhereHelpButton, L("TargetMatchAnywhereHint"));
         SetupMatchAnywhereHelpFlyoutText.Text = L("TargetMatchAnywhereHint");
         AutomationProperties.SetName(SetupMatchAnywhereToggle, L("TargetMatchAnywhereLabel"));
+        ToolTip.SetTip(SetupInsertDigitsButton, L("TargetInsertDigitsTooltip"));
+        ToolTip.SetTip(SetupInsertLettersButton, L("TargetInsertLettersTooltip"));
+        ToolTip.SetTip(SetupInsertCustomClassButton, L("TargetInsertCustomClassTooltip"));
+        ToolTip.SetTip(SetupStructureHelpButton, L("TargetStructureHint"));
+        AutomationProperties.SetName(SetupStructureHelpButton, L("TargetStructureHint"));
+        SetupStructureHelpFlyoutText.Text = L("TargetStructureHint");
+        KeyIdStructureMode currentSetupMode = SelectedSetupStructureMode();
+        SetupStructureOption[] setupStructOptions =
+        [
+            new(KeyIdStructureMode.None, L("TargetStructureNone")),
+            new(KeyIdStructureMode.Twin, L("TargetStructureTwin")),
+            new(KeyIdStructureMode.Palindrome, L("TargetStructurePalindrome"))
+        ];
+        bool prevSync = _syncing;
+        _syncing = true;
+        SetupStructureModeCombo.ItemsSource = setupStructOptions;
+        SetupStructureModeCombo.SelectedItem = setupStructOptions.FirstOrDefault(o => o.Mode == currentSetupMode)
+            ?? setupStructOptions[0];
+        _syncing = prevSync;
+        AutomationProperties.SetName(SetupStructureModeCombo, L("TargetStructureLabel"));
+        MilestoneTitleText.Text = L("MilestoneSectionTitle");
+        MilestoneWaitingHintText.Text = L("MilestoneActiveHint");
+        MilestoneExportButton.Content = L("MilestoneExportButton");
+        MilestoneDeleteButton.Content = new PathIcon { Data = Icons.Delete, Width = 12, Height = 12 };
+        ToolTip.SetTip(MilestoneDeleteButton, L("MilestoneDeleteButton"));
+        AutomationProperties.SetName(MilestoneDeleteButton, L("MilestoneDeleteButton"));
         foreach (var extra in _setupExtraTargetRows)
         {
             extra.Box.PlaceholderText = L("TargetPlaceholder");
@@ -249,7 +284,7 @@ public sealed partial class MainWindow : Window
         _syncing = true;
         try
         {
-            var (entries, matchAnywhere) = KeyIdPattern.SplitSerializedInput(serialized);
+            var (entries, matchAnywhere, structureMode) = KeyIdPattern.SplitSerializedInputWithStructure(serialized);
             SetupTargetBox.Text = entries.Length > 0 ? entries[0] : string.Empty;
             _setupExtraTargetRows.Clear();
             SetupExtraTargetRowsPanel.Children.Clear();
@@ -259,6 +294,11 @@ public sealed partial class MainWindow : Window
             }
 
             SetupMatchAnywhereToggle.IsChecked = matchAnywhere;
+            if (SetupStructureModeCombo.ItemsSource is IEnumerable<SetupStructureOption> opts)
+            {
+                SetupStructureModeCombo.SelectedItem = opts.FirstOrDefault(o => o.Mode == structureMode)
+                    ?? opts.FirstOrDefault();
+            }
             SyncSetupTargetRowControls();
         }
         finally
@@ -361,12 +401,24 @@ public sealed partial class MainWindow : Window
         return inputs;
     }
 
+    private KeyIdStructureMode SelectedSetupStructureMode() =>
+        SetupStructureModeCombo.SelectedItem is SetupStructureOption opt ? opt.Mode : KeyIdStructureMode.None;
+
+    private void OnSetupInsertTokenClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string token) return;
+        TextBox targetBox = _setupExtraTargetRows.Count > 0 ? _setupExtraTargetRows[^1].Box : SetupTargetBox;
+        targetBox.Text = (targetBox.Text ?? string.Empty) + token;
+        ValidateSetupDraft();
+    }
+
     private void ValidateSetupDraft()
     {
         DraftValidation v = DesktopDisplayMapper.ValidateDraft(
             CollectSetupTargetInputs(),
             SetupMatchAnywhereToggle.IsChecked == true,
-            _strings);
+            _strings,
+            SelectedSetupStructureMode());
         SetupPreviewText.Text = v.FormattedPreview;
         SetupValidationText.Text = v.ErrorText;
         SetupValidationText.IsVisible = v.HasError;
@@ -434,6 +486,7 @@ public sealed partial class MainWindow : Window
         var (hintVisible, hintText) = DesktopDisplayMapper.ComputeEmptyResultsHint(t, matches.Count > 0, state.MinimizeToTrayOnClose, _strings);
         TrayHintText.Text = hintText;
         TrayHintText.IsVisible = hintVisible;
+        RenderMilestone(t);
         RenderMatches(matches);
         _settingsWindow?.RefreshDynamicState();
     }

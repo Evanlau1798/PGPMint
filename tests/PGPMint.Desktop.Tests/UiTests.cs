@@ -461,6 +461,39 @@ public sealed class UiTests
         Assert.Equal(strings["ValidationTooManyRules"], tooMany.ErrorText);
     }
 
+    [Fact]
+    public void DisplayMapperValidatesStructureModeAndCharacterClasses()
+    {
+        var strings = new LocalizationService();
+        strings.Apply("en-US");
+
+        DraftValidation twin = DesktopDisplayMapper.ValidateDraft(
+            ["1234"],
+            matchAnywhere: false,
+            strings,
+            KeyIdStructureMode.Twin);
+        Assert.True(twin.IsValid);
+        Assert.False(twin.HasError);
+        Assert.NotNull(twin.Pattern);
+        Assert.Equal(KeyIdStructureMode.Twin, twin.Pattern!.PrimaryStructureMode);
+
+        DraftValidation palEmpty = DesktopDisplayMapper.ValidateDraft(
+            [""],
+            matchAnywhere: false,
+            strings,
+            KeyIdStructureMode.Palindrome);
+        Assert.True(palEmpty.IsValid);
+        Assert.Equal(KeyIdStructureMode.Palindrome, palEmpty.Pattern!.PrimaryStructureMode);
+
+        DraftValidation charClass = DesktopDisplayMapper.ValidateDraft(
+            ["[0-9]{8}CAFE"],
+            matchAnywhere: false,
+            strings,
+            KeyIdStructureMode.None);
+        Assert.True(charClass.IsValid);
+        Assert.True(charClass.Pattern!.HasExtendedPredicates);
+    }
+
     private sealed class FailedSystemStore : PGPMint.Core.Storage.IVaultSecretStore
     {
         public string Kind => "test-failure";

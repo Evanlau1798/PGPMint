@@ -73,6 +73,8 @@ public final class AppModel {
     public var devices: [HostDeviceDto] = []
     public var gpuDiagnostics: [String] = []
     public var matches: [HostMatchDto] = []
+    public var milestones: [HostMilestoneDto] = []
+    public var enableProgressiveLadder = false
     public var telemetry = HostTelemetryDto()
     public var needsFullCalibration = false
 

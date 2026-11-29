@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PGPMint.App.Services;
 using PGPMint.App.ViewModels;
+using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
@@ -30,6 +31,7 @@ public sealed partial class SettingsWindow : Window
     private bool _isClosed;
     private bool _syncingLangCombo;
     private bool _syncingMaxTempCombo;
+    private bool _syncingStructureCombo;
     private bool _centeredOnce;
     private int _lastDesiredLogicalHeight;
     private int _currentPrefColumns;
@@ -51,6 +53,8 @@ public sealed partial class SettingsWindow : Window
         LanguageComboBox.Loaded += (_, _) => SyncLanguageCombo();
         MaxGpuTempComboBox.ItemsSource = ViewModel.MaxGpuTempOptions;
         MaxGpuTempComboBox.Loaded += (_, _) => SyncMaxGpuTempCombo();
+        StructureModeComboBox.ItemsSource = ViewModel.StructureModeOptions;
+        StructureModeComboBox.Loaded += (_, _) => SyncStructureModeCombo();
 
         ViewModel.SyncDraftFromActive();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -181,6 +185,7 @@ public sealed partial class SettingsWindow : Window
             or nameof(MainViewModel.CanEditTarget)
             or nameof(MainViewModel.SelectedLanguageCode)
             or nameof(MainViewModel.SelectedMaxGpuTempLimitValue)
+            or nameof(MainViewModel.DraftStructureMode)
             or "")
         {
             UpdateVisualStates();
@@ -195,8 +200,48 @@ public sealed partial class SettingsWindow : Window
         ApplyFrameValidationVisual(SettingsInputFrame, ViewModel.HasDraftError);
         SyncLanguageCombo();
         SyncMaxGpuTempCombo();
+        SyncStructureModeCombo();
 
         Title = $"PGPMint - {ViewModel.Loc.Settings}";
+    }
+
+    private void SyncStructureModeCombo()
+    {
+        _syncingStructureCombo = true;
+        try
+        {
+            StructureModeComboBox.SelectedValue = ViewModel.DraftStructureMode.ToString();
+            if (StructureModeComboBox.SelectedIndex < 0 && ViewModel.StructureModeOptions.Count > 0)
+            {
+                int idx = Math.Clamp((int)ViewModel.DraftStructureMode, 0, ViewModel.StructureModeOptions.Count - 1);
+                StructureModeComboBox.SelectedIndex = idx;
+            }
+        }
+        finally
+        {
+            _syncingStructureCombo = false;
+        }
+    }
+
+    private void OnStructureModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingStructureCombo)
+        {
+            return;
+        }
+
+        if (StructureModeComboBox.SelectedItem is StructureModeOption opt)
+        {
+            ViewModel.SetDraftStructureMode(opt.Mode);
+        }
+    }
+
+    private void OnInsertCharClassClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string token)
+        {
+            ViewModel.InsertDraftTargetToken(token);
+        }
     }
 
     private void SyncLanguageCombo()

@@ -14,7 +14,8 @@ public sealed partial class MainWindow
             if (_session.Coordinator is not { } coordinator) return Task.CompletedTask;
             KeyIdPattern parsed = KeyIdPattern.Parse(
                 CollectSetupTargetInputs(),
-                SetupMatchAnywhereToggle.IsChecked == true);
+                SetupMatchAnywhereToggle.IsChecked == true,
+                SelectedSetupStructureMode());
             coordinator.SetTargetPattern(parsed);
             _session.StateStore.Update(s =>
             {

@@ -25,6 +25,42 @@ public sealed partial class MaxGpuTempOption : ObservableObject
     }
 }
 
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
+public sealed partial class StructureModeOption : ObservableObject
+{
+    public KeyIdStructureMode Mode { get; }
+    public string ModeKey { get; }
+
+    [ObservableProperty]
+    private string _displayName;
+
+    public StructureModeOption(KeyIdStructureMode mode, string displayName)
+    {
+        Mode = mode;
+        ModeKey = mode.ToString();
+        _displayName = displayName;
+    }
+}
+
+public sealed class MilestoneKeyItemViewModel
+{
+    public MilestoneKeyRecord Record { get; }
+    public LocalizationService Loc { get; }
+    public string FormattedKeyId { get; }
+    public string Fingerprint => Record.Fingerprint;
+    public string ScoreText { get; }
+    public string FoundAtLocalText { get; }
+
+    public MilestoneKeyItemViewModel(MilestoneKeyRecord record, LocalizationService loc)
+    {
+        Record = record;
+        Loc = loc;
+        FormattedKeyId = FormattingHelpers.FormatKeyIdSpaced(record.KeyId);
+        ScoreText = loc.FormatMilestoneScore(record.MatchedHexLength, record.TargetHexLength);
+        FoundAtLocalText = record.FoundAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+    }
+}
+
 public sealed partial class GpuItemViewModel : ObservableObject
 {
     public string DeviceKey { get; }
@@ -118,6 +154,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly SemaphoreSlim _settingsOpGate = new(1, 1);
     private bool _suppressGpuToggleCallback;
     private bool _suppressLanguageCallback;
+    private bool _suppressLadderCallback;
     private bool _mainWindowInTray;
     private long _lastHitNotifyTick = -NotificationThrottleMs;
 
@@ -144,6 +181,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<MatchedKeyItemViewModel> Matches { get; } = new();
     public ObservableCollection<LanguageOption> LanguageOptions { get; } = new();
     public ObservableCollection<MaxGpuTempOption> MaxGpuTempOptions { get; } = new();
+    public ObservableCollection<StructureModeOption> StructureModeOptions { get; } = new();
     public ObservableCollection<DraftTargetRowViewModel> DraftTargetRows { get; } = new();
 
     // Setup Wizard vs Main Dashboard visibility
@@ -161,6 +199,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Draft target edited in Setup Wizard and SettingsWindow
     [ObservableProperty] private string _draftTargetInput = string.Empty;
     [ObservableProperty] private bool _draftMatchAnywhereInKeyId;
+    [ObservableProperty] private KeyIdStructureMode _draftStructureMode = KeyIdStructureMode.None;
     [ObservableProperty] private bool _canAddDraftTargetRow = true;
     [ObservableProperty] private string _draftFormattedPreview = "**** **** **** ****";
     [ObservableProperty]
@@ -206,6 +245,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _errorText = string.Empty;
     [ObservableProperty] private bool _hasMatches;
     [ObservableProperty] private int _matchesCount;
+    [ObservableProperty] private bool _enableProgressiveLadder;
+    [ObservableProperty] private bool _isLadderActiveForPattern;
+    [ObservableProperty] private bool _hasActiveBestMilestone;
+    [ObservableProperty] private MilestoneKeyItemViewModel? _activeBestMilestone;
+    [ObservableProperty] private string _activeBestMilestoneKeyId = string.Empty;
+    [ObservableProperty] private string _activeBestMilestoneScoreText = string.Empty;
+    [ObservableProperty] private string _activeBestMilestoneMetaText = string.Empty;
 
     [ObservableProperty] private bool _autoPauseOnHit = true;
     [ObservableProperty] private bool _minimizeToTrayOnClose = true;
@@ -242,10 +288,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _coordinator.TelemetryUpdated += OnCoordinatorTelemetryUpdated;
         _coordinator.MatchFound += OnCoordinatorMatchFound;
+        _coordinator.MilestoneFound += OnCoordinatorMilestoneFound;
         Loc.PropertyChanged += (_, _) => RefreshLocalizedDisplays();
 
         RebuildLanguageOptions();
         RebuildMaxGpuTempOptions();
+        RebuildStructureModeOptions();
         LoadDraftRowsFromSerialized(string.Empty);
     }
 
@@ -270,10 +318,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StartWithWindows = StartupRegistryService.IsEnabled();
 
         _coordinator.Initialize();
+        _suppressLadderCallback = true;
+        EnableProgressiveLadder = _coordinator.EnableProgressiveLadder;
+        _suppressLadderCallback = false;
         SelectedMaxGpuTempLimitValue = _coordinator.MaxGpuTemperatureCelsius ?? 0;
         DraftMinCreationDate = CreationTimestampRange.FormatUtcDate(_coordinator.MinCreationTimestamp);
         DraftMaxCreationDate = CreationTimestampRange.FormatUtcDate(_coordinator.MaxCreationTimestamp);
         RebuildMaxGpuTempOptions();
+        RebuildStructureModeOptions();
         HasHardwareGpu = _coordinator.Devices.Count > 0;
 
         Gpus.Clear();
@@ -435,6 +487,40 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(SelectedLanguageCode));
         RebuildMaxGpuTempOptions();
+        RebuildStructureModeOptions();
+    }
+
+    private void RebuildStructureModeOptions()
+    {
+        (KeyIdStructureMode Mode, string Label)[] desired =
+        [
+            (KeyIdStructureMode.None, Loc.TargetStructureNone),
+            (KeyIdStructureMode.Twin, Loc.TargetStructureTwin),
+            (KeyIdStructureMode.Palindrome, Loc.TargetStructurePalindrome)
+        ];
+
+        for (int i = 0; i < desired.Length; i++)
+        {
+            if (i < StructureModeOptions.Count && StructureModeOptions[i].Mode == desired[i].Mode)
+            {
+                StructureModeOptions[i].DisplayName = desired[i].Label;
+            }
+            else if (i < StructureModeOptions.Count)
+            {
+                StructureModeOptions[i] = new StructureModeOption(desired[i].Mode, desired[i].Label);
+            }
+            else
+            {
+                StructureModeOptions.Add(new StructureModeOption(desired[i].Mode, desired[i].Label));
+            }
+        }
+
+        while (StructureModeOptions.Count > desired.Length)
+        {
+            StructureModeOptions.RemoveAt(StructureModeOptions.Count - 1);
+        }
+
+        OnPropertyChanged(nameof(DraftStructureMode));
     }
 
     private void RebuildMaxGpuTempOptions()
@@ -484,5 +570,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _smoothProgressTimer.Stop();
         _coordinator.TelemetryUpdated -= OnCoordinatorTelemetryUpdated;
         _coordinator.MatchFound -= OnCoordinatorMatchFound;
+        _coordinator.MilestoneFound -= OnCoordinatorMilestoneFound;
     }
 }

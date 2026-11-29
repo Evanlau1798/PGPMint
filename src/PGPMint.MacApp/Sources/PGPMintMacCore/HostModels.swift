@@ -12,6 +12,10 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
     public let matchAnywhereInKeyId: Bool?
     public let formattedTargetPreview: String?
     public let effectiveRuleCount: Int?
+    public let enableProgressiveLadder: Bool?
+    public let structureMode: String?
+    public let hasExtendedPredicates: Bool?
+    public let isLadderEligible: Bool?
 
     public init(
         hasCompletedSetup: Bool = false,
@@ -24,7 +28,11 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
         maxCreationTimestamp: UInt32? = nil,
         matchAnywhereInKeyId: Bool? = nil,
         formattedTargetPreview: String? = nil,
-        effectiveRuleCount: Int? = nil
+        effectiveRuleCount: Int? = nil,
+        enableProgressiveLadder: Bool? = nil,
+        structureMode: String? = nil,
+        hasExtendedPredicates: Bool? = nil,
+        isLadderEligible: Bool? = nil
     ) {
         self.hasCompletedSetup = hasCompletedSetup
         self.targetInput = targetInput
@@ -37,6 +45,10 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
         self.matchAnywhereInKeyId = matchAnywhereInKeyId
         self.formattedTargetPreview = formattedTargetPreview
         self.effectiveRuleCount = effectiveRuleCount
+        self.enableProgressiveLadder = enableProgressiveLadder
+        self.structureMode = structureMode
+        self.hasExtendedPredicates = hasExtendedPredicates
+        self.isLadderEligible = isLadderEligible
     }
 }
 
@@ -108,6 +120,9 @@ public struct HostTelemetryDto: Codable, Equatable, Sendable {
     public let verifiedHits: Int64
     public let savedKeys: Int64
     public let devices: [HostDeviceDto]
+    public let isLadderEnabled: Bool?
+    public let isLadderActiveForPattern: Bool?
+    public let activeBestMilestone: HostMilestoneDto?
 
     public init(
         state: String = "Idle",
@@ -135,7 +150,10 @@ public struct HostTelemetryDto: Codable, Equatable, Sendable {
         isGpuContended: Bool = false,
         verifiedHits: Int64 = 0,
         savedKeys: Int64 = 0,
-        devices: [HostDeviceDto] = []
+        devices: [HostDeviceDto] = [],
+        isLadderEnabled: Bool? = nil,
+        isLadderActiveForPattern: Bool? = nil,
+        activeBestMilestone: HostMilestoneDto? = nil
     ) {
         self.state = state
         self.calibrationRemainingSeconds = calibrationRemainingSeconds
@@ -163,6 +181,9 @@ public struct HostTelemetryDto: Codable, Equatable, Sendable {
         self.verifiedHits = verifiedHits
         self.savedKeys = savedKeys
         self.devices = devices
+        self.isLadderEnabled = isLadderEnabled
+        self.isLadderActiveForPattern = isLadderActiveForPattern
+        self.activeBestMilestone = activeBestMilestone
     }
 }
 
@@ -200,6 +221,49 @@ public struct HostMatchDto: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct HostMilestoneDto: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let targetPatternMask: String
+    public let matchedHexLength: Int
+    public let targetHexLength: Int
+    public let fingerprint: String
+    public let keyId: String
+    public let formattedKeyId: String
+    public let creationTimestamp: UInt32
+    public let matchedRuleMask: String
+    public let deviceName: String
+    public let foundAtUtc: String
+    public let publicKeyHex: String
+
+    public init(
+        id: String,
+        targetPatternMask: String,
+        matchedHexLength: Int,
+        targetHexLength: Int,
+        fingerprint: String,
+        keyId: String,
+        formattedKeyId: String,
+        creationTimestamp: UInt32,
+        matchedRuleMask: String,
+        deviceName: String,
+        foundAtUtc: String,
+        publicKeyHex: String
+    ) {
+        self.id = id
+        self.targetPatternMask = targetPatternMask
+        self.matchedHexLength = matchedHexLength
+        self.targetHexLength = targetHexLength
+        self.fingerprint = fingerprint
+        self.keyId = keyId
+        self.formattedKeyId = formattedKeyId
+        self.creationTimestamp = creationTimestamp
+        self.matchedRuleMask = matchedRuleMask
+        self.deviceName = deviceName
+        self.foundAtUtc = foundAtUtc
+        self.publicKeyHex = publicKeyHex
+    }
+}
+
 public struct HostStatusSnapshot: Codable, Equatable, Sendable {
     public let protocolVersion: Int
     public let appVersion: String
@@ -214,12 +278,13 @@ public struct HostStatusSnapshot: Codable, Equatable, Sendable {
     public let gpuDiagnostics: [String]
     public let telemetry: HostTelemetryDto?
     public let matches: [HostMatchDto]
+    public let milestones: [HostMilestoneDto]?
     public let needsFullCalibration: Bool
     public let fullCalibrationDurationSeconds: Double
 
     public init(
         protocolVersion: Int = 1,
-        appVersion: String = "1.3.0",
+        appVersion: String = "1.5.0",
         dataDirectory: String = "",
         isUnlocked: Bool = false,
         supportsAutomaticUnlock: Bool = true,
@@ -231,6 +296,7 @@ public struct HostStatusSnapshot: Codable, Equatable, Sendable {
         gpuDiagnostics: [String] = [],
         telemetry: HostTelemetryDto? = nil,
         matches: [HostMatchDto] = [],
+        milestones: [HostMilestoneDto]? = nil,
         needsFullCalibration: Bool = false,
         fullCalibrationDurationSeconds: Double = 30
     ) {
@@ -247,6 +313,7 @@ public struct HostStatusSnapshot: Codable, Equatable, Sendable {
         self.gpuDiagnostics = gpuDiagnostics
         self.telemetry = telemetry
         self.matches = matches
+        self.milestones = milestones
         self.needsFullCalibration = needsFullCalibration
         self.fullCalibrationDurationSeconds = fullCalibrationDurationSeconds
     }
@@ -273,6 +340,26 @@ public struct DeleteMatchResult: Codable, Equatable, Sendable {
 }
 
 public struct ClearMatchesResult: Codable, Equatable, Sendable {
+    public let removed: Int
+    public let status: HostStatusSnapshot
+
+    public init(removed: Int, status: HostStatusSnapshot) {
+        self.removed = removed
+        self.status = status
+    }
+}
+
+public struct DeleteMilestoneResult: Codable, Equatable, Sendable {
+    public let deleted: Bool
+    public let status: HostStatusSnapshot
+
+    public init(deleted: Bool, status: HostStatusSnapshot) {
+        self.deleted = deleted
+        self.status = status
+    }
+}
+
+public struct ClearMilestonesResult: Codable, Equatable, Sendable {
     public let removed: Int
     public let status: HostStatusSnapshot
 
@@ -383,5 +470,6 @@ public struct HostError: Error, Equatable, Sendable {
 public enum HostEventMessage: Sendable {
     case telemetry(HostTelemetryDto)
     case matchFound(HostMatchDto)
+    case milestoneFound(HostMilestoneDto)
     case terminated(Int32, String)
 }

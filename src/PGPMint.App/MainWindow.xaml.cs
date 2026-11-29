@@ -25,9 +25,10 @@ public sealed partial class MainWindow : Window
     private const uint WmSetIcon = 0x0080;
     private const int SwRestore = 9;
     private const int LogicalDefaultWidth = 460;
-    private const int LogicalBaseDashboardHeight = 434;
+    private const int LogicalBaseDashboardHeight = 456;
     private const int LogicalMinWidth = 380;
-    private const int LogicalMinHeight = 416;
+    private const int LogicalMinHeight = 436;
+    private const int MilestoneCardExtraHeight = 92;
     private const int MaxAutoStretchMatches = 5;
 
     private readonly TrayIconService _trayIcon;
@@ -40,6 +41,7 @@ public sealed partial class MainWindow : Window
     private bool _isStartingSetup;
     private bool _syncingLangCombo;
     private bool? _lastSizedSetupMode;
+    private bool _lastSizedMilestoneVisible;
     private int _lastSizedVisibleMatchRows = -1;
     private double _lastSetupDesiredClientHeight;
 
@@ -64,6 +66,8 @@ public sealed partial class MainWindow : Window
 
         SetupLanguageComboBox.ItemsSource = ViewModel.LanguageOptions;
         SetupLanguageComboBox.Loaded += (_, _) => SyncSetupLanguageCombo();
+        SetupStructureModeComboBox.ItemsSource = ViewModel.StructureModeOptions;
+        SetupStructureModeComboBox.Loaded += (_, _) => SyncSetupStructureModeCombo();
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         UpdateVisualStates();
@@ -151,6 +155,9 @@ public sealed partial class MainWindow : Window
             or nameof(MainViewModel.MatchesCount)
             or nameof(MainViewModel.ShowTraySpeedupHint)
             or nameof(MainViewModel.SelectedLanguageCode)
+            or nameof(MainViewModel.DraftStructureMode)
+            or nameof(MainViewModel.IsLadderActiveForPattern)
+            or nameof(MainViewModel.HasActiveBestMilestone)
             or "")
         {
             UpdateVisualStates();
@@ -176,6 +183,14 @@ public sealed partial class MainWindow : Window
         ApplyFrameValidationVisual(SetupInputFrame, ViewModel.HasDraftError);
 
         SyncSetupLanguageCombo();
+        SyncSetupStructureModeCombo();
+
+        bool showMilestoneCard = ViewModel.HasActiveBestMilestone || ViewModel.IsLadderActiveForPattern;
+        MilestoneCard.Visibility = showMilestoneCard ? Visibility.Visible : Visibility.Collapsed;
+        MilestoneDetailsRow.Visibility = ViewModel.HasActiveBestMilestone ? Visibility.Visible : Visibility.Collapsed;
+        MilestoneWaitingHintText.Visibility = showMilestoneCard && !ViewModel.HasActiveBestMilestone
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         ErrorBanner.Visibility = ViewModel.HasError ? Visibility.Visible : Visibility.Collapsed;
         NoMatchesEmptyPanel.Visibility = ViewModel.HasMatches ? Visibility.Collapsed : Visibility.Visible;
@@ -269,7 +284,10 @@ public sealed partial class MainWindow : Window
         }
 
         int visibleRows = Math.Clamp(ViewModel.MatchesCount, 0, MaxAutoStretchMatches);
-        if (_lastSizedSetupMode == false && _lastSizedVisibleMatchRows == visibleRows)
+        bool milestoneVisible = MilestoneCard.Visibility == Visibility.Visible;
+        if (_lastSizedSetupMode == false
+            && _lastSizedVisibleMatchRows == visibleRows
+            && _lastSizedMilestoneVisible == milestoneVisible)
         {
             return;
         }
@@ -277,10 +295,12 @@ public sealed partial class MainWindow : Window
         bool initialCenter = _lastSizedSetupMode is null;
         _lastSizedSetupMode = false;
         _lastSizedVisibleMatchRows = visibleRows;
+        _lastSizedMilestoneVisible = milestoneVisible;
 
+        int baseHeight = LogicalBaseDashboardHeight + (milestoneVisible ? MilestoneCardExtraHeight : 0);
         int targetLogicalHeight = visibleRows == 0
-            ? LogicalBaseDashboardHeight
-            : LogicalBaseDashboardHeight + 24 + (visibleRows * 38);
+            ? baseHeight
+            : baseHeight + 24 + (visibleRows * 38);
 
         WindowMinSizeHelper.ResizeHeightClampedToWorkArea(
             AppWindow,
@@ -327,6 +347,47 @@ public sealed partial class MainWindow : Window
         {
             frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
             frame.Background = null;
+        }
+    }
+
+    private bool _syncingSetupStructureCombo;
+
+    private void SyncSetupStructureModeCombo()
+    {
+        _syncingSetupStructureCombo = true;
+        try
+        {
+            SetupStructureModeComboBox.SelectedValue = ViewModel.DraftStructureMode.ToString();
+            if (SetupStructureModeComboBox.SelectedIndex < 0 && ViewModel.StructureModeOptions.Count > 0)
+            {
+                int idx = Math.Clamp((int)ViewModel.DraftStructureMode, 0, ViewModel.StructureModeOptions.Count - 1);
+                SetupStructureModeComboBox.SelectedIndex = idx;
+            }
+        }
+        finally
+        {
+            _syncingSetupStructureCombo = false;
+        }
+    }
+
+    private void OnSetupStructureModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSetupStructureCombo)
+        {
+            return;
+        }
+
+        if (SetupStructureModeComboBox.SelectedItem is StructureModeOption opt)
+        {
+            ViewModel.SetDraftStructureMode(opt.Mode);
+        }
+    }
+
+    private void OnInsertTokenClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string token)
+        {
+            ViewModel.InsertDraftTargetToken(token);
         }
     }
 
@@ -520,6 +581,37 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        await ExportKeyWithDialogAsync(
+            record.KeyId,
+            (userName, userEmail, passphrase, includeEncryptSubkey, expiresAtUtc) =>
+                ViewModel.ExportMatchKey(record, userName, userEmail, passphrase, includeEncryptSubkey, expiresAtUtc));
+    }
+
+    private async void OnExportMilestoneClick(object sender, RoutedEventArgs e)
+    {
+        if (_isDialogOpen || ViewModel.ActiveBestMilestone is not { Record: { } record })
+        {
+            return;
+        }
+
+        await ExportKeyWithDialogAsync(
+            record.KeyId,
+            (userName, userEmail, passphrase, includeEncryptSubkey, expiresAtUtc) =>
+                ViewModel.ExportMilestoneKey(record, userName, userEmail, passphrase, includeEncryptSubkey, expiresAtUtc));
+    }
+
+    private void OnDeleteMilestoneClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.ActiveBestMilestone is { Record: { } record })
+        {
+            ViewModel.DeleteMilestone(record.Id);
+        }
+    }
+
+    private async Task ExportKeyWithDialogAsync(
+        string keyId,
+        Func<string, string?, string?, bool, DateTimeOffset?, OpenPgpExportResult> exportAction)
+    {
         _isDialogOpen = true;
         try
         {
@@ -544,7 +636,7 @@ public sealed partial class MainWindow : Window
 
             var keyIdLabel = new TextBlock
             {
-                Text = FormattingHelpers.FormatKeyIdSpaced(record.KeyId),
+                Text = FormattingHelpers.FormatKeyIdSpaced(keyId),
                 FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
                 FontSize = 15,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -592,7 +684,7 @@ public sealed partial class MainWindow : Window
             var picker = new FileSavePicker
             {
                 SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-                SuggestedFileName = $"{record.KeyId}.secret"
+                SuggestedFileName = $"{keyId}.secret"
             };
             picker.FileTypeChoices.Add("OpenPGP ASCII Armor", new List<string> { ".asc" });
             InitializeWithWindow.Initialize(picker, _hwnd);
@@ -604,7 +696,7 @@ public sealed partial class MainWindow : Window
             }
 
             OpenPgpExportResult exported = await Task.Run(() =>
-                ViewModel.ExportMatchKey(record, userName, userEmail, passphrase, includeEncryptSubkey, expiresAtUtc));
+                exportAction(userName, userEmail, passphrase, includeEncryptSubkey, expiresAtUtc));
 
             await FileIO.WriteTextAsync(secretFile, exported.PrivateKeyArmor);
 

@@ -136,6 +136,35 @@ public sealed class HostEdgeCaseTests
         }
     }
 
+    [Fact]
+    public async Task ApplySettingsAndStartPreserveInlineStructureAndSlidingPrefixes()
+    {
+        using var temp = new TempDir();
+        var secrets = new DictionarySecretStore();
+        var backend = new NoHitBackend();
+        await using var session = new HostSession(backend, temp.Path, secrets);
+        Assert.True(session.UnlockAutomatic().Unlocked);
+
+        HostStatusSnapshot twinSnap = await session.ApplySettingsAsync(new ApplySettingsParams(
+            TargetInput: "twin:1234",
+            MatchAnywhereInKeyId: false,
+            StructureMode: "None"));
+        Assert.Equal("Twin", twinSnap.Settings.StructureMode);
+        Assert.Contains("twin:", twinSnap.Settings.TargetInput, StringComparison.OrdinalIgnoreCase);
+
+        HostStatusSnapshot slidingSnap = await session.ApplySettingsAsync(new ApplySettingsParams(
+            TargetInput: "~CAFE",
+            MatchAnywhereInKeyId: false,
+            StructureMode: "None"));
+        Assert.True(slidingSnap.Settings.MatchAnywhereInKeyId);
+        Assert.StartsWith("~", slidingSnap.Settings.TargetInput, StringComparison.Ordinal);
+
+        // Explicitly clearing mode without changing TargetInput still overrides saved prefix
+        HostStatusSnapshot clearedSnap = await session.ApplySettingsAsync(new ApplySettingsParams(
+            MatchAnywhereInKeyId: false));
+        Assert.False(clearedSnap.Settings.MatchAnywhereInKeyId);
+    }
+
     private sealed class TempDir : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PGPMint-HostEdge-" + Guid.NewGuid().ToString("N"));

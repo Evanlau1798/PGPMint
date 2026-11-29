@@ -40,9 +40,13 @@ internal static class DesktopDisplayMapper
         return BuildValidationError(error, strings);
     }
 
-    public static DraftValidation ValidateDraft(IReadOnlyList<string> inputs, bool matchAnywhere, LocalizationService strings)
+    public static DraftValidation ValidateDraft(
+        IReadOnlyList<string> inputs,
+        bool matchAnywhere,
+        LocalizationService strings,
+        KeyIdStructureMode structureMode = KeyIdStructureMode.None)
     {
-        if (KeyIdPattern.TryParse(inputs, matchAnywhere, out KeyIdPattern? parsed, out KeyIdValidationError error) && parsed is not null)
+        if (KeyIdPattern.TryParse(inputs, matchAnywhere, structureMode, out KeyIdPattern? parsed, out KeyIdValidationError error) && parsed is not null)
         {
             return new DraftValidation(true, false, parsed.FormattedDisplay, string.Empty, parsed);
         }

@@ -80,6 +80,25 @@ public sealed partial class MainViewModel
             ? "\u2014"
             : FormattingHelpers.FormatEta(t.EstimatedMeanWait, Loc.EtaFormats);
 
+        IsLadderActiveForPattern = t.IsLadderActiveForPattern;
+        if (t.ActiveBestMilestone is { } bestMilestone)
+        {
+            var item = new MilestoneKeyItemViewModel(bestMilestone, Loc);
+            ActiveBestMilestone = item;
+            HasActiveBestMilestone = true;
+            ActiveBestMilestoneKeyId = item.FormattedKeyId;
+            ActiveBestMilestoneScoreText = item.ScoreText;
+            ActiveBestMilestoneMetaText = $"{bestMilestone.DeviceName} · {item.FoundAtLocalText}";
+        }
+        else
+        {
+            ActiveBestMilestone = null;
+            HasActiveBestMilestone = false;
+            ActiveBestMilestoneKeyId = string.Empty;
+            ActiveBestMilestoneScoreText = string.Empty;
+            ActiveBestMilestoneMetaText = string.Empty;
+        }
+
         bool vaultFullCleared = _wasVaultFull && !t.VaultIsFull;
         _wasVaultFull = t.VaultIsFull;
         if (t.VaultIsFull || !string.IsNullOrWhiteSpace(t.ErrorMessage))

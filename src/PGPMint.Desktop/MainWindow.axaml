@@ -113,6 +113,19 @@
                     Click="OnSetupRemoveRow0Click" />
           </Grid>
           <StackPanel x:Name="SetupExtraTargetRowsPanel" Spacing="6" />
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+            <Button x:Name="SetupInsertDigitsButton" Content="[0-9]" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Padding="8,3" Tag="[0-9]" Click="OnSetupInsertTokenClick" />
+            <Button x:Name="SetupInsertLettersButton" Content="[A-F]" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Padding="8,3" Tag="[A-F]" Click="OnSetupInsertTokenClick" />
+            <Button x:Name="SetupInsertCustomClassButton" Content="[...]" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Padding="8,3" Tag="[0123]" Click="OnSetupInsertTokenClick" />
+            <ComboBox x:Name="SetupStructureModeCombo" MinWidth="136" Margin="6,0,0,0" />
+            <Button x:Name="SetupStructureHelpButton" Classes="help-circle" Content="?">
+              <Button.Flyout>
+                <Flyout Placement="Bottom">
+                  <TextBlock x:Name="SetupStructureHelpFlyoutText" MaxWidth="260" FontSize="12" TextWrapping="Wrap" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
             <ToggleSwitch x:Name="SetupMatchAnywhereToggle"
                           OnContent=""
@@ -266,6 +279,49 @@
                        FontSize="11.5"
                        Foreground="{DynamicResource TextSecondaryBrush}"
                        HorizontalAlignment="Right" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Progressive Near-Miss Milestone Card -->
+      <Border x:Name="MilestoneCard" Classes="card" Padding="14,10" IsVisible="False">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="MilestoneTitleText"
+                       Grid.Column="0"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="MilestoneScoreText"
+                       Grid.Column="1"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock x:Name="MilestoneWaitingHintText"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     TextWrapping="Wrap"
+                     IsVisible="False" />
+          <Grid x:Name="MilestoneDetailsRow" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" IsVisible="False">
+            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+              <TextBlock x:Name="MilestoneKeyIdText"
+                         FontFamily="{StaticResource MonoFont}"
+                         FontSize="13.5"
+                         FontWeight="SemiBold" />
+              <TextBlock x:Name="MilestoneMetaText"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <Button x:Name="MilestoneExportButton"
+                    Grid.Column="1"
+                    FontSize="11.5"
+                    Padding="8,3"
+                    Click="OnExportMilestoneClick" />
+            <Button x:Name="MilestoneDeleteButton"
+                    Grid.Column="2"
+                    Classes="icon-ghost"
+                    Click="OnDeleteMilestoneClick" />
           </Grid>
         </StackPanel>
       </Border>

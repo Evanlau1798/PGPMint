@@ -16,6 +16,11 @@ public sealed partial class SettingsWindow : Window
         public override string ToString() => DisplayName;
     }
 
+    private sealed record StructureModeOption(KeyIdStructureMode Mode, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
+    }
+
     private readonly DesktopSession _session;
     private readonly LocalizationService _strings;
     private readonly MainWindow _ownerWindow;
@@ -37,6 +42,7 @@ public sealed partial class SettingsWindow : Window
         Icon = AppIcon.Load();
         LanguageCombo.SelectionChanged += OnLanguageSelectionChanged;
         MaxGpuTempCombo.SelectionChanged += OnMaxGpuTempSelectionChanged;
+        StructureModeCombo.SelectionChanged += OnStructureModeSelectionChanged;
         TargetInputBox.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBox.TextProperty && !_syncing && _session.Coordinator is not null)
@@ -68,10 +74,26 @@ public sealed partial class SettingsWindow : Window
             AutomationProperties.SetName(MatchAnywhereHelpButton, _strings["TargetMatchAnywhereHint"]);
             MatchAnywhereHelpFlyoutText.Text = _strings["TargetMatchAnywhereHint"];
             AutomationProperties.SetName(MatchAnywhereToggle, _strings["TargetMatchAnywhereLabel"]);
+            ToolTip.SetTip(InsertDigitsButton, _strings["TargetInsertDigitsTooltip"]);
+            ToolTip.SetTip(InsertLettersButton, _strings["TargetInsertLettersTooltip"]);
+            ToolTip.SetTip(InsertCustomClassButton, _strings["TargetInsertCustomClassTooltip"]);
+
+            AdvancedHeading.Text = _strings["SectionAdvanced"];
+            AdvancedDrawerHintText.Text = _strings["AdvancedDrawerHint"];
+            AdvancedCharClassHeading.Text = _strings["AdvancedCharClassLabel"];
+            AdvancedCharClassDescText.Text = _strings["AdvancedCharClassDesc"];
+            StructureModeLabel.Text = _strings["TargetStructureLabel"];
+            StructureModeDescText.Text = _strings["TargetStructureHint"];
+            StructureModeOption[] structureOptions =
+            [
+                new(KeyIdStructureMode.None, _strings["TargetStructureNone"]),
+                new(KeyIdStructureMode.Twin, _strings["TargetStructureTwin"]),
+                new(KeyIdStructureMode.Palindrome, _strings["TargetStructurePalindrome"])
+            ];
+            StructureModeCombo.ItemsSource = structureOptions;
+            AutomationProperties.SetName(StructureModeCombo, _strings["TargetStructureLabel"]);
             TimestampRangeHeading.Text = _strings["SettingTimestampRange"];
-            ToolTip.SetTip(TimestampRangeHelpButton, _strings["SettingTimestampRangeError"]);
-            AutomationProperties.SetName(TimestampRangeHelpButton, _strings["SettingTimestampRangeError"]);
-            TimestampRangeHelpFlyoutText.Text = _strings["SettingTimestampRangeError"];
+            TimestampRangeDescText.Text = _strings["AdvancedTimestampDesc"];
             TimestampSinceBox.PlaceholderText = _strings["SettingTimestampSincePlaceholder"];
             TimestampUntilBox.PlaceholderText = _strings["SettingTimestampUntilPlaceholder"];
             ApplyTimestampRangeButton.Content = _strings["Apply"];
@@ -80,7 +102,10 @@ public sealed partial class SettingsWindow : Window
             PreferencesHeading.Text = _strings["SectionPreferences"];
             AutoPauseCheckBox.Content = _strings["SettingAutoPauseOnHit"];
             KeepInTrayCheckBox.Content = _strings["SettingMinimizeToTray"];
+            ProgressiveLadderCheckBox.Content = _strings["SettingProgressiveLadder"];
+            ProgressiveLadderDescText.Text = _strings["SettingProgressiveLadderHint"];
             MaxGpuTempLabel.Text = _strings["SettingMaxGpuTemp"];
+            MaxGpuTempDescText.Text = _strings["AdvancedThermalLimitDesc"];
             NoTrayHintText.Text = _strings["NoTrayHint"];
 
             AppPersistedState state = _session.StateStore.Load();
@@ -120,6 +145,7 @@ public sealed partial class SettingsWindow : Window
             TimestampUntilBox.Text = CreationTimestampRange.FormatUtcDate(_session.Coordinator?.MaxCreationTimestamp ?? state.MaxCreationTimestamp);
             AutoPauseCheckBox.IsChecked = state.AutoPauseOnHit;
             KeepInTrayCheckBox.IsChecked = state.MinimizeToTrayOnClose;
+            ProgressiveLadderCheckBox.IsChecked = _session.Coordinator?.EnableProgressiveLadder ?? state.EnableProgressiveLadder;
 
             RebuildGpuRows();
             RefreshDynamicState();
@@ -152,6 +178,11 @@ public sealed partial class SettingsWindow : Window
         TargetInputBox.IsEnabled = editable;
         TargetRow0RemoveButton.IsEnabled = editable;
         MatchAnywhereToggle.IsEnabled = editable;
+        StructureModeCombo.IsEnabled = editable;
+        InsertDigitsButton.IsEnabled = editable;
+        InsertLettersButton.IsEnabled = editable;
+        InsertCustomClassButton.IsEnabled = editable;
+        ProgressiveLadderCheckBox.IsEnabled = editable;
         foreach (var extra in _extraTargetRows)
         {
             extra.Box.IsEnabled = editable;
@@ -252,7 +283,7 @@ public sealed partial class SettingsWindow : Window
         _syncing = true;
         try
         {
-            var (entries, matchAnywhere) = KeyIdPattern.SplitSerializedInput(serialized);
+            var (entries, matchAnywhere, structureMode) = KeyIdPattern.SplitSerializedInputWithStructure(serialized);
             TargetInputBox.Text = entries.Length > 0 ? entries[0] : string.Empty;
             _extraTargetRows.Clear();
             ExtraTargetRowsPanel.Children.Clear();
@@ -262,10 +293,52 @@ public sealed partial class SettingsWindow : Window
             }
 
             MatchAnywhereToggle.IsChecked = matchAnywhere;
+            if (StructureModeCombo.ItemsSource is IEnumerable<StructureModeOption> structureOptions)
+            {
+                StructureModeCombo.SelectedItem = structureOptions.FirstOrDefault(o => o.Mode == structureMode)
+                    ?? structureOptions.FirstOrDefault();
+            }
         }
         finally
         {
             _syncing = wasSyncing;
+        }
+    }
+
+    private KeyIdStructureMode SelectedStructureMode() =>
+        StructureModeCombo.SelectedItem is StructureModeOption opt ? opt.Mode : KeyIdStructureMode.None;
+
+    private void OnStructureModeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncing && _session.Coordinator is not null)
+            ValidateDraft(IsEditableNow());
+    }
+
+    private void OnInsertTokenClick(object? sender, RoutedEventArgs e)
+    {
+        if (!IsEditableNow() || sender is not Button btn || btn.Tag is not string token) return;
+        TextBox targetBox = _extraTargetRows.Count > 0 ? _extraTargetRows[^1].Box : TargetInputBox;
+        targetBox.Text = (targetBox.Text ?? string.Empty) + token;
+        ValidateDraft(IsEditableNow());
+    }
+
+    private async void OnProgressiveLadderChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_syncing || _applyingSettings || _session.Coordinator is not { } coordinator) return;
+        bool enabled = ProgressiveLadderCheckBox.IsChecked == true;
+        _applyingSettings = true;
+        RefreshDynamicState();
+        try
+        {
+            ClearError();
+            await coordinator.UpdateEnableProgressiveLadderAsync(enabled);
+            _ownerWindow.Refresh();
+        }
+        catch { ShowError(_strings["OperationFailed"]); }
+        finally
+        {
+            _applyingSettings = false;
+            RefreshDynamicState();
         }
     }
 
@@ -374,7 +447,8 @@ public sealed partial class SettingsWindow : Window
         DraftValidation v = DesktopDisplayMapper.ValidateDraft(
             CollectTargetInputs(),
             MatchAnywhereToggle.IsChecked == true,
-            _strings);
+            _strings,
+            SelectedStructureMode());
         DraftPreviewText.Text = v.FormattedPreview;
         TargetValidationText.Text = v.ErrorText;
         TargetValidationText.IsVisible = v.HasError;
@@ -391,7 +465,7 @@ public sealed partial class SettingsWindow : Window
         try
         {
             ClearError();
-            parsed = KeyIdPattern.Parse(CollectTargetInputs(), MatchAnywhereToggle.IsChecked == true);
+            parsed = KeyIdPattern.Parse(CollectTargetInputs(), MatchAnywhereToggle.IsChecked == true, SelectedStructureMode());
         }
         catch
         {

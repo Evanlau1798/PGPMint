@@ -89,6 +89,66 @@ public sealed partial class MainViewModel
         }
     }
 
+    public void InsertDraftTargetToken(string token)
+    {
+        if (!CanEditTarget || string.IsNullOrEmpty(token))
+        {
+            return;
+        }
+
+        if (DraftTargetRows.Count == 0)
+        {
+            DraftTargetRows.Add(new DraftTargetRowViewModel(token, false, CanEditTarget, Loc, OnDraftRowTextChanged));
+            SyncDraftRowStates();
+            ValidateDraftTarget();
+            return;
+        }
+
+        DraftTargetRowViewModel row = DraftTargetRows[^1];
+        row.Text = (row.Text ?? string.Empty) + token;
+    }
+
+    public void SetDraftStructureMode(KeyIdStructureMode mode)
+    {
+        if (!CanEditTarget)
+        {
+            return;
+        }
+
+        DraftStructureMode = mode;
+    }
+
+    partial void OnDraftStructureModeChanged(KeyIdStructureMode value)
+    {
+        if (!_suppressDraftRowEvents)
+        {
+            ValidateDraftTarget();
+        }
+    }
+
+    partial void OnEnableProgressiveLadderChanged(bool value)
+    {
+        if (_suppressLadderCallback || !IsInitialized)
+        {
+            return;
+        }
+
+        _ = ApplyEnableProgressiveLadderAsync(value);
+    }
+
+    private async Task ApplyEnableProgressiveLadderAsync(bool enabled)
+    {
+        try
+        {
+            await _coordinator.UpdateEnableProgressiveLadderAsync(enabled);
+            ApplyTelemetry(_coordinator.LatestTelemetry);
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+        }
+    }
+
     partial void OnDraftMatchAnywhereInKeyIdChanged(bool value)
     {
         if (!_suppressDraftRowEvents)
@@ -116,8 +176,9 @@ public sealed partial class MainViewModel
         _suppressDraftRowEvents = true;
         try
         {
-            var (entries, matchAnywhere) = KeyIdPattern.SplitSerializedInput(raw);
+            var (entries, matchAnywhere, structureMode) = KeyIdPattern.SplitSerializedInputWithStructure(raw);
             DraftMatchAnywhereInKeyId = matchAnywhere;
+            DraftStructureMode = structureMode;
 
             DraftTargetRows.Clear();
             bool canRemove = entries.Length > 1;
@@ -131,7 +192,7 @@ public sealed partial class MainViewModel
                 DraftTargetRows.Add(new DraftTargetRowViewModel(string.Empty, false, CanEditTarget, Loc, OnDraftRowTextChanged));
             }
 
-            DraftTargetInput = KeyIdPattern.SerializeInputs(entries, matchAnywhere);
+            DraftTargetInput = KeyIdPattern.SerializeInputs(entries, matchAnywhere, structureMode);
             SyncDraftRowStates();
         }
         finally
@@ -162,7 +223,7 @@ public sealed partial class MainViewModel
             entries[i] = DraftTargetRows[i].Text;
         }
 
-        return KeyIdPattern.TryParse(entries, DraftMatchAnywhereInKeyId, out parsed, out error);
+        return KeyIdPattern.TryParse(entries, DraftMatchAnywhereInKeyId, DraftStructureMode, out parsed, out error);
     }
 
     private void ValidateDraftTarget()
@@ -174,10 +235,10 @@ public sealed partial class MainViewModel
         }
 
         _suppressDraftRowEvents = true;
-        DraftTargetInput = KeyIdPattern.SerializeInputs(entries, DraftMatchAnywhereInKeyId);
+        DraftTargetInput = KeyIdPattern.SerializeInputs(entries, DraftMatchAnywhereInKeyId, DraftStructureMode);
         _suppressDraftRowEvents = false;
 
-        bool ok = KeyIdPattern.TryParse(entries, DraftMatchAnywhereInKeyId, out KeyIdPattern? parsed, out KeyIdValidationError error);
+        bool ok = KeyIdPattern.TryParse(entries, DraftMatchAnywhereInKeyId, DraftStructureMode, out KeyIdPattern? parsed, out KeyIdValidationError error);
         if (ok && parsed is not null)
         {
             IsDraftValid = true;

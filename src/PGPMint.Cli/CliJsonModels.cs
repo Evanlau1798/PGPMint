@@ -43,7 +43,7 @@ internal sealed record CliMatchEvent(
     string FoundAtUtc);
 
 internal sealed record CliMilestoneEvent(
-    string Type,
+    string Event,
     string Id,
     string KeyId,
     string Fingerprint,

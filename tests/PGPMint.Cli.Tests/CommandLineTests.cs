@@ -249,4 +249,26 @@ public sealed class CommandLineTests
             try { Directory.Delete(root, recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public void MilestoneJsonEventUsesStandardEventPropertyName()
+    {
+        var evt = new CliMilestoneEvent(
+            Event: "milestone",
+            Id: "m-1",
+            KeyId: "0011223344556677",
+            Fingerprint: "0000000000000000000000000011223344556677",
+            MatchedHexLength: 10,
+            TargetHexLength: 12,
+            TargetPatternMask: "****DEADBEEFCAFE",
+            MatchedRuleMask: "****DEADBEEFCAFE",
+            CreationTimestamp: 1_700_000_000u,
+            DeviceName: "FakeGPU",
+            FoundAtUtc: "2026-11-28T00:00:00Z");
+
+        string json = System.Text.Json.JsonSerializer.Serialize(evt, CliJsonContext.Default.CliMilestoneEvent);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal("milestone", doc.RootElement.GetProperty("event").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("type", out _));
+    }
 }

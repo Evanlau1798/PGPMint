@@ -50,6 +50,69 @@ public sealed partial class MainViewModel
         }
     }
 
+    public OpenPgpExportResult ExportMilestoneKey(
+        MilestoneKeyRecord record,
+        string userName,
+        string? userEmail,
+        string? passphrase,
+        bool includeEncryptionSubkey = true,
+        DateTimeOffset? expiresAtUtc = null)
+    {
+        byte[] seed = _coordinator.DecryptMilestonePrivateSeed(record);
+        byte[] publicKey = Convert.FromHexString(record.PublicKeyHex);
+        try
+        {
+            return OpenPgpArmorExporter.ExportKeyPair(new OpenPgpExportRequest(
+                PrivateSeed: seed,
+                PublicKey: publicKey,
+                CreationTimestamp: record.CreationTimestamp,
+                UserName: userName,
+                UserEmail: userEmail,
+                Passphrase: passphrase,
+                IncludeEncryptionSubkey: includeEncryptionSubkey,
+                ExpiresAtUtc: expiresAtUtc));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seed);
+        }
+    }
+
+    public void DeleteMilestone(string recordId)
+    {
+        try
+        {
+            if (_coordinator.DeleteMilestone(recordId))
+            {
+                ApplyTelemetry(_coordinator.LatestTelemetry);
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+        }
+    }
+
+    public void ClearAllMilestones()
+    {
+        try
+        {
+            if (_coordinator.ClearMilestones() > 0)
+            {
+                ApplyTelemetry(_coordinator.LatestTelemetry);
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+        }
+    }
+
+    private void OnCoordinatorMilestoneFound(object? sender, MilestoneKeyRecord record)
+    {
+        _dispatcher.TryEnqueue(() => ApplyTelemetry(_coordinator.LatestTelemetry));
+    }
+
     public void DeleteMatch(string recordId)
     {
         try

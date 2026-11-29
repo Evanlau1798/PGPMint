@@ -41,6 +41,10 @@ private struct MatchEventEnvelope: Decodable {
     let payload: HostMatchDto
 }
 
+private struct MilestoneEventEnvelope: Decodable {
+    let payload: HostMilestoneDto
+}
+
 public final class ProcessHostTransport: HostTransport, @unchecked Sendable {
     public let events: AsyncStream<HostEventMessage>
     private let eventContinuation: AsyncStream<HostEventMessage>.Continuation
@@ -326,6 +330,10 @@ public final class ProcessHostTransport: HostTransport, @unchecked Sendable {
             case "matchFound":
                 if let env = try? decoder.decode(MatchEventEnvelope.self, from: data) {
                     eventContinuation.yield(.matchFound(env.payload))
+                }
+            case "milestoneFound":
+                if let env = try? decoder.decode(MilestoneEventEnvelope.self, from: data) {
+                    eventContinuation.yield(.milestoneFound(env.payload))
                 }
             default:
                 break

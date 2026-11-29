@@ -151,55 +151,6 @@
                                    FontSize="12"
                                    TextWrapping="Wrap"
                                    Visibility="Collapsed" />
-
-                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,2" />
-
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRange, Mode=OneWay}"
-                                       FontSize="12.5"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center" />
-                            <Button Style="{StaticResource HelpCircleButtonStyle}"
-                                    Content="?"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.Loc.SettingTimestampRangeError, Mode=OneWay}"
-                                    AutomationProperties.Name="{x:Bind ViewModel.Loc.SettingTimestampRangeError, Mode=OneWay}">
-                                <Button.Flyout>
-                                    <Flyout Placement="Bottom">
-                                        <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRangeError, Mode=OneWay}"
-                                                   MaxWidth="280"
-                                                   FontSize="12"
-                                                   TextWrapping="Wrap" />
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                        </StackPanel>
-
-                        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
-                            <TextBox Grid.Column="0"
-                                     Text="{x:Bind ViewModel.DraftMinCreationDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     PlaceholderText="{x:Bind ViewModel.Loc.SettingTimestampSincePlaceholder, Mode=OneWay}"
-                                     IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
-                                     FontFamily="{StaticResource MonoFont}"
-                                     FontSize="12.5" />
-                            <TextBox Grid.Column="1"
-                                     Text="{x:Bind ViewModel.DraftMaxCreationDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     PlaceholderText="{x:Bind ViewModel.Loc.SettingTimestampUntilPlaceholder, Mode=OneWay}"
-                                     IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
-                                     FontFamily="{StaticResource MonoFont}"
-                                     FontSize="12.5" />
-                            <Button Grid.Column="2"
-                                    Content="{x:Bind ViewModel.Loc.Apply, Mode=OneWay}"
-                                    MinWidth="76"
-                                    IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
-                                    Click="OnApplyTimestampRangeClick" />
-                        </Grid>
-
-                        <TextBlock x:Name="TimestampRangeErrorText"
-                                   Text="{x:Bind ViewModel.TimestampRangeErrorText, Mode=OneWay}"
-                                   Foreground="#EF4444"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"
-                                   Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
 
@@ -231,22 +182,173 @@
                                           IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}"
                                           OnContent="" OffContent="" MinWidth="0" />
                         </Grid>
-
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Grid.Column="0"
-                                       Text="{x:Bind ViewModel.Loc.SettingMaxGpuTemp, Mode=OneWay}"
-                                       FontSize="13"
-                                       VerticalAlignment="Center" />
-                            <ComboBox x:Name="MaxGpuTempComboBox"
-                                      Grid.Column="1"
-                                      MinWidth="128"
-                                      IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
-                                      DisplayMemberPath="DisplayName"
-                                      SelectedValuePath="LimitValue"
-                                      SelectionChanged="OnMaxGpuTempSelectionChanged" />
-                        </Grid>
                     </StackPanel>
                 </Border>
+
+                <!-- 4. Advanced Settings Collapsible Drawer (Collapsed by default) -->
+                <Expander x:Name="AdvancedSettingsExpander"
+                          IsExpanded="False"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch"
+                          Padding="14,12">
+                    <Expander.Header>
+                        <StackPanel Spacing="2" Padding="0,4">
+                            <TextBlock Text="{x:Bind ViewModel.Loc.SectionAdvanced, Mode=OneWay}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedDrawerHint, Mode=OneWay}"
+                                       FontSize="11.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Spacing="14">
+                        <!-- 4a. Character-Class Quick Insert -->
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassLabel, Mode=OneWay}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassDesc, Mode=OneWay}"
+                                       FontSize="11.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="[0-9]"
+                                        FontFamily="{StaticResource MonoFont}"
+                                        FontSize="11.5"
+                                        Padding="8,3"
+                                        IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetInsertDigitsTooltip, Mode=OneWay}"
+                                        Tag="[0-9]"
+                                        Click="OnInsertCharClassClick" />
+                                <Button Content="[A-F]"
+                                        FontFamily="{StaticResource MonoFont}"
+                                        FontSize="11.5"
+                                        Padding="8,3"
+                                        IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetInsertLettersTooltip, Mode=OneWay}"
+                                        Tag="[A-F]"
+                                        Click="OnInsertCharClassClick" />
+                                <Button Content="[...]"
+                                        FontFamily="{StaticResource MonoFont}"
+                                        FontSize="11.5"
+                                        Padding="8,3"
+                                        IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.Loc.TargetInsertCustomClassTooltip, Mode=OneWay}"
+                                        Tag="[0123]"
+                                        Click="OnInsertCharClassClick" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                        <!-- 4b. 16-char Symmetry Structure (Twin / Palindrome) -->
+                        <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Bind ViewModel.Loc.TargetStructureLabel, Mode=OneWay}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                                <ComboBox x:Name="StructureModeComboBox"
+                                          Grid.Column="1"
+                                          MinWidth="160"
+                                          IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="ModeKey"
+                                          SelectionChanged="OnStructureModeSelectionChanged" />
+                            </Grid>
+                            <TextBlock Text="{x:Bind ViewModel.Loc.TargetStructureHint, Mode=OneWay}"
+                                       FontSize="11.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                        <!-- 4c. Key Creation Timestamp Range -->
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRange, Mode=OneWay}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedTimestampDesc, Mode=OneWay}"
+                                       FontSize="11.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="6">
+                                <TextBox Grid.Column="0"
+                                         Text="{x:Bind ViewModel.DraftMinCreationDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="{x:Bind ViewModel.Loc.SettingTimestampSincePlaceholder, Mode=OneWay}"
+                                         IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                         FontFamily="{StaticResource MonoFont}"
+                                         FontSize="12" />
+                                <TextBlock Grid.Column="1" Text="~" VerticalAlignment="Center" Opacity="0.7" />
+                                <TextBox Grid.Column="2"
+                                         Text="{x:Bind ViewModel.DraftMaxCreationDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="{x:Bind ViewModel.Loc.SettingTimestampUntilPlaceholder, Mode=OneWay}"
+                                         IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                         FontFamily="{StaticResource MonoFont}"
+                                         FontSize="12" />
+                                <Button Grid.Column="3"
+                                        Content="{x:Bind ViewModel.Loc.Apply, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                        Click="OnApplyTimestampRangeClick" />
+                            </Grid>
+                            <TextBlock x:Name="TimestampRangeErrorText"
+                                       Text="{x:Bind ViewModel.TimestampRangeErrorText, Mode=OneWay}"
+                                       Foreground="#EF4444"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                        <!-- 4d. Progressive Near-Miss Milestones -->
+                        <StackPanel Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Bind ViewModel.Loc.SettingProgressiveLadder, Mode=OneWay}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                                <ToggleSwitch Grid.Column="1"
+                                              IsOn="{x:Bind ViewModel.EnableProgressiveLadder, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                              OnContent="" OffContent="" MinWidth="0" Padding="0"
+                                              VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="{x:Bind ViewModel.Loc.SettingProgressiveLadderHint, Mode=OneWay}"
+                                       FontSize="11.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                        <!-- 4e. GPU Thermal Limit -->
+                        <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Bind ViewModel.Loc.SettingMaxGpuTemp, Mode=OneWay}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                                <ComboBox x:Name="MaxGpuTempComboBox"
+                                          Grid.Column="1"
+                                          MinWidth="128"
+                                          IsEnabled="{x:Bind ViewModel.CanEditTarget, Mode=OneWay}"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="LimitValue"
+                                          SelectionChanged="OnMaxGpuTempSelectionChanged" />
+                            </Grid>
+                            <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedThermalLimitDesc, Mode=OneWay}"
+                                       FontSize="11.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </Expander>
 
                 <!-- 4. Hardware GPUs Card (Selection & manual curve recalibration) -->
                 <Border Style="{StaticResource SurfaceCardStyle}">
