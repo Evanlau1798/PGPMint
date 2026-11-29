@@ -223,8 +223,8 @@ public sealed partial class MainWindow : Window
         button.Style = isActive ? accent : ghost;
         button.Padding = new Thickness(4, 0, 4, 0);
         button.CornerRadius = new CornerRadius(4);
-        button.FontSize = 12.5;
-        button.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        button.FontSize = 13;
+        button.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
     }
 
     private void OnSetupContentSizeChanged(object sender, SizeChangedEventArgs e)

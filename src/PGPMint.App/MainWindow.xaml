@@ -70,7 +70,6 @@
                                 <TextBlock Grid.Column="0"
                                            Text="{x:Bind ViewModel.Loc.SetupTitle, Mode=OneWay}"
                                            FontSize="16"
-                                           FontWeight="SemiBold"
                                            VerticalAlignment="Center" />
                                 <Button Grid.Column="1"
                                         Style="{StaticResource HelpCircleButtonStyle}"
@@ -264,8 +263,7 @@
 
                             <StackPanel Spacing="6">
                                 <TextBlock Text="{x:Bind ViewModel.Loc.SectionGpus, Mode=OneWay}"
-                                           FontSize="13"
-                                           FontWeight="SemiBold" />
+                                           FontSize="14" />
 
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.Gpus}">
                                     <ItemsControl.ItemsPanel>
@@ -309,8 +307,7 @@
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                 <TextBlock Grid.Column="0"
                                            Text="{x:Bind ViewModel.Loc.SectionLanguage, Mode=OneWay}"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
+                                           FontSize="14"
                                            VerticalAlignment="Center" />
                                 <ComboBox x:Name="SetupLanguageComboBox"
                                           Grid.Column="1"
@@ -375,8 +372,7 @@
                                 <TextBlock x:Name="EfficiencyBadgeTextBlock"
                                            Text="{x:Bind ViewModel.EfficiencyBadgeText, Mode=OneWay}"
                                            FontFamily="{StaticResource MonoFont}"
-                                           FontSize="13"
-                                           FontWeight="SemiBold" />
+                                           FontSize="13" />
                             </Border>
                         </Grid>
 
@@ -396,7 +392,7 @@
                                             HorizontalAlignment="Stretch"
                                             Height="30"
                                             Padding="4,0"
-                                            FontSize="12.5"
+                                            FontSize="13"
                                             IsEnabled="{x:Bind ViewModel.IsTierSelectorEnabled, Mode=OneWay}"
                                             Tag="Eco"
                                             Click="OnTierButtonClick" />
@@ -410,7 +406,7 @@
                                             HorizontalAlignment="Stretch"
                                             Height="30"
                                             Padding="4,0"
-                                            FontSize="12.5"
+                                            FontSize="13"
                                             IsEnabled="{x:Bind ViewModel.IsTierSelectorEnabled, Mode=OneWay}"
                                             Tag="Balanced"
                                             Click="OnTierButtonClick" />
@@ -424,7 +420,7 @@
                                             HorizontalAlignment="Stretch"
                                             Height="30"
                                             Padding="4,0"
-                                            FontSize="12.5"
+                                            FontSize="13"
                                             IsEnabled="{x:Bind ViewModel.IsTierSelectorEnabled, Mode=OneWay}"
                                             Tag="Efficiency"
                                             Click="OnTierButtonClick" />
@@ -439,8 +435,7 @@
                                             Height="30"
                                             Padding="4,0"
                                             CornerRadius="4"
-                                            FontSize="12.5"
-                                            FontWeight="SemiBold"
+                                            FontSize="13"
                                             IsEnabled="{x:Bind ViewModel.IsTierSelectorEnabled, Mode=OneWay}"
                                             Tag="Max"
                                             Click="OnTierButtonClick" />
@@ -501,14 +496,12 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.MilestoneSectionTitle, Mode=OneWay}"
-                                       FontSize="12.5"
-                                       FontWeight="SemiBold"
+                                       FontSize="13"
                                        VerticalAlignment="Center" />
                             <TextBlock x:Name="MilestoneScoreBadgeText"
                                        Grid.Column="1"
                                        Text="{x:Bind ViewModel.ActiveBestMilestoneScoreText, Mode=OneWay}"
                                        FontSize="12"
-                                       FontWeight="SemiBold"
                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                        VerticalAlignment="Center" />
                         </Grid>
