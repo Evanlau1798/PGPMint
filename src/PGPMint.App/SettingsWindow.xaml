@@ -9,7 +9,7 @@
     <Grid x:Name="RootLayout" RowDefinitions="38,*" SizeChanged="OnRootLayoutSizeChanged">
         <Grid x:Name="TitleBarDragArea" Grid.Row="0" Padding="16,0,144,0" Background="Transparent">
             <TextBlock Text="{x:Bind ViewModel.Loc.Settings, Mode=OneWay}"
-                       FontSize="13"
+                       FontSize="14"
                        FontWeight="SemiBold"
                        VerticalAlignment="Center" />
         </Grid>
@@ -26,7 +26,7 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <TextBlock Grid.Column="0"
                                    Text="{x:Bind ViewModel.Loc.SectionLanguage, Mode=OneWay}"
-                                   FontSize="13"
+                                   FontSize="14"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center" />
                         <ComboBox x:Name="LanguageComboBox"
@@ -45,7 +45,7 @@
                         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.SectionTarget, Mode=OneWay}"
-                                       FontSize="13"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="1"
@@ -162,7 +162,7 @@
                             <Expander.Header>
                                 <StackPanel Spacing="1" Padding="0,2">
                                     <TextBlock Text="{x:Bind ViewModel.Loc.TargetAdvancedDrawerTitle, Mode=OneWay}"
-                                               FontSize="12.5"
+                                               FontSize="14"
                                                FontWeight="SemiBold" />
                                     <TextBlock Text="{x:Bind ViewModel.Loc.TargetAdvancedDrawerHint, Mode=OneWay}"
                                                FontSize="11"
@@ -175,7 +175,7 @@
                                 <StackPanel Spacing="6">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedCharClassLabel, Mode=OneWay}"
-                                                   FontSize="12.5"
+                                                   FontSize="14"
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center" />
                                         <Button Style="{StaticResource HelpCircleButtonStyle}"
@@ -226,7 +226,7 @@
                                 <StackPanel Spacing="6">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="{x:Bind ViewModel.Loc.SettingTimestampRange, Mode=OneWay}"
-                                                   FontSize="12.5"
+                                                   FontSize="14"
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center" />
                                         <Button Style="{StaticResource HelpCircleButtonStyle}"
@@ -278,7 +278,7 @@
                 <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{x:Bind ViewModel.Loc.SectionPreferences, Mode=OneWay}"
-                                   FontSize="13"
+                                   FontSize="14"
                                    FontWeight="SemiBold" />
 
                         <Grid x:Name="PreferencesGrid" ColumnSpacing="16" RowSpacing="8">
@@ -315,7 +315,7 @@
                     <Expander.Header>
                         <StackPanel Spacing="2" Padding="0,4">
                             <TextBlock Text="{x:Bind ViewModel.Loc.SectionAdvanced, Mode=OneWay}"
-                                       FontSize="13"
+                                       FontSize="14"
                                        FontWeight="SemiBold" />
                             <TextBlock Text="{x:Bind ViewModel.Loc.AdvancedDrawerHint, Mode=OneWay}"
                                        FontSize="11.5"
@@ -328,7 +328,7 @@
                         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.TargetStructureLabel, Mode=OneWay}"
-                                       FontSize="12.5"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="1"
@@ -360,7 +360,7 @@
                         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.SettingProgressiveLadder, Mode=OneWay}"
-                                       FontSize="12.5"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="1"
@@ -390,7 +390,7 @@
                         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.SettingMaxGpuTemp, Mode=OneWay}"
-                                       FontSize="12.5"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="1"
@@ -424,7 +424,7 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.SectionGpus, Mode=OneWay}"
-                                       FontSize="13"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
                             <Button x:Name="RecalibrateButton"
@@ -483,7 +483,7 @@
                 <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{x:Bind ViewModel.Loc.SectionSync, Mode=OneWay}"
-                                   FontSize="13"
+                                   FontSize="14"
                                    FontWeight="SemiBold" />
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                             <Button Grid.Column="0"

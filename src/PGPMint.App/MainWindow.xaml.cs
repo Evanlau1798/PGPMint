@@ -185,6 +185,12 @@ public sealed partial class MainWindow : Window
         SyncSetupLanguageCombo();
         SyncSetupStructureModeCombo();
 
+        if (Content is FrameworkElement rootElement
+            && !string.Equals(rootElement.Language, ViewModel.Loc.ActiveLanguageCode, StringComparison.OrdinalIgnoreCase))
+        {
+            rootElement.Language = ViewModel.Loc.ActiveLanguageCode;
+        }
+
         bool showMilestoneCard = ViewModel.HasActiveBestMilestone || ViewModel.IsLadderActiveForPattern;
         MilestoneCard.Visibility = showMilestoneCard ? Visibility.Visible : Visibility.Collapsed;
         MilestoneDetailsRow.Visibility = ViewModel.HasActiveBestMilestone ? Visibility.Visible : Visibility.Collapsed;

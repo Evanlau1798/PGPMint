@@ -235,6 +235,11 @@ public sealed partial class SettingsWindow : Window
         SyncMaxGpuTempCombo();
         SyncStructureModeCombo();
 
+        if (!string.Equals(RootLayout.Language, ViewModel.Loc.ActiveLanguageCode, StringComparison.OrdinalIgnoreCase))
+        {
+            RootLayout.Language = ViewModel.Loc.ActiveLanguageCode;
+        }
+
         Title = $"PGPMint - {ViewModel.Loc.Settings}";
     }
 
