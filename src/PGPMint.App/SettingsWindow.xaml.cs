@@ -33,6 +33,8 @@ public sealed partial class SettingsWindow : Window
     private bool _syncingMaxTempCombo;
     private bool _syncingStructureCombo;
     private bool _centeredOnce;
+    private bool _initialHeightLocked;
+    private Expander? _pendingBringIntoView;
     private int _lastDesiredLogicalHeight;
     private int _currentPrefColumns;
 
@@ -106,7 +108,35 @@ public sealed partial class SettingsWindow : Window
 
     private void OnSettingsContentSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (_pendingBringIntoView is { } target)
+        {
+            _pendingBringIntoView = null;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (!_isClosed && target.IsExpanded)
+                {
+                    target.StartBringIntoView(new BringIntoViewOptions
+                    {
+                        AnimationDesired = true,
+                        VerticalAlignmentRatio = 0.9
+                    });
+                }
+            });
+        }
+
+        if (_initialHeightLocked || TargetAdvancedExpander.IsExpanded || AdvancedSettingsExpander.IsExpanded)
+        {
+            return;
+        }
+
         ResizeToContent(e.NewSize.Height);
+        _initialHeightLocked = true;
+    }
+
+    private void OnDrawerExpanding(Expander sender, ExpanderExpandingEventArgs args)
+    {
+        _initialHeightLocked = true;
+        _pendingBringIntoView = sender;
     }
 
     private void ResizeToContent(double contentHeight)

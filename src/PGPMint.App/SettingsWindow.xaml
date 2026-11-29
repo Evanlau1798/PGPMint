@@ -157,7 +157,8 @@
                                   IsExpanded="False"
                                   HorizontalAlignment="Stretch"
                                   HorizontalContentAlignment="Stretch"
-                                  Padding="12,10">
+                                  Padding="12,10"
+                                  Expanding="OnDrawerExpanding">
                             <Expander.Header>
                                 <StackPanel Spacing="1" Padding="0,2">
                                     <TextBlock Text="{x:Bind ViewModel.Loc.TargetAdvancedDrawerTitle, Mode=OneWay}"
@@ -309,7 +310,8 @@
                           IsExpanded="False"
                           HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Stretch"
-                          Padding="14,12">
+                          Padding="14,12"
+                          Expanding="OnDrawerExpanding">
                     <Expander.Header>
                         <StackPanel Spacing="2" Padding="0,4">
                             <TextBlock Text="{x:Bind ViewModel.Loc.SectionAdvanced, Mode=OneWay}"
