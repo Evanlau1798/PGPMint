@@ -95,7 +95,9 @@
                                                          FontSize="15"
                                                          MaxLength="64"
                                                          Padding="10,5,10,5"
-                                                         TextAlignment="Left" />
+                                                         TextAlignment="Center"
+                                                         Loaded="OnTargetTextBoxLoaded"
+                                                         Unloaded="OnTargetTextBoxUnloaded" />
                                                 <Button Grid.Column="1"
                                                         Style="{StaticResource IconGhostButtonStyle}"
                                                         Visibility="{x:Bind RemoveButtonVisibility, Mode=OneWay}"

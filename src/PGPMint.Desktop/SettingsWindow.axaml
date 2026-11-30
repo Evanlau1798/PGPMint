@@ -50,7 +50,7 @@
                      FontFamily="{StaticResource MonoFont}"
                      FontSize="14.5"
                      MaxLength="64"
-                     TextAlignment="Left" />
+                     TextAlignment="Center" />
             <Button x:Name="TargetRow0RemoveButton"
                     Grid.Column="1"
                     Classes="icon-ghost"

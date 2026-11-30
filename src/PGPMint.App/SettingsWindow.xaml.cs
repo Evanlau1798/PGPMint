@@ -385,6 +385,22 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void OnTargetTextBoxLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            CenteredTextBoxHelper.Attach(textBox);
+        }
+    }
+
+    private void OnTargetTextBoxUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            CenteredTextBoxHelper.Detach(textBox);
+        }
+    }
+
     private async void OnApplyTargetClick(object sender, RoutedEventArgs e)
     {
         try

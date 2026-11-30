@@ -434,6 +434,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnTargetTextBoxLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            CenteredTextBoxHelper.Attach(textBox);
+        }
+    }
+
+    private void OnTargetTextBoxUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            CenteredTextBoxHelper.Detach(textBox);
+        }
+    }
+
     private void OnOpenSettingsClick(object sender, RoutedEventArgs e)
     {
         _openSettingsCallback();
