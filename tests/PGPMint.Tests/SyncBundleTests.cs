@@ -363,6 +363,59 @@ public sealed class SyncBundleTests
         public IGpuSearchDevice CreateDevice(GpuDeviceInfo deviceInfo) => new ContinuousNoHitDevice(deviceInfo);
     }
 
+    [Fact]
+    public void ProgressHistoryExportsAllTargetsAndImportKeepsHigherProgress()
+    {
+        using var root = new TempDir();
+        string dirA = Path.Combine(root.Path, "machineA");
+        string dirB = Path.Combine(root.Path, "machineB");
+        string bundle = Path.Combine(root.Path, "history.pgpmint-sync");
+
+        const string maskA = "********DEADBEEF";
+        const string maskB = "********CAFEBABE";
+
+        var storeA = new AppStateStore(dirA);
+        storeA.Update(s =>
+        {
+            // Machine A is currently hunting maskB, with historical progress for maskA.
+            s.LastPatternMask = maskB;
+            s.TargetInput = "CAFEBABE";
+            s.ProgressLedger["sess-b"] = 120_000UL;
+            s.TotalCheckedCandidates = 120_000UL;
+            s.ProgressHistory[maskA] = new Dictionary<string, ulong>(StringComparer.Ordinal)
+            {
+                ["sess-a"] = 500_000UL
+            };
+        });
+
+        SyncBundleService.Export(storeA, vaultStore: null, bundle, includeKeys: false, ReadOnlySpan<char>.Empty);
+
+        // Machine B is hunting maskA with lower progress (100,000) on the same session, and higher progress on maskB (300,000).
+        var storeB = new AppStateStore(dirB);
+        storeB.Update(s =>
+        {
+            s.LastPatternMask = maskA;
+            s.TargetInput = "DEADBEEF";
+            s.ProgressLedger["sess-a"] = 100_000UL;
+            s.TotalCheckedCandidates = 100_000UL;
+            s.ProgressHistory[maskB] = new Dictionary<string, ulong>(StringComparer.Ordinal)
+            {
+                ["sess-b"] = 300_000UL
+            };
+        });
+
+        SyncImportResult imported = SyncBundleService.Import(storeB, vaultStore: null, bundle, ReadOnlySpan<char>.Empty);
+        Assert.False(imported.PatternMismatchSkippedProgress);
+        Assert.Equal(500_000UL, imported.NewTotalCheckedCandidates);
+        Assert.Equal(400_000UL, imported.AddedCandidates);
+
+        AppPersistedState afterB = storeB.Load();
+        Assert.Equal(500_000UL, afterB.TotalCheckedCandidates);
+        Assert.Equal(500_000UL, afterB.ProgressHistory[maskA]["sess-a"]);
+        // Machine B's higher historical progress for maskB (300,000 > 120,000) must NOT be downgraded.
+        Assert.Equal(300_000UL, afterB.ProgressHistory[maskB]["sess-b"]);
+    }
+
     private sealed class ContinuousNoHitDevice(GpuDeviceInfo info) : IGpuSearchDevice
     {
         public GpuDeviceInfo Info { get; } = info;

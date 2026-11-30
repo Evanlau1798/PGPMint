@@ -49,17 +49,22 @@ public sealed partial class MultiGpuCoordinator
         ulong externalSum = 0;
         _stateStore.Update(s =>
         {
+            SyncBundleService.EnsureLegacyLedgerSeeded(s);
             if (!string.IsNullOrEmpty(mask) && !string.Equals(s.LastPatternMask, mask, StringComparison.Ordinal))
             {
+                SyncBundleService.RecordProgressHistory(s, s.LastPatternMask, s.ProgressLedger, s.TotalCheckedCandidates);
                 s.LastPatternMask = mask;
                 s.ProgressLedger.Clear();
+                if (s.ProgressHistory.TryGetValue(mask, out Dictionary<string, ulong>? savedHistory) && savedHistory is { Count: > 0 })
+                {
+                    SyncBundleService.MergeLedgerMax(s.ProgressLedger, savedHistory);
+                }
             }
             else if (string.IsNullOrEmpty(s.LastPatternMask) && !string.IsNullOrEmpty(mask))
             {
                 s.LastPatternMask = mask;
             }
 
-            SyncBundleService.EnsureLegacyLedgerSeeded(s);
             ulong existingSession = s.ProgressLedger.GetValueOrDefault(sessionId);
             if (sessionDelta > existingSession)
             {
@@ -67,6 +72,7 @@ public sealed partial class MultiGpuCoordinator
             }
 
             s.TotalCheckedCandidates = Math.Max(s.TotalCheckedCandidates, SyncBundleService.SumLedger(s.ProgressLedger));
+            SyncBundleService.RecordProgressHistory(s, s.LastPatternMask, s.ProgressLedger, s.TotalCheckedCandidates);
             externalSum = SyncBundleService.SumLedgerExcluding(s.ProgressLedger, sessionId);
         });
 
@@ -102,17 +108,22 @@ public sealed partial class MultiGpuCoordinator
         ulong finalTotal = 0;
         _stateStore.Update(s =>
         {
+            SyncBundleService.EnsureLegacyLedgerSeeded(s);
             if (!string.IsNullOrEmpty(mask) && !string.Equals(s.LastPatternMask, mask, StringComparison.Ordinal))
             {
+                SyncBundleService.RecordProgressHistory(s, s.LastPatternMask, s.ProgressLedger, s.TotalCheckedCandidates);
                 s.LastPatternMask = mask;
                 s.ProgressLedger.Clear();
+                if (s.ProgressHistory.TryGetValue(mask, out Dictionary<string, ulong>? savedHistory) && savedHistory is { Count: > 0 })
+                {
+                    SyncBundleService.MergeLedgerMax(s.ProgressLedger, savedHistory);
+                }
             }
             else if (string.IsNullOrEmpty(s.LastPatternMask) && !string.IsNullOrEmpty(mask))
             {
                 s.LastPatternMask = mask;
             }
 
-            SyncBundleService.EnsureLegacyLedgerSeeded(s);
             if (sessionDelta > 0)
             {
                 ulong existingSession = s.ProgressLedger.GetValueOrDefault(sessionId);
@@ -124,6 +135,7 @@ public sealed partial class MultiGpuCoordinator
 
             finalTotal = Math.Max(s.TotalCheckedCandidates, SyncBundleService.SumLedger(s.ProgressLedger));
             s.TotalCheckedCandidates = finalTotal;
+            SyncBundleService.RecordProgressHistory(s, s.LastPatternMask, s.ProgressLedger, finalTotal);
             updatedLedger = new Dictionary<string, ulong>(s.ProgressLedger, StringComparer.Ordinal);
         });
 

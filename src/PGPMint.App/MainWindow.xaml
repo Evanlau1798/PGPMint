@@ -113,24 +113,103 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:DraftTargetRowViewModel">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                    <TextBox Grid.Column="0"
-                                                             Text="{x:Bind Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                             PlaceholderText="{x:Bind Loc.TargetPlaceholder, Mode=OneWay}"
-                                                             FontFamily="{StaticResource MonoFont}"
-                                                             FontSize="15"
-                                                             MaxLength="64"
-                                                             TextAlignment="Center" />
-                                                    <Button Grid.Column="1"
-                                                            Style="{StaticResource IconGhostButtonStyle}"
-                                                            Visibility="{x:Bind RemoveButtonVisibility, Mode=OneWay}"
-                                                            ToolTipService.ToolTip="{x:Bind Loc.TargetRemoveTooltip, Mode=OneWay}"
-                                                            AutomationProperties.Name="{x:Bind Loc.TargetRemoveTooltip, Mode=OneWay}"
-                                                            Tag="{x:Bind}"
-                                                            Click="OnRemoveDraftTargetRowClick">
-                                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                                    </Button>
-                                                </Grid>
+                                                <StackPanel Spacing="6">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                        <TextBox Grid.Column="0"
+                                                                 Text="{x:Bind Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                 PlaceholderText="{x:Bind Loc.TargetPlaceholder, Mode=OneWay}"
+                                                                 FontFamily="{StaticResource MonoFont}"
+                                                                 FontSize="15"
+                                                                 MaxLength="64"
+                                                                 Padding="10,5,10,5"
+                                                                 TextAlignment="Left" />
+                                                        <Button Grid.Column="1"
+                                                                Style="{StaticResource IconGhostButtonStyle}"
+                                                                Visibility="{x:Bind RemoveButtonVisibility, Mode=OneWay}"
+                                                                ToolTipService.ToolTip="{x:Bind Loc.TargetRemoveTooltip, Mode=OneWay}"
+                                                                AutomationProperties.Name="{x:Bind Loc.TargetRemoveTooltip, Mode=OneWay}"
+                                                                Tag="{x:Bind}"
+                                                                Click="OnRemoveDraftTargetRowClick">
+                                                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <ListView ItemsSource="{x:Bind Tokens}"
+                                                              Visibility="{x:Bind TokenBarVisibility, Mode=OneWay}"
+                                                              SelectionMode="None"
+                                                              CanDragItems="True"
+                                                              CanReorderItems="True"
+                                                              AllowDrop="True"
+                                                              ScrollViewer.HorizontalScrollMode="Auto"
+                                                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                                              ScrollViewer.VerticalScrollMode="Disabled"
+                                                              ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                                        <ListView.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <ItemsStackPanel Orientation="Horizontal" />
+                                                            </ItemsPanelTemplate>
+                                                        </ListView.ItemsPanel>
+                                                        <ListView.ItemContainerStyle>
+                                                            <Style TargetType="ListViewItem">
+                                                                <Setter Property="MinWidth" Value="0" />
+                                                                <Setter Property="MinHeight" Value="0" />
+                                                                <Setter Property="Padding" Value="0" />
+                                                                <Setter Property="Margin" Value="0,0,6,0" />
+                                                            </Style>
+                                                        </ListView.ItemContainerStyle>
+                                                        <ListView.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:TargetTokenViewModel">
+                                                                <Border CornerRadius="6"
+                                                                        Padding="7,3"
+                                                                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                                                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                                        BorderThickness="1">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{x:Bind DisplayLabel, Mode=OneWay}"
+                                                                                   FontFamily="{StaticResource MonoFont}"
+                                                                                   FontSize="12"
+                                                                                   VerticalAlignment="Center" />
+                                                                        <StackPanel Orientation="Horizontal"
+                                                                                    Spacing="2"
+                                                                                    Visibility="{x:Bind StepperVisibility}"
+                                                                                    VerticalAlignment="Center">
+                                                                            <Button Content="-"
+                                                                                    FontFamily="{StaticResource MonoFont}"
+                                                                                    FontSize="11"
+                                                                                    Padding="4,0"
+                                                                                    MinWidth="18"
+                                                                                    Height="20"
+                                                                                    IsEnabled="{x:Bind CanDecrement, Mode=OneWay}"
+                                                                                    Tag="{x:Bind}"
+                                                                                    Click="OnDecrementTokenRepeatClick" />
+                                                                            <TextBlock Text="{x:Bind RepeatText, Mode=OneWay}"
+                                                                                       FontFamily="{StaticResource MonoFont}"
+                                                                                       FontSize="11.5"
+                                                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                                                       VerticalAlignment="Center" />
+                                                                            <Button Content="+"
+                                                                                    FontFamily="{StaticResource MonoFont}"
+                                                                                    FontSize="11"
+                                                                                    Padding="4,0"
+                                                                                    MinWidth="18"
+                                                                                    Height="20"
+                                                                                    Tag="{x:Bind}"
+                                                                                    Click="OnIncrementTokenRepeatClick" />
+                                                                        </StackPanel>
+                                                                        <Button Content="×"
+                                                                                FontSize="11"
+                                                                                Padding="4,0"
+                                                                                MinWidth="18"
+                                                                                Height="20"
+                                                                                Background="Transparent"
+                                                                                BorderThickness="0"
+                                                                                Tag="{x:Bind}"
+                                                                                Click="OnRemoveTokenClick" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ListView.ItemTemplate>
+                                                    </ListView>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

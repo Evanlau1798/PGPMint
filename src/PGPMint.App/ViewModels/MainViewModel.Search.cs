@@ -105,7 +105,24 @@ public sealed partial class MainViewModel
         }
 
         DraftTargetRowViewModel row = DraftTargetRows[^1];
-        row.Text = (row.Text ?? string.Empty) + token;
+        row.InsertCharClassToken(token);
+    }
+
+    public void RemoveDraftTargetToken(TargetTokenViewModel token)
+    {
+        if (!CanEditTarget)
+        {
+            return;
+        }
+
+        foreach (DraftTargetRowViewModel row in DraftTargetRows)
+        {
+            if (row.Tokens.Contains(token))
+            {
+                row.RemoveToken(token);
+                return;
+            }
+        }
     }
 
     public void SetDraftStructureMode(KeyIdStructureMode mode)

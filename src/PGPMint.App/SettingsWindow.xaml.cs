@@ -282,6 +282,30 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void OnIncrementTokenRepeatClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is TargetTokenViewModel token)
+        {
+            token.IncrementRepeat();
+        }
+    }
+
+    private void OnDecrementTokenRepeatClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is TargetTokenViewModel token)
+        {
+            token.DecrementRepeat();
+        }
+    }
+
+    private void OnRemoveTokenClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is TargetTokenViewModel token)
+        {
+            ViewModel.RemoveDraftTargetToken(token);
+        }
+    }
+
     private void SyncLanguageCombo()
     {
         _syncingLangCombo = true;

@@ -27,6 +27,7 @@ public sealed class AppPersistedState
     public uint? MaxCreationTimestamp { get; set; }
     public bool EnableProgressiveLadder { get; set; }
     public Dictionary<string, ulong> ProgressLedger { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, Dictionary<string, ulong>> ProgressHistory { get; set; } = new(StringComparer.Ordinal);
 }
 
 public sealed class AppStateStore
@@ -63,6 +64,7 @@ public sealed class AppStateStore
                 parsed.EnabledDeviceKeys ??= new List<string>();
                 parsed.Calibrations ??= new Dictionary<string, CalibrationRecord>(StringComparer.Ordinal);
                 parsed.ProgressLedger ??= new Dictionary<string, ulong>(StringComparer.Ordinal);
+                parsed.ProgressHistory ??= new Dictionary<string, Dictionary<string, ulong>>(StringComparer.Ordinal);
                 parsed.LastPatternMask ??= string.Empty;
                 parsed.SliderPosition = Math.Clamp(parsed.SliderPosition, 0.0, 1.0);
                 return parsed;

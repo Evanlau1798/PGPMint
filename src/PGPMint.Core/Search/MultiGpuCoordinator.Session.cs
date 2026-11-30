@@ -132,16 +132,33 @@ public sealed partial class MultiGpuCoordinator
             }
         }
 
-        _persistedPatternMask = pattern.CanonicalMask;
-        _progressLedger = adaptedLedger;
-        _persistedTotalChecked = adaptedTotal;
-        Interlocked.Exchange(ref _sessionChecked, 0);
+        Dictionary<string, ulong> outgoingLedger = new(_progressLedger, StringComparer.Ordinal);
+        ulong outgoingTotal = _persistedTotalChecked;
+        Dictionary<string, ulong> resolvedLedger = new(adaptedLedger, StringComparer.Ordinal);
+        ulong resolvedTotal = adaptedTotal;
+
         _stateStore.Update(s =>
         {
+            SyncBundleService.EnsureLegacyLedgerSeeded(s);
+            SyncBundleService.RecordProgressHistory(s, previousMask, outgoingLedger, outgoingTotal);
+
+            if (s.ProgressHistory.TryGetValue(pattern.CanonicalMask, out Dictionary<string, ulong>? savedHistory) &&
+                savedHistory is { Count: > 0 })
+            {
+                SyncBundleService.MergeLedgerMax(resolvedLedger, savedHistory);
+                resolvedTotal = Math.Max(resolvedTotal, SyncBundleService.SumLedger(resolvedLedger));
+            }
+
             s.LastPatternMask = pattern.CanonicalMask;
-            s.TotalCheckedCandidates = adaptedTotal;
-            s.ProgressLedger = new Dictionary<string, ulong>(adaptedLedger, StringComparer.Ordinal);
+            s.TotalCheckedCandidates = resolvedTotal;
+            s.ProgressLedger = new Dictionary<string, ulong>(resolvedLedger, StringComparer.Ordinal);
+            SyncBundleService.RecordProgressHistory(s, pattern.CanonicalMask, s.ProgressLedger, resolvedTotal);
         });
+
+        _persistedPatternMask = pattern.CanonicalMask;
+        _progressLedger = resolvedLedger;
+        _persistedTotalChecked = resolvedTotal;
+        Interlocked.Exchange(ref _sessionChecked, 0);
     }
 
     private async Task RunMultiGpuSessionAsync(

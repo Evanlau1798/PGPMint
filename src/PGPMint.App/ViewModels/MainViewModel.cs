@@ -108,8 +108,10 @@ public sealed class MatchedKeyItemViewModel
 public sealed partial class DraftTargetRowViewModel : ObservableObject
 {
     private readonly Action _onChanged;
+    private bool _syncingTokens;
 
     public LocalizationService Loc { get; }
+    public ObservableCollection<TargetTokenViewModel> Tokens { get; } = new();
 
     [ObservableProperty] private string _text;
 
@@ -120,6 +122,7 @@ public sealed partial class DraftTargetRowViewModel : ObservableObject
     [ObservableProperty] private bool _isEditable;
 
     public Visibility RemoveButtonVisibility => CanRemove ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TokenBarVisibility => Tokens.Any(t => t.IsCharClass) ? Visibility.Visible : Visibility.Collapsed;
 
     public DraftTargetRowViewModel(
         string text,
@@ -133,9 +136,139 @@ public sealed partial class DraftTargetRowViewModel : ObservableObject
         _isEditable = isEditable;
         Loc = loc;
         _onChanged = onChanged;
+        Tokens.CollectionChanged += OnTokensCollectionChanged;
+        RebuildTokensFromText(text);
     }
 
-    partial void OnTextChanged(string value) => _onChanged();
+    partial void OnTextChanged(string value)
+    {
+        if (!_syncingTokens)
+        {
+            RebuildTokensFromText(value);
+        }
+        _onChanged();
+    }
+
+    public void InsertCharClassToken(string baseToken)
+    {
+        if (!IsEditable || string.IsNullOrWhiteSpace(baseToken))
+        {
+            return;
+        }
+
+        if (Tokens.Count > 0 &&
+            Tokens[^1].IsCharClass &&
+            string.Equals(Tokens[^1].BaseToken, baseToken, StringComparison.OrdinalIgnoreCase) &&
+            Tokens[^1].RepeatCount < 16)
+        {
+            Tokens[^1].IncrementRepeat();
+            return;
+        }
+
+        _syncingTokens = true;
+        try
+        {
+            Tokens.Add(new TargetTokenViewModel(TargetTokenKind.CharClass, baseToken, 1, OnTokenMutated));
+            SyncTextFromTokensCore();
+        }
+        finally
+        {
+            _syncingTokens = false;
+        }
+        OnPropertyChanged(nameof(TokenBarVisibility));
+        _onChanged();
+    }
+
+    public void RemoveToken(TargetTokenViewModel token)
+    {
+        if (!IsEditable)
+        {
+            return;
+        }
+
+        _syncingTokens = true;
+        try
+        {
+            if (Tokens.Remove(token))
+            {
+                SyncTextFromTokensCore();
+            }
+        }
+        finally
+        {
+            _syncingTokens = false;
+        }
+        OnPropertyChanged(nameof(TokenBarVisibility));
+        _onChanged();
+    }
+
+    private void OnTokensCollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_syncingTokens)
+        {
+            return;
+        }
+
+        // Fires on WinUI ListView drag-and-drop reorder (Remove + Add or Move).
+        _syncingTokens = true;
+        try
+        {
+            SyncTextFromTokensCore();
+        }
+        finally
+        {
+            _syncingTokens = false;
+        }
+        OnPropertyChanged(nameof(TokenBarVisibility));
+        _onChanged();
+    }
+
+    private void OnTokenMutated()
+    {
+        if (_syncingTokens)
+        {
+            return;
+        }
+
+        _syncingTokens = true;
+        try
+        {
+            SyncTextFromTokensCore();
+        }
+        finally
+        {
+            _syncingTokens = false;
+        }
+        OnPropertyChanged(nameof(TokenBarVisibility));
+        _onChanged();
+    }
+
+    private void SyncTextFromTokensCore()
+    {
+        string serialized = TargetTokenViewModel.Serialize(Tokens);
+        if (!string.Equals(Text, serialized, StringComparison.Ordinal))
+        {
+            Text = serialized;
+        }
+    }
+
+    private void RebuildTokensFromText(string? raw)
+    {
+        _syncingTokens = true;
+        try
+        {
+            Tokens.Clear();
+            foreach ((TargetTokenKind kind, string baseTok, int repeat) in TargetTokenViewModel.Tokenize(raw))
+            {
+                Tokens.Add(new TargetTokenViewModel(kind, baseTok, repeat, OnTokenMutated));
+            }
+        }
+        finally
+        {
+            _syncingTokens = false;
+        }
+        OnPropertyChanged(nameof(TokenBarVisibility));
+    }
 }
 
 public sealed partial class MainViewModel : ObservableObject, IDisposable

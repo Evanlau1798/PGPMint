@@ -42,7 +42,8 @@ internal sealed record SyncBundleEnvelope(
     bool HasEncryptedKeys,
     int KeyCount,
     string? KdfSaltBase64,
-    string? EncryptedKeysPayloadBase64);
+    string? EncryptedKeysPayloadBase64,
+    Dictionary<string, Dictionary<string, ulong>>? ProgressHistory = null);
 
 internal sealed record SyncBundleKeyEntry(
     string Fingerprint,
@@ -90,9 +91,116 @@ public static class SyncBundleService
     {
         ArgumentNullException.ThrowIfNull(state);
         state.ProgressLedger ??= new Dictionary<string, ulong>(StringComparer.Ordinal);
+        state.ProgressHistory ??= new Dictionary<string, Dictionary<string, ulong>>(StringComparer.Ordinal);
         if (state.TotalCheckedCandidates > 0 && state.ProgressLedger.Count == 0)
         {
             state.ProgressLedger["legacy"] = state.TotalCheckedCandidates;
+        }
+    }
+
+    internal static void RecordProgressHistory(
+        AppPersistedState state,
+        string? patternMask,
+        IReadOnlyDictionary<string, ulong>? ledger,
+        ulong fallbackTotal = 0UL)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        state.ProgressHistory ??= new Dictionary<string, Dictionary<string, ulong>>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(patternMask))
+        {
+            return;
+        }
+
+        bool hasLedger = ledger is { Count: > 0 };
+        if (!hasLedger && fallbackTotal == 0UL)
+        {
+            return;
+        }
+
+        if (!state.ProgressHistory.TryGetValue(patternMask, out Dictionary<string, ulong>? existing) || existing is null)
+        {
+            existing = new Dictionary<string, ulong>(StringComparer.Ordinal);
+            state.ProgressHistory[patternMask] = existing;
+        }
+
+        if (hasLedger)
+        {
+            MergeLedgerMax(existing, ledger!);
+        }
+        else if (fallbackTotal > existing.GetValueOrDefault("legacy"))
+        {
+            existing["legacy"] = fallbackTotal;
+        }
+    }
+
+    internal static void MergeLedgerMax(
+        Dictionary<string, ulong> target,
+        IReadOnlyDictionary<string, ulong> incoming)
+    {
+        foreach ((string sessionId, ulong count) in incoming)
+        {
+            if (string.IsNullOrWhiteSpace(sessionId) || count == 0UL)
+            {
+                continue;
+            }
+
+            if (count > target.GetValueOrDefault(sessionId))
+            {
+                target[sessionId] = count;
+            }
+        }
+    }
+
+    internal static Dictionary<string, Dictionary<string, ulong>> CloneProgressHistory(
+        IReadOnlyDictionary<string, Dictionary<string, ulong>>? source)
+    {
+        var copy = new Dictionary<string, Dictionary<string, ulong>>(StringComparer.Ordinal);
+        if (source is null)
+        {
+            return copy;
+        }
+
+        foreach ((string mask, Dictionary<string, ulong>? ledger) in source)
+        {
+            if (string.IsNullOrWhiteSpace(mask) || ledger is null || ledger.Count == 0)
+            {
+                continue;
+            }
+
+            var inner = new Dictionary<string, ulong>(StringComparer.Ordinal);
+            MergeLedgerMax(inner, ledger);
+            if (inner.Count > 0)
+            {
+                copy[mask] = inner;
+            }
+        }
+
+        return copy;
+    }
+
+    private static void MergeProgressHistory(
+        Dictionary<string, Dictionary<string, ulong>> targetHistory,
+        IReadOnlyDictionary<string, Dictionary<string, ulong>>? incomingHistory)
+    {
+        if (incomingHistory is null)
+        {
+            return;
+        }
+
+        foreach ((string mask, Dictionary<string, ulong>? incomingLedger) in incomingHistory)
+        {
+            if (string.IsNullOrWhiteSpace(mask) || incomingLedger is null || incomingLedger.Count == 0)
+            {
+                continue;
+            }
+
+            if (!targetHistory.TryGetValue(mask, out Dictionary<string, ulong>? existing) || existing is null)
+            {
+                existing = new Dictionary<string, ulong>(StringComparer.Ordinal);
+                targetHistory[mask] = existing;
+            }
+
+            MergeLedgerMax(existing, incomingLedger);
         }
     }
 
@@ -198,6 +306,17 @@ public static class SyncBundleService
             }
         }
 
+        Dictionary<string, Dictionary<string, ulong>> historyCopy = CloneProgressHistory(state.ProgressHistory);
+        if (!string.IsNullOrWhiteSpace(patternMask) && ledgerCopy.Count > 0)
+        {
+            if (!historyCopy.TryGetValue(patternMask, out Dictionary<string, ulong>? activeHistory) || activeHistory is null)
+            {
+                activeHistory = new Dictionary<string, ulong>(StringComparer.Ordinal);
+                historyCopy[patternMask] = activeHistory;
+            }
+            MergeLedgerMax(activeHistory, ledgerCopy);
+        }
+
         var envelope = new SyncBundleEnvelope(
             CurrentVersion,
             DateTimeOffset.UtcNow,
@@ -208,7 +327,8 @@ public static class SyncBundleService
             hasEncryptedKeys,
             exportedKeysCount,
             saltB64,
-            encryptedPayloadB64);
+            encryptedPayloadB64,
+            historyCopy.Count > 0 ? historyCopy : null);
 
         string json = JsonSerializer.Serialize(envelope, StorageJsonContext.Default.SyncBundleEnvelope);
         AtomicFileStore.WriteTextAtomic(fullOutputPath, json);
@@ -342,6 +462,15 @@ public static class SyncBundleService
         {
             EnsureLegacyLedgerSeeded(s);
             ulong beforeTotal = Math.Max(s.TotalCheckedCandidates, SumLedger(s.ProgressLedger));
+            RecordProgressHistory(s, s.LastPatternMask, s.ProgressLedger, beforeTotal);
+
+            // Always merge all historical progress entries carried by the bundle.
+            MergeProgressHistory(s.ProgressHistory, env.ProgressHistory);
+            Dictionary<string, ulong> bundlePrimaryLedger = env.ProgressLedger.Count > 0
+                ? env.ProgressLedger
+                : (env.TotalCheckedCandidates > 0
+                    ? new Dictionary<string, ulong>(StringComparer.Ordinal) { ["legacy"] = env.TotalCheckedCandidates }
+                    : new Dictionary<string, ulong>(StringComparer.Ordinal));
 
             KeyIdPattern? localPattern = TryResolvePattern(s.LastPatternMask, s.TargetInput);
             KeyIdPattern? bundlePattern = TryResolvePattern(env.PatternMask, env.TargetInput);
@@ -368,8 +497,31 @@ public static class SyncBundleService
                 compatible = exactMaskMatch;
             }
 
+            if (!isAdapted)
+            {
+                RecordProgressHistory(s, env.PatternMask, bundlePrimaryLedger, env.TotalCheckedCandidates);
+            }
+
             if (!compatible)
             {
+                // Even if the bundle's active target differs, its ProgressHistory may contain higher progress for our active target.
+                if (!string.IsNullOrEmpty(s.LastPatternMask) &&
+                    s.ProgressHistory.TryGetValue(s.LastPatternMask, out Dictionary<string, ulong>? historyMatch) &&
+                    historyMatch is { Count: > 0 })
+                {
+                    ulong historySum = SumLedger(historyMatch);
+                    if (historySum > beforeTotal)
+                    {
+                        MergeLedgerMax(s.ProgressLedger, historyMatch);
+                        newTotal = Math.Max(beforeTotal, SumLedger(s.ProgressLedger));
+                        s.TotalCheckedCandidates = newTotal;
+                        addedCandidates = newTotal - beforeTotal;
+                        finalMask = s.LastPatternMask;
+                        patternMismatch = false;
+                        return;
+                    }
+                }
+
                 patternMismatch = true;
                 newTotal = beforeTotal;
                 finalMask = s.LastPatternMask ?? string.Empty;
@@ -385,14 +537,8 @@ public static class SyncBundleService
                 }
             }
 
-            Dictionary<string, ulong> incoming = env.ProgressLedger.Count > 0
-                ? env.ProgressLedger
-                : (env.TotalCheckedCandidates > 0
-                    ? new Dictionary<string, ulong>(StringComparer.Ordinal) { ["legacy"] = env.TotalCheckedCandidates }
-                    : new Dictionary<string, ulong>(StringComparer.Ordinal));
-
             string sourceScopeKey = bundlePattern?.CanonicalMask ?? env.PatternMask;
-            foreach ((string sessionId, ulong rawCount) in incoming)
+            foreach ((string sessionId, ulong rawCount) in bundlePrimaryLedger)
             {
                 ulong effectiveCount = isAdapted
                     ? KeyIdPattern.ScaleCandidateCount(rawCount, adaptationScale)
@@ -408,9 +554,18 @@ public static class SyncBundleService
                 }
             }
 
+            if (!isAdapted &&
+                !string.IsNullOrEmpty(s.LastPatternMask) &&
+                s.ProgressHistory.TryGetValue(s.LastPatternMask, out Dictionary<string, ulong>? activeHistoryMatch) &&
+                activeHistoryMatch is { Count: > 0 })
+            {
+                MergeLedgerMax(s.ProgressLedger, activeHistoryMatch);
+            }
+
             ulong ledgerSum = SumLedger(s.ProgressLedger);
             newTotal = Math.Max(beforeTotal, ledgerSum);
             s.TotalCheckedCandidates = newTotal;
+            RecordProgressHistory(s, s.LastPatternMask, s.ProgressLedger, newTotal);
             addedCandidates = newTotal >= beforeTotal ? newTotal - beforeTotal : 0UL;
             finalMask = s.LastPatternMask ?? string.Empty;
         });
@@ -450,7 +605,10 @@ public static class SyncBundleService
             TargetInput = env.TargetInput ?? string.Empty,
             ProgressLedger = env.ProgressLedger is not null
                 ? new Dictionary<string, ulong>(env.ProgressLedger, StringComparer.Ordinal)
-                : new Dictionary<string, ulong>(StringComparer.Ordinal)
+                : new Dictionary<string, ulong>(StringComparer.Ordinal),
+            ProgressHistory = env.ProgressHistory is not null
+                ? CloneProgressHistory(env.ProgressHistory)
+                : null
         };
     }
 
