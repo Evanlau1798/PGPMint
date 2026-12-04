@@ -180,10 +180,10 @@ jobs:
       - name: Smoke test the packaged CLI and record diagnostics
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            packaged_cli="$PACKAGE_SCRATCH/dist/PGPMint-cli-$PACKAGE_TAG-$BUILD_RID.exe"
+            packaged_cli="$PACKAGE_SCRATCH/dist/PGPMint-cli-$BUILD_RID.exe"
           else
             pkg_name="${BUILD_RID/#osx-/macos-}"
-            packaged_cli="$PACKAGE_SCRATCH/$BUILD_RID/PGPMint-$PACKAGE_TAG-$pkg_name/cli/pgpmint"
+            packaged_cli="$PACKAGE_SCRATCH/$BUILD_RID/PGPMint-$pkg_name/cli/pgpmint"
           fi
           python .github/scripts/ci.py inventory --platform "$BUILD_PLATFORM" \
             --packaged-cli "$packaged_cli"

@@ -195,7 +195,7 @@ def instructions(folder, rid, tag):
     windows = rid.startswith("win-")
     mac = rid.startswith("osx-")
     platform_name = release_platform_name(rid)
-    command = f".\\PGPMint-cli-{tag}-{platform_name}.exe" if windows else "./cli/pgpmint"
+    command = f".\\PGPMint-cli-{platform_name}.exe" if windows else "./cli/pgpmint"
     backends = ["vulkan", "opencl"] + (["metal"] if mac else [])
     lines = [f"PGPMint {tag} / {platform_name}", "", "HARDWARE GPU ACCEPTANCE: NOT VERIFIED.",
              "HardwareGpu tests are excluded on hosted CI. devices is inventory, never a GPU pass.",
@@ -222,7 +222,7 @@ def instructions(folder, rid, tag):
                   "Ad-hoc signed only. No Developer ID signature; NOT NOTARIZED.",
                   "Gatekeeper may require a user-approved Open action in System Settings."]
     elif windows:
-        lines += ["", "GUI: use the separately supplied standalone PGPMint-*.exe (WinUI)."]
+        lines += ["", f"GUI: use the separately supplied standalone PGPMint-{platform_name}.exe (WinUI)."]
     else:
         lines += ["", "GUI: ./desktop/PGPMint.Desktop (requires a graphical session).",
                   "Ubuntu 24.04 runtime libraries: libx11-6 libice6 libsm6 libfontconfig1",
@@ -246,21 +246,21 @@ def package(rid, tag, scratch, platform):
     dist = scratch / "dist"
     dist.mkdir(parents=True, exist_ok=True)
     platform_name = release_platform_name(rid)
-    stage = work / f"PGPMint-{tag}-{platform_name}"
+    stage = work / f"PGPMint-{platform_name}"
     stage.mkdir()
     artifacts = []
     if rid.startswith("win-"):
         cli_work = work / "cli"
         publish("PGPMint.Cli", cli_work, rid, platform, tag, single=True, trimmed=False)
         cli_exe = single_executable(cli_work, "pgpmint.exe")
-        cli_output = dist / f"PGPMint-cli-{tag}-{platform_name}.exe"
+        cli_output = dist / f"PGPMint-cli-{platform_name}.exe"
         shutil.copy2(cli_exe, cli_output)
         artifacts.append(cli_output)
 
         winui = work / "winui"
         publish("PGPMint.App", winui, rid, platform, tag, single=True, trimmed=True)
         exe = single_executable(winui, "PGPMint.exe")
-        output = dist / f"PGPMint-{tag}-{platform_name}.exe"
+        output = dist / f"PGPMint-{platform_name}.exe"
         shutil.copy2(exe, output)
         artifacts.append(output)
     else:

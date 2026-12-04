@@ -200,14 +200,14 @@ class PackagingTests(unittest.TestCase):
                 dist = self.root / rid / "dist"
                 manifest = dist / f"SHA256SUMS-{platform_name}.txt"
                 self.assertTrue(manifest.is_file())
-                self.assertFalse(any("osx-" in p.name or p.name.startswith("TESTING-") or p.suffix == ".zip" for p in dist.iterdir()))
+                self.assertFalse(any("osx-" in p.name or "v1.2.3" in p.name or p.name.startswith("TESTING-") or p.suffix == ".zip" for p in dist.iterdir()))
                 if rid.startswith("win-"):
-                    self.assertTrue((dist / f"PGPMint-v1.2.3-{platform_name}.exe").is_file())
-                    self.assertTrue((dist / f"PGPMint-cli-v1.2.3-{platform_name}.exe").is_file())
+                    self.assertTrue((dist / f"PGPMint-{platform_name}.exe").is_file())
+                    self.assertTrue((dist / f"PGPMint-cli-{platform_name}.exe").is_file())
                 else:
                     self.assertTrue((stage / "TESTING.txt").is_file())
                     self.assertIn("NOT VERIFIED", (stage / "TESTING.txt").read_text())
-                    self.assertTrue((dist / f"PGPMint-v1.2.3-{platform_name}.tar.gz").is_file())
+                    self.assertTrue((dist / f"PGPMint-{platform_name}.tar.gz").is_file())
                     if rid.startswith("osx-"):
                         self.assertTrue((stage / "desktop/PGPMint.app/Contents/MacOS/PGPMint").is_file())
                         self.assertTrue((stage / "desktop/PGPMint.app/Contents/Resources/AppIcon.icns").is_file())
