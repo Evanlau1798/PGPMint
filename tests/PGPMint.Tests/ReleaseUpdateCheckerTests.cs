@@ -123,6 +123,25 @@ public sealed class ReleaseUpdateCheckerTests
     }
 
     [Fact]
+    public async Task CheckAsyncFailsImmediatelyOnInvalidCurrentVersion()
+    {
+        bool invoked = false;
+        using var handler = new StubHandler(_ =>
+        {
+            invoked = true;
+            var resp = new HttpResponseMessage(HttpStatusCode.Found);
+            resp.Headers.Location = new Uri("https://github.com/Evanlau1798/PGPMint/releases/tag/v1.5.0");
+            return resp;
+        });
+
+        var checker = new ReleaseUpdateChecker(handler);
+        ReleaseUpdateCheckResult result = await checker.CheckAsync("not-a-version");
+
+        Assert.Equal(ReleaseUpdateStatus.Failed, result.Status);
+        Assert.False(invoked);
+    }
+
+    [Fact]
     public void LegacyStateJsonDefaultsCheckForUpdatesOnStartupToTrue()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "pgpmint-update-state-" + Guid.NewGuid().ToString("N"));

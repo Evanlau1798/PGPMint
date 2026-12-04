@@ -87,9 +87,7 @@ extension AppModel {
             }
             if !startupUpdateChecked && checkForUpdatesOnStartup {
                 startupUpdateChecked = true
-                Task { [weak self] in
-                    await self?.checkForUpdates(manual: false)
-                }
+                _ = beginUpdateCheckTask(manual: false)
             }
         } catch {
             isInitialized = true
@@ -519,13 +517,18 @@ extension AppModel {
     }
 
     public func checkForUpdates(manual: Bool) async {
+        let task = beginUpdateCheckTask(manual: manual)
+        await task.value
+    }
+
+    @discardableResult
+    internal func beginUpdateCheckTask(manual: Bool) -> Task<Void, Never> {
         if let existing = updateCheckTask {
             if manual {
                 lastUpdateWasManual = true
                 updateStatusText = loc.text("UpdateChecking")
             }
-            await existing.value
-            return
+            return existing
         }
 
         let task = Task { [weak self] in
@@ -545,9 +548,11 @@ extension AppModel {
                     params: CheckForUpdatesPayload(currentVersion: self.appVersion),
                     as: HostUpdateCheckDto.self
                 )
+                guard !Task.isCancelled else { return }
                 self.lastUpdateResult = result
                 self.applyUpdateCheckResult(result, manual: self.lastUpdateWasManual)
             } catch {
+                guard !Task.isCancelled else { return }
                 self.lastUpdateResult = HostUpdateCheckDto(
                     status: "Failed",
                     currentVersion: self.appVersion,
@@ -563,7 +568,7 @@ extension AppModel {
             }
         }
         updateCheckTask = task
-        await task.value
+        return task
     }
 
     public func dismissUpdateBanner() {
@@ -666,11 +671,11 @@ extension AppModel {
     }
 
     internal func applyStatus(_ status: HostStatusSnapshot) {
-        if let bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-           !bundleVersion.isEmpty {
-            appVersion = bundleVersion
-        } else if !status.appVersion.isEmpty {
+        if !status.appVersion.isEmpty {
             appVersion = status.appVersion
+        } else if let bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                  !bundleVersion.isEmpty {
+            appVersion = bundleVersion
         }
         dataDirectory = status.dataDirectory
         isUnlocked = status.isUnlocked

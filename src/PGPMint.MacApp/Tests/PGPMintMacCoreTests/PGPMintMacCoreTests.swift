@@ -210,6 +210,7 @@ struct PGPMintMacCoreTests {
         #expect(AppModel.isSafeExternalUrl(AppModel.repositoryUrlString))
         #expect(AppModel.isSafeExternalUrl(AppModel.authorXUrlString))
         #expect(AppModel.isSafeExternalUrl("https://github.com/Evanlau1798/PGPMint/releases/tag/v1.5.0"))
+        #expect(!AppModel.isSafeExternalUrl("https://github.com/Evanlau1798/PGPMint/releases/../../other/repo"))
         #expect(!AppModel.isSafeExternalUrl("https://evil.example/PGPMint/releases/tag/v1.5.0"))
 
         await model.checkForUpdates(manual: true)

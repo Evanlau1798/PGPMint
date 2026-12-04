@@ -58,6 +58,8 @@ public sealed class ReleaseUpdateChecker
 
         return uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+            && uri.IsDefaultPort
+            && string.IsNullOrEmpty(uri.UserInfo)
             && uri.AbsoluteUri.StartsWith(AllowedReleaseUrlPrefix, StringComparison.Ordinal);
     }
 
@@ -65,18 +67,18 @@ public sealed class ReleaseUpdateChecker
         string? currentVersion = null,
         CancellationToken cancellationToken = default)
     {
-        string normalizedCurrent = AppVersion.NormalizeRawVersion(
-            string.IsNullOrWhiteSpace(currentVersion) ? AppVersion.Current : currentVersion);
-
-        if (!AppVersion.TryParseSemVer(normalizedCurrent, out SemVer currentSemVer))
+        string candidate = string.IsNullOrWhiteSpace(currentVersion) ? AppVersion.Current : currentVersion.Trim();
+        if (!AppVersion.TryParseSemVer(candidate, out SemVer currentSemVer))
         {
             return new ReleaseUpdateCheckResult(
                 ReleaseUpdateStatus.Failed,
-                normalizedCurrent,
+                candidate,
                 null,
                 null,
                 "Invalid current application version.");
         }
+
+        string normalizedCurrent = currentSemVer.Normalized;
 
         HttpClient client = _customClient ?? SharedClient.Value;
 

@@ -235,9 +235,14 @@ public sealed partial class SettingsWindow : Window
         bool hasStatus = !string.IsNullOrWhiteSpace(ViewModel.UpdateStatusText) || ViewModel.IsUpdateAvailable;
         UpdateStatusRow.Visibility = hasStatus ? Visibility.Visible : Visibility.Collapsed;
         OpenUpdateReleaseButton.Visibility = ViewModel.IsUpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
-        UpdateStatusText.Foreground = ViewModel.IsUpdateAvailable
-            ? new SolidColorBrush(Color.FromArgb(255, 16, 185, 129))
-            : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        if (ViewModel.IsUpdateAvailable)
+        {
+            UpdateStatusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+        }
+        else
+        {
+            UpdateStatusText.ClearValue(TextBlock.ForegroundProperty);
+        }
 
         ApplyFrameValidationVisual(SettingsInputFrame, ViewModel.HasDraftError);
         SyncLanguageCombo();
@@ -620,7 +625,17 @@ public sealed partial class SettingsWindow : Window
 
     private async void OnCheckForUpdatesClick(object sender, RoutedEventArgs e)
     {
-        await ViewModel.CheckForUpdatesAsync(isManual: true);
+        try
+        {
+            await ViewModel.CheckForUpdatesAsync(isManual: true);
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosed)
+            {
+                ViewModel.ReportError(ex.Message);
+            }
+        }
     }
 
     private void OnOpenUpdateReleaseClick(object sender, RoutedEventArgs e)

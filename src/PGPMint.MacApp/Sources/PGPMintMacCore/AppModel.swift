@@ -80,7 +80,7 @@ public final class AppModel {
     public var draftMinCreationDate = ""
     public var draftMaxCreationDate = ""
 
-    public var appVersion = "1.4.1"
+    public var appVersion = "1.5.0"
     public var isCheckingForUpdates = false
     public var isUpdateAvailable = false
     public var isUpdateBannerVisible = false
@@ -135,12 +135,16 @@ public final class AppModel {
     public static func isSafeExternalUrl(_ urlString: String?) -> Bool {
         guard let raw = urlString, !raw.isEmpty, let url = URL(string: raw),
               url.scheme?.lowercased() == "https",
+              url.port == nil,
+              url.user == nil,
+              url.password == nil,
               let host = url.host?.lowercased() else {
             return false
         }
-        if raw == repositoryUrlString && host == "github.com" { return true }
-        if raw == authorXUrlString && host == "x.com" { return true }
-        return host == "github.com" && raw.hasPrefix(allowedReleasePrefix)
+        let normalized = url.standardized.absoluteString
+        if normalized == repositoryUrlString && host == "github.com" { return true }
+        if normalized == authorXUrlString && host == "x.com" { return true }
+        return host == "github.com" && normalized.hasPrefix(allowedReleasePrefix)
     }
 
     public var hasMeasuredBaseline: Bool {

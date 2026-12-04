@@ -498,7 +498,6 @@ public sealed class UiTests
     public async Task SettingsShowsVersionLinksAndUpdateCheckBannerFlow()
     {
         string directory = Path.Combine(Path.GetTempPath(), $"pgpmint-ui-update-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
         try
         {
             using var handler = new StubHttpHandler(_ =>

@@ -763,7 +763,7 @@ public sealed partial class SettingsWindow : Window
         {
             UpdateStatusRow.IsVisible = true;
             UpdateStatusText.Text = _strings["UpdateChecking"];
-            UpdateStatusText.Foreground = (IBrush?)Application.Current?.FindResource("TextSecondaryBrush") ?? Brushes.Gray;
+            UpdateStatusText.ClearValue(TextBlock.ForegroundProperty);
             OpenUpdateReleaseButton.IsVisible = false;
             return;
         }
@@ -781,7 +781,7 @@ public sealed partial class SettingsWindow : Window
         }
 
         OpenUpdateReleaseButton.IsVisible = false;
-        UpdateStatusText.Foreground = (IBrush?)Application.Current?.FindResource("TextSecondaryBrush") ?? Brushes.Gray;
+        UpdateStatusText.ClearValue(TextBlock.ForegroundProperty);
         if (result is { Status: ReleaseUpdateStatus.UpToDate } && _session.LastUpdateCheckWasManual)
         {
             UpdateStatusRow.IsVisible = true;
@@ -802,13 +802,22 @@ public sealed partial class SettingsWindow : Window
     private void OnCheckUpdatesOnStartupChanged(object? sender, RoutedEventArgs e)
     {
         if (_syncing) return;
-        bool enabled = CheckUpdatesOnStartupCheckBox.IsChecked == true;
-        _session.StateStore.Update(s => s.CheckForUpdatesOnStartup = enabled);
+        try
+        {
+            bool enabled = CheckUpdatesOnStartupCheckBox.IsChecked == true;
+            _session.StateStore.Update(s => s.CheckForUpdatesOnStartup = enabled);
+            ClearError();
+        }
+        catch { ShowError(_strings["OperationFailed"]); }
     }
 
     private async void OnCheckForUpdatesClick(object? sender, RoutedEventArgs e)
     {
-        await _session.CheckForUpdatesAsync(isManual: true);
+        try
+        {
+            await _session.CheckForUpdatesAsync(isManual: true);
+        }
+        catch { ShowError(_strings["OperationFailed"]); }
     }
 
     private void OnOpenUpdateReleaseClick(object? sender, RoutedEventArgs e)

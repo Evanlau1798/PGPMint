@@ -8,10 +8,13 @@ namespace PGPMint.Host;
 public sealed class HostServer(HostSession session, TextReader input, TextWriter output)
 {
     private readonly object _writeLock = new();
+    private CancellationTokenSource? _shutdownCts;
     private bool _shutdownRequested;
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _shutdownCts = linkedCts;
         session.TelemetryEmitted += OnTelemetry;
         session.MatchFoundEmitted += OnMatchFound;
         session.MilestoneFoundEmitted += OnMilestoneFound;
@@ -38,11 +41,13 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
 
-                await HandleLineAsync(line).ConfigureAwait(false);
+                await HandleLineAsync(line, linkedCts.Token).ConfigureAwait(false);
             }
         }
         finally
         {
+            try { linkedCts.Cancel(); } catch { }
+            _shutdownCts = null;
             session.TelemetryEmitted -= OnTelemetry;
             session.MatchFoundEmitted -= OnMatchFound;
             session.MilestoneFoundEmitted -= OnMilestoneFound;
@@ -50,7 +55,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
         }
     }
 
-    private async Task HandleLineAsync(string line)
+    private async Task HandleLineAsync(string line, CancellationToken serverToken)
     {
         HostRequest? request;
         try
@@ -68,6 +73,13 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             return;
         }
 
+        // Dispatch checkForUpdates off the sequential stdin loop so slow/blocked networks never stall interactive RPC or shutdown.
+        if (string.Equals(request.Method, "checkForUpdates", StringComparison.Ordinal))
+        {
+            _ = HandleCheckForUpdatesAsync(request, serverToken);
+            return;
+        }
+
         try
         {
             object? result = await DispatchAsync(request).ConfigureAwait(false);
@@ -76,6 +88,27 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
         catch (UnknownMethodException ex)
         {
             WriteResponse(new HostResponse("response", request.Id, false, ErrorCode: "unknown_method", Error: ex.Message));
+        }
+        catch (Exception ex)
+        {
+            string code = ClassifyError(ex, request.Method);
+            WriteResponse(new HostResponse("response", request.Id, false, ErrorCode: code, Error: ex.Message));
+        }
+    }
+
+    private async Task HandleCheckForUpdatesAsync(HostRequest request, CancellationToken serverToken)
+    {
+        try
+        {
+            CheckForUpdatesParams? p = request.Params.HasValue && request.Params.Value.ValueKind != JsonValueKind.Null
+                ? DeserializeParams(request.Params, HostJsonContext.Default.CheckForUpdatesParams)
+                : null;
+            HostUpdateCheckDto result = await session.CheckForUpdatesAsync(p?.CurrentVersion, serverToken).ConfigureAwait(false);
+            WriteResponse(new HostResponse("response", request.Id, true, Result: result));
+        }
+        catch (OperationCanceledException) when (serverToken.IsCancellationRequested)
+        {
+            // Host is shutting down; suppress response to avoid writing to closed stdout.
         }
         catch (Exception ex)
         {
@@ -174,14 +207,6 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             case "clearMilestones":
                 return session.ClearMilestones();
 
-            case "checkForUpdates":
-            {
-                CheckForUpdatesParams? p = request.Params.HasValue && request.Params.Value.ValueKind != JsonValueKind.Null
-                    ? DeserializeParams(request.Params, HostJsonContext.Default.CheckForUpdatesParams)
-                    : null;
-                return await session.CheckForUpdatesAsync(p?.CurrentVersion).ConfigureAwait(false);
-            }
-
             case "inspectSyncBundle":
             {
                 InspectSyncBundleParams p = DeserializeParams(request.Params, HostJsonContext.Default.InspectSyncBundleParams);
@@ -203,6 +228,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             case "shutdown":
             {
                 _shutdownRequested = true;
+                try { _shutdownCts?.Cancel(); } catch { }
                 await session.StopAsync().ConfigureAwait(false);
                 return session.GetStatus();
             }
@@ -252,8 +278,15 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
 
     private void WriteResponse(HostResponse response)
     {
-        string json = JsonSerializer.Serialize(response, HostJsonContext.Default.HostResponse);
-        WriteLine(json);
+        try
+        {
+            string json = JsonSerializer.Serialize(response, HostJsonContext.Default.HostResponse);
+            WriteLine(json);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Parent disconnected stdout during background response delivery.
+        }
     }
 
     private void WriteEvent(HostEvent evt)
