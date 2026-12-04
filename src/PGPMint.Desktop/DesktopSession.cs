@@ -1,13 +1,21 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using PGPMint.Core;
 using PGPMint.Core.Crypto;
 using PGPMint.Core.Gpu;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Updates;
 
 namespace PGPMint.Desktop;
 
-public sealed class DesktopSession(IGpuBackend backend, string directory, IVaultSecretStore? automaticSecrets = null) : IAsyncDisposable
+public sealed class DesktopSession(
+    IGpuBackend backend,
+    string directory,
+    IVaultSecretStore? automaticSecrets = null,
+    ReleaseUpdateChecker? updateChecker = null,
+    bool enableStartupUpdateCheck = false) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private VaultSession? _lease;
@@ -19,6 +27,72 @@ public sealed class DesktopSession(IGpuBackend backend, string directory, IVault
     public IReadOnlyList<string> GpuDiagnostics => backend is PortableGpuBackend portable ? portable.Diagnostics : [];
 
     public bool SupportsAutomaticUnlock => automaticSecrets is not null;
+    public bool EnableStartupUpdateCheck { get; } = enableStartupUpdateCheck;
+    public bool IsCheckingForUpdates { get; private set; }
+    public bool LastUpdateCheckWasManual { get; private set; }
+    public bool IsUpdateBannerDismissed { get; private set; }
+    public ReleaseUpdateCheckResult? LastUpdateResult { get; private set; }
+
+    public event Action? UpdateStateChanged;
+
+    public async Task<ReleaseUpdateCheckResult?> CheckForUpdatesAsync(bool isManual, CancellationToken cancellationToken = default)
+    {
+        if (IsCheckingForUpdates)
+        {
+            return LastUpdateResult;
+        }
+
+        IsCheckingForUpdates = true;
+        LastUpdateCheckWasManual = isManual;
+        UpdateStateChanged?.Invoke();
+        try
+        {
+            ReleaseUpdateChecker checker = updateChecker ?? new ReleaseUpdateChecker();
+            ReleaseUpdateCheckResult result = await checker.CheckAsync(AppVersion.Current, cancellationToken).ConfigureAwait(false);
+            LastUpdateResult = result;
+            if (result.Status == ReleaseUpdateStatus.UpdateAvailable)
+            {
+                IsUpdateBannerDismissed = false;
+            }
+            return result;
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
+            UpdateStateChanged?.Invoke();
+        }
+    }
+
+    public void DismissUpdateBanner()
+    {
+        IsUpdateBannerDismissed = true;
+        UpdateStateChanged?.Invoke();
+    }
+
+    public static void OpenApprovedExternalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        bool allowed = string.Equals(url, ReleaseUpdateChecker.RepositoryUrl, StringComparison.Ordinal)
+            || string.Equals(url, ReleaseUpdateChecker.AuthorXUrl, StringComparison.Ordinal)
+            || ReleaseUpdateChecker.IsSafeReleaseUrl(url);
+        if (!allowed)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell launch errors on restricted/headless environments
+        }
+    }
 
     public bool TryUnlockAutomatically()
     {

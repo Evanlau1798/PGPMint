@@ -135,6 +135,15 @@
     "AdvancedTimestampDesc": "Begrenzt den OpenPGP-Erstellungszeitstempel (UTC) auf einen Datumsbereich; leer lassen für kein Limit. Mindestens 7 Tage Abstand, nicht in der Zukunft. Beispiel: 2024-01-01 ~ 2024-12-31 für Schlüssel aus 2024.",
     "AdvancedThermalLimitDesc": "Drosselt die GPU-Last automatisch beim Erreichen dieses Temperaturlimits zum Schutz der Hardware; Aus deaktiviert die Drosselung. Beispiel: Bei 80°C wird über 80°C gedrosselt und nach Abkühlung wieder beschleunigt.",
     "TargetAdvancedDrawerTitle": "Erweiterte Zieloptionen",
-    "TargetAdvancedDrawerHint": "Zeichenklassen-Kurzbefehle & Erstellungszeitraum"
+    "TargetAdvancedDrawerHint": "Zeichenklassen-Kurzbefehle & Erstellungszeitraum",
+    "SettingCheckUpdatesOnStartup": "Beim Start nach Updates suchen",
+    "VersionFormat": "PGPMint v{0}",
+    "UpdateCheckButton": "Nach Updates suchen",
+    "UpdateChecking": "Wird geprüft...",
+    "UpdateUpToDate": "Auf dem neuesten Stand",
+    "UpdateAvailableFormat": "Update verfügbar: v{0}",
+    "UpdateOpenReleaseButton": "Release öffnen",
+    "UpdateCheckFailed": "Update-Prüfung fehlgeschlagen",
+    "UpdateDismissTooltip": "Schließen"
   }
 }

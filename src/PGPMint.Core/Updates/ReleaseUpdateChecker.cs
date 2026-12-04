@@ -21,6 +21,8 @@ public sealed class ReleaseUpdateChecker
 {
     public const string RepositoryOwner = "Evanlau1798";
     public const string RepositoryName = "PGPMint";
+    public const string RepositoryUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}";
+    public const string AuthorXUrl = "https://x.com/EvanLau1798";
     public const string LatestReleasePageUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/latest";
     public const string ReleaseTagUrlPrefix = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/tag/";
     private const string AllowedReleaseUrlPrefix = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/";

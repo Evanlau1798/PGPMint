@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -9,6 +10,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Updates;
 
 namespace PGPMint.Desktop;
 
@@ -28,7 +30,7 @@ public sealed partial class MainWindow : Window
     private PlatformServices? _platform;
     private SettingsWindow? _settingsWindow;
     private DispatcherTimer? _noticeTimer;
-    private bool _syncing, _busy, _ticking, _quitting, _allowClose, _closePending, _automaticUnlockAttempted;
+    private bool _syncing, _busy, _ticking, _quitting, _allowClose, _closePending, _automaticUnlockAttempted, _startupUpdateChecked;
     private long _lastRefresh;
     private string _renderedMatchKey = string.Empty, _errorText = string.Empty;
 
@@ -66,11 +68,17 @@ public sealed partial class MainWindow : Window
         ApplyTierTooltips();
         SyncStaticTexts();
         SyncViewVisibility();
+        RenderUpdateBanner();
 
+        _session.UpdateStateChanged += OnSessionUpdateStateChanged;
         _timer.Tick += async (_, _) => await TickAsync();
         Opened += OnWindowOpened;
         Closing += OnWindowClosing;
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            _session.UpdateStateChanged -= OnSessionUpdateStateChanged;
+        };
     }
 
     internal void AttachPlatform(PlatformServices platform)
@@ -90,6 +98,12 @@ public sealed partial class MainWindow : Window
             await RunAsync(async () => await TryAutomaticUnlockAsync());
         }
         else ForceRefresh();
+
+        if (!_startupUpdateChecked && _session.EnableStartupUpdateCheck && _session.StateStore.Load().CheckForUpdatesOnStartup)
+        {
+            _startupUpdateChecked = true;
+            _ = _session.CheckForUpdatesAsync(isManual: false);
+        }
     }
 
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -236,6 +250,39 @@ public sealed partial class MainWindow : Window
         NoMatchesText.Text = L("NoResults");
         ClearAllButton.Content = L("ClearAll");
         TrayHintText.Text = L("TraySpeedupGenericHint");
+        UpdateOpenReleaseButton.Content = L("UpdateOpenReleaseButton");
+        ToolTip.SetTip(UpdateDismissButton, L("UpdateDismissTooltip"));
+        AutomationProperties.SetName(UpdateDismissButton, L("UpdateDismissTooltip"));
+        RenderUpdateBanner();
+    }
+
+    private void OnSessionUpdateStateChanged() => Dispatcher.UIThread.Post(RenderUpdateBanner);
+
+    private void RenderUpdateBanner()
+    {
+        ReleaseUpdateCheckResult? result = _session.LastUpdateResult;
+        bool visible = result is { Status: ReleaseUpdateStatus.UpdateAvailable }
+            && !string.IsNullOrWhiteSpace(result.LatestVersion)
+            && ReleaseUpdateChecker.IsSafeReleaseUrl(result.ReleaseUrl)
+            && !_session.IsUpdateBannerDismissed;
+        UpdateBanner.IsVisible = visible;
+        if (visible)
+        {
+            UpdateBannerText.Text = string.Format(CultureInfo.InvariantCulture, L("UpdateAvailableFormat"), result!.LatestVersion);
+        }
+    }
+
+    private void OnOpenUpdateReleaseClick(object? sender, RoutedEventArgs e)
+    {
+        string url = ReleaseUpdateChecker.IsSafeReleaseUrl(_session.LastUpdateResult?.ReleaseUrl)
+            ? _session.LastUpdateResult!.ReleaseUrl!
+            : ReleaseUpdateChecker.LatestReleasePageUrl;
+        DesktopSession.OpenApprovedExternalUrl(url);
+    }
+
+    private void OnDismissUpdateBannerClick(object? sender, RoutedEventArgs e)
+    {
+        _session.DismissUpdateBanner();
     }
 
     private void ApplyTierTooltips()

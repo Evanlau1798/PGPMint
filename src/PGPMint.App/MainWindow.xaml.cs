@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private const int LogicalMinWidth = 380;
     private const int LogicalMinHeight = 436;
     private const int MilestoneCardExtraHeight = 92;
+    private const int UpdateBannerExtraHeight = 52;
     private const int MaxAutoStretchMatches = 5;
 
     private readonly TrayIconService _trayIcon;
@@ -42,6 +43,7 @@ public sealed partial class MainWindow : Window
     private bool _syncingLangCombo;
     private bool? _lastSizedSetupMode;
     private bool _lastSizedMilestoneVisible;
+    private bool _lastSizedUpdateBannerVisible;
     private int _lastSizedVisibleMatchRows = -1;
     private double _lastSetupDesiredClientHeight;
 
@@ -158,6 +160,7 @@ public sealed partial class MainWindow : Window
             or nameof(MainViewModel.DraftStructureMode)
             or nameof(MainViewModel.IsLadderActiveForPattern)
             or nameof(MainViewModel.HasActiveBestMilestone)
+            or nameof(MainViewModel.IsUpdateBannerVisible)
             or "")
         {
             UpdateVisualStates();
@@ -198,6 +201,7 @@ public sealed partial class MainWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
 
+        UpdateBanner.Visibility = ViewModel.IsUpdateBannerVisible ? Visibility.Visible : Visibility.Collapsed;
         ErrorBanner.Visibility = ViewModel.HasError ? Visibility.Visible : Visibility.Collapsed;
         NoMatchesEmptyPanel.Visibility = ViewModel.HasMatches ? Visibility.Collapsed : Visibility.Visible;
         MatchesContentGrid.Visibility = ViewModel.HasMatches ? Visibility.Visible : Visibility.Collapsed;
@@ -247,13 +251,16 @@ public sealed partial class MainWindow : Window
 
     private void ResizeSetupWindowToContent(double setupContentHeight)
     {
+        double updateExtra = UpdateBanner.Visibility == Visibility.Visible && UpdateBanner.ActualHeight > 0
+            ? UpdateBanner.ActualHeight + 10.0
+            : 0.0;
         double errorExtra = ErrorBanner.Visibility == Visibility.Visible && ErrorBanner.ActualHeight > 0
             ? ErrorBanner.ActualHeight + 12.0
             : 0.0;
 
         // Title bar (38) + Main Viewport top padding (6) + Setup card height + bottom padding (16)
         // keeps left, right, and bottom outer margins equal (16 DIP) matching the card's internal padding.
-        double desiredClientHeight = 38.0 + 6.0 + 16.0 + errorExtra + setupContentHeight;
+        double desiredClientHeight = 38.0 + 6.0 + 16.0 + updateExtra + errorExtra + setupContentHeight;
         if (_lastSizedSetupMode == true && Math.Abs(desiredClientHeight - _lastSetupDesiredClientHeight) <= 1.0)
         {
             return;
@@ -291,9 +298,11 @@ public sealed partial class MainWindow : Window
 
         int visibleRows = Math.Clamp(ViewModel.MatchesCount, 0, MaxAutoStretchMatches);
         bool milestoneVisible = MilestoneCard.Visibility == Visibility.Visible;
+        bool updateBannerVisible = UpdateBanner.Visibility == Visibility.Visible;
         if (_lastSizedSetupMode == false
             && _lastSizedVisibleMatchRows == visibleRows
-            && _lastSizedMilestoneVisible == milestoneVisible)
+            && _lastSizedMilestoneVisible == milestoneVisible
+            && _lastSizedUpdateBannerVisible == updateBannerVisible)
         {
             return;
         }
@@ -302,8 +311,11 @@ public sealed partial class MainWindow : Window
         _lastSizedSetupMode = false;
         _lastSizedVisibleMatchRows = visibleRows;
         _lastSizedMilestoneVisible = milestoneVisible;
+        _lastSizedUpdateBannerVisible = updateBannerVisible;
 
-        int baseHeight = LogicalBaseDashboardHeight + (milestoneVisible ? MilestoneCardExtraHeight : 0);
+        int baseHeight = LogicalBaseDashboardHeight
+            + (milestoneVisible ? MilestoneCardExtraHeight : 0)
+            + (updateBannerVisible ? UpdateBannerExtraHeight : 0);
         int targetLogicalHeight = visibleRows == 0
             ? baseHeight
             : baseHeight + 24 + (visibleRows * 38);
@@ -776,6 +788,16 @@ public sealed partial class MainWindow : Window
         string dir = Path.GetDirectoryName(secretPath) ?? ".";
         string stem = Path.GetFileNameWithoutExtension(secretPath);
         return Path.Combine(dir, $"{stem}.public.asc");
+    }
+
+    private void OnOpenUpdateReleaseClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.OpenUpdateReleasePage();
+    }
+
+    private void OnDismissUpdateBannerClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.DismissUpdateBanner();
     }
 
     [DllImport("user32.dll")]

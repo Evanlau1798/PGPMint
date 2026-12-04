@@ -5,8 +5,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using PGPMint.App.Services;
+using PGPMint.Core;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Updates;
 
 namespace PGPMint.App.ViewModels;
 
@@ -285,6 +287,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly DispatcherQueueTimer _smoothProgressTimer;
     private readonly SemaphoreSlim _settingsOpGate = new(1, 1);
+    private readonly ReleaseUpdateChecker _updateChecker = new();
+    private ReleaseUpdateCheckResult? _lastUpdateResult;
+    private bool _lastUpdateWasManual;
     private bool _suppressGpuToggleCallback;
     private bool _suppressLanguageCallback;
     private bool _suppressLadderCallback;
@@ -391,9 +396,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showTraySpeedupHint;
     [ObservableProperty] private bool _showMiniHudInTray = true;
     [ObservableProperty] private bool _startWithWindows;
+    [ObservableProperty] private bool _checkForUpdatesOnStartup = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckForUpdates))]
+    private bool _isCheckingForUpdates;
+    [ObservableProperty] private bool _isUpdateAvailable;
+    [ObservableProperty] private bool _isUpdateBannerVisible;
+    [ObservableProperty] private string _updateStatusText = string.Empty;
+    [ObservableProperty] private string _updateBannerText = string.Empty;
+    [ObservableProperty] private string? _updateReleaseUrl;
     [ObservableProperty] private string _selectedLanguageCode = LocalizationService.AutoLanguageCode;
     [ObservableProperty] private int _selectedMaxGpuTempLimitValue;
     [ObservableProperty] private string _transientNotice = string.Empty;
+
+    public string AppVersionText => Loc.FormatVersion(AppVersion.Current);
+    public bool CanCheckForUpdates => !IsCheckingForUpdates;
 
     public MainViewModel(
         MultiGpuCoordinator coordinator,
@@ -447,6 +464,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AutoPauseOnHit = persisted.AutoPauseOnHit;
         MinimizeToTrayOnClose = persisted.MinimizeToTrayOnClose;
         ShowMiniHudInTray = persisted.ShowMiniHudInTray;
+        CheckForUpdatesOnStartup = persisted.CheckForUpdatesOnStartup;
         _persistedTrayFullSpeedHps = Math.Max(0.0, persisted.TrayFullSpeedHps);
         StartWithWindows = StartupRegistryService.IsEnabled();
 
@@ -500,6 +518,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ValidateDraftTarget();
         ApplyTelemetry(_coordinator.LatestTelemetry);
         _miniHud.Configure(persisted.ShowMiniHudInTray, persisted.MiniHudX, persisted.MiniHudY);
+
+        if (CheckForUpdatesOnStartup)
+        {
+            _ = CheckForUpdatesAsync(isManual: false);
+        }
 
         if (!HasHardwareGpu)
         {
@@ -692,10 +715,127 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectedMaxGpuTempLimitValue));
     }
 
+    partial void OnCheckForUpdatesOnStartupChanged(bool value)
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        _stateStore.Update(s => s.CheckForUpdatesOnStartup = value);
+    }
+
+    public async Task CheckForUpdatesAsync(bool isManual)
+    {
+        if (IsCheckingForUpdates)
+        {
+            return;
+        }
+
+        IsCheckingForUpdates = true;
+        _lastUpdateWasManual = isManual;
+        if (isManual)
+        {
+            UpdateStatusText = Loc.UpdateChecking;
+        }
+
+        try
+        {
+            ReleaseUpdateCheckResult result = await _updateChecker.CheckAsync(AppVersion.Current);
+            _lastUpdateResult = result;
+            ApplyUpdateCheckResult(result, isManual);
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
+        }
+    }
+
+    public void DismissUpdateBanner()
+    {
+        IsUpdateBannerVisible = false;
+    }
+
+    public void OpenUpdateReleasePage()
+    {
+        string url = ReleaseUpdateChecker.IsSafeReleaseUrl(UpdateReleaseUrl)
+            ? UpdateReleaseUrl!
+            : ReleaseUpdateChecker.LatestReleasePageUrl;
+
+        OpenApprovedExternalUrl(url);
+    }
+
+    public void OpenGitHubRepository() => OpenApprovedExternalUrl(ReleaseUpdateChecker.RepositoryUrl);
+
+    public void OpenAuthorXProfile() => OpenApprovedExternalUrl(ReleaseUpdateChecker.AuthorXUrl);
+
+    private static void OpenApprovedExternalUrl(string url)
+    {
+        bool allowed = string.Equals(url, ReleaseUpdateChecker.RepositoryUrl, StringComparison.Ordinal)
+            || string.Equals(url, ReleaseUpdateChecker.AuthorXUrl, StringComparison.Ordinal)
+            || ReleaseUpdateChecker.IsSafeReleaseUrl(url);
+        if (!allowed)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell launch errors on restricted environments
+        }
+    }
+
+    private void ApplyUpdateCheckResult(ReleaseUpdateCheckResult result, bool isManual)
+    {
+        if (result.Status == ReleaseUpdateStatus.UpdateAvailable &&
+            !string.IsNullOrWhiteSpace(result.LatestVersion) &&
+            ReleaseUpdateChecker.IsSafeReleaseUrl(result.ReleaseUrl))
+        {
+            IsUpdateAvailable = true;
+            UpdateReleaseUrl = result.ReleaseUrl;
+            string text = Loc.FormatUpdateAvailable(result.LatestVersion);
+            UpdateStatusText = text;
+            UpdateBannerText = text;
+            IsUpdateBannerVisible = true;
+            return;
+        }
+
+        IsUpdateAvailable = false;
+        UpdateReleaseUrl = null;
+        IsUpdateBannerVisible = false;
+
+        if (result.Status == ReleaseUpdateStatus.UpToDate)
+        {
+            UpdateStatusText = isManual ? Loc.UpdateUpToDate : string.Empty;
+        }
+        else
+        {
+            UpdateStatusText = isManual ? Loc.UpdateCheckFailed : string.Empty;
+        }
+    }
+
     private void RefreshLocalizedDisplays()
     {
         ValidateDraftTarget();
         ApplyTelemetry(_coordinator.LatestTelemetry, forceTrayHintTextUpdate: true);
+        OnPropertyChanged(nameof(AppVersionText));
+        if (IsCheckingForUpdates)
+        {
+            UpdateStatusText = Loc.UpdateChecking;
+        }
+        else if (_lastUpdateResult is { } last)
+        {
+            bool wasBannerVisible = IsUpdateBannerVisible;
+            ApplyUpdateCheckResult(last, _lastUpdateWasManual);
+            if (!wasBannerVisible && IsUpdateAvailable)
+            {
+                IsUpdateBannerVisible = false;
+            }
+        }
     }
 
     public void Dispose()

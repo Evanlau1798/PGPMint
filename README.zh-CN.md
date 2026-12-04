@@ -11,6 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-x64%20%7C%20ARM64-0078D6.svg)](#支持平台与-cli)
 [![.NET 10](https://img.shields.io/badge/.NET%2010%20%2B%20SwiftUI%20%2B%20Avalonia-512BD4.svg)](#系统需求与构建)
+[![X](https://img.shields.io/badge/X-@EvanLau1798-000000?logo=x&logoColor=white)](https://x.com/EvanLau1798)
 
 [立即下载](#立即下载) · [核心特性](#核心特性) · [性能与功耗基准](#性能与功耗基准) · [快速上手](#快速上手) · [Git 签名](#搭配-git-签名) · [支持平台与 CLI](#支持平台与-cli) · [系统需求与构建](#系统需求与构建)
 

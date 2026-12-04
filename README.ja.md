@@ -11,6 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-x64%20%7C%20ARM64-0078D6.svg)](#対応プラットフォームと-cli)
 [![.NET 10](https://img.shields.io/badge/.NET%2010%20%2B%20SwiftUI%20%2B%20Avalonia-512BD4.svg)](#システム要件とビルド)
+[![X](https://img.shields.io/badge/X-@EvanLau1798-000000?logo=x&logoColor=white)](https://x.com/EvanLau1798)
 
 [ダウンロード](#ダウンロード) · [主な機能](#主な機能) · [ベンチマーク](#ベンチマーク) · [クイックスタート](#クイックスタート) · [Git 署名](#git-署名での利用) · [対応プラットフォームと CLI](#対応プラットフォームと-cli) · [システム要件とビルド](#システム要件とビルド)
 

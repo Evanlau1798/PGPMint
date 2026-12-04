@@ -135,6 +135,15 @@
     "AdvancedTimestampDesc": "限制產生的 OpenPGP 金鑰建立時間（UTC）落在指定日期區間內，留空代表不限制。起迄日期至少需間隔 7 天且不可晚於今天，例如輸入 2024-01-01 ~ 2024-12-31 即可只搜尋 2024 年建立的金鑰。",
     "AdvancedThermalLimitDesc": "當 GPU 核心溫度達到設定上限時自動降低搜尋負載以控溫保護硬體；設為「關閉」代表不限制溫度。例如設為 80°C，溫度超過 80°C 時會動態降速，降溫後再恢復全速。",
     "TargetAdvancedDrawerTitle": "進階目標條件",
-    "TargetAdvancedDrawerHint": "字元集快捷插入與建立時間範圍"
+    "TargetAdvancedDrawerHint": "字元集快捷插入與建立時間範圍",
+    "SettingCheckUpdatesOnStartup": "啟動時自動檢查更新",
+    "VersionFormat": "PGPMint v{0}",
+    "UpdateCheckButton": "檢查更新",
+    "UpdateChecking": "檢查中...",
+    "UpdateUpToDate": "已是最新版本",
+    "UpdateAvailableFormat": "有新版本可用：v{0}",
+    "UpdateOpenReleaseButton": "檢視版本",
+    "UpdateCheckFailed": "無法檢查更新",
+    "UpdateDismissTooltip": "關閉提示"
   }
 }

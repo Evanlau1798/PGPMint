@@ -448,4 +448,14 @@ public sealed class LocalizationService : ObservableObject
     public string AdvancedCharClassDesc => Get("AdvancedCharClassDesc");
     public string AdvancedTimestampDesc => Get("AdvancedTimestampDesc");
     public string AdvancedThermalLimitDesc => Get("AdvancedThermalLimitDesc");
+
+    public string SettingCheckUpdatesOnStartup => Get("SettingCheckUpdatesOnStartup");
+    public string UpdateCheckButton => Get("UpdateCheckButton");
+    public string UpdateChecking => Get("UpdateChecking");
+    public string UpdateUpToDate => Get("UpdateUpToDate");
+    public string UpdateOpenReleaseButton => Get("UpdateOpenReleaseButton");
+    public string UpdateCheckFailed => Get("UpdateCheckFailed");
+    public string UpdateDismissTooltip => Get("UpdateDismissTooltip");
+    public string FormatVersion(string version) => SafeFormat("VersionFormat", version);
+    public string FormatUpdateAvailable(string version) => SafeFormat("UpdateAvailableFormat", version);
 }

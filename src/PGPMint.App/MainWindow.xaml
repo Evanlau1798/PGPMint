@@ -40,21 +40,54 @@
         <!-- Main Viewport -->
         <Grid Grid.Row="1" RowDefinitions="Auto,*" Padding="16,6,16,16">
 
-            <!-- Hardware / Runtime Error Strip -->
-            <Border x:Name="ErrorBanner"
-                    Grid.Row="0"
-                    Visibility="Collapsed"
-                    Background="#28EF4444"
-                    BorderBrush="#88EF4444"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="12,8"
-                    Margin="0,0,0,12"
-                    SizeChanged="OnErrorBannerSizeChanged">
-                <TextBlock Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
-                           FontSize="12"
-                           TextWrapping="Wrap" />
-            </Border>
+            <StackPanel Grid.Row="0" Spacing="0">
+                <!-- Optional Update Available Strip -->
+                <Border x:Name="UpdateBanner"
+                        Visibility="Collapsed"
+                        Background="#2210B981"
+                        BorderBrush="#6610B981"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,6"
+                        Margin="0,0,0,10"
+                        SizeChanged="OnErrorBannerSizeChanged">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0"
+                                   Text="{x:Bind ViewModel.UpdateBannerText, Mode=OneWay}"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <Button Grid.Column="1"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Content="{x:Bind ViewModel.Loc.UpdateOpenReleaseButton, Mode=OneWay}"
+                                FontSize="11.5"
+                                Padding="8,3"
+                                Click="OnOpenUpdateReleaseClick" />
+                        <Button Grid.Column="2"
+                                Style="{StaticResource IconGhostButtonStyle}"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.Loc.UpdateDismissTooltip, Mode=OneWay}"
+                                AutomationProperties.Name="{x:Bind ViewModel.Loc.UpdateDismissTooltip, Mode=OneWay}"
+                                Click="OnDismissUpdateBannerClick">
+                            <FontIcon Glyph="&#xE711;" FontSize="11" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Hardware / Runtime Error Strip -->
+                <Border x:Name="ErrorBanner"
+                        Visibility="Collapsed"
+                        Background="#28EF4444"
+                        BorderBrush="#88EF4444"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Margin="0,0,0,12"
+                        SizeChanged="OnErrorBannerSizeChanged">
+                    <TextBlock Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
 
             <!-- ==================== SETUP WIZARD (Single-Page First Launch) ==================== -->
             <ScrollViewer x:Name="SetupWizardPanel"

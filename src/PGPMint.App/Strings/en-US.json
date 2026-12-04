@@ -135,6 +135,15 @@
     "AdvancedTimestampDesc": "Restricts the generated OpenPGP key creation timestamp (UTC) to a date range; leave blank for no limit. Start and end dates must be at least 7 days apart and cannot be in the future. Example: 2024-01-01 ~ 2024-12-31 searches only keys dated in 2024.",
     "AdvancedThermalLimitDesc": "Automatically throttles GPU search load when core temperature reaches this limit to protect hardware; set to Off to disable throttling. Example: at 80°C, speed scales back above 80°C and ramps back up once cooled.",
     "TargetAdvancedDrawerTitle": "Advanced Target Options",
-    "TargetAdvancedDrawerHint": "Character-class shortcuts & creation date range"
+    "TargetAdvancedDrawerHint": "Character-class shortcuts & creation date range",
+    "SettingCheckUpdatesOnStartup": "Check for updates on startup",
+    "VersionFormat": "PGPMint v{0}",
+    "UpdateCheckButton": "Check for updates",
+    "UpdateChecking": "Checking...",
+    "UpdateUpToDate": "Up to date",
+    "UpdateAvailableFormat": "Update available: v{0}",
+    "UpdateOpenReleaseButton": "View release",
+    "UpdateCheckFailed": "Could not check for updates",
+    "UpdateDismissTooltip": "Dismiss"
   }
 }

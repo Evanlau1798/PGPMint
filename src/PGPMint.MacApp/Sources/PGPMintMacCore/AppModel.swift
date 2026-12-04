@@ -21,12 +21,21 @@ public final class NullPowerActivityManager: PowerActivityManaging {
 @MainActor
 @Observable
 public final class AppModel {
+    public static let repositoryUrlString = "https://github.com/Evanlau1798/PGPMint"
+    public static let authorXUrlString = "https://x.com/EvanLau1798"
+    public static let latestReleaseUrlString = "https://github.com/Evanlau1798/PGPMint/releases/latest"
+    private static let allowedReleasePrefix = "https://github.com/Evanlau1798/PGPMint/releases/"
+
     public let loc: LocalizationStore
     internal let transport: HostTransport
     internal let powerManager: PowerActivityManaging
     internal var eventTask: Task<Void, Never>?
     internal var noticeTask: Task<Void, Never>?
+    internal var updateCheckTask: Task<Void, Never>?
     internal var started = false
+    internal var startupUpdateChecked = false
+    internal var lastUpdateResult: HostUpdateCheckDto?
+    internal var lastUpdateWasManual = false
     private var lastMenuBarUpdate: Date = .distantPast
     private var lastMenuBarState: String = "Idle"
 
@@ -66,9 +75,18 @@ public final class AppModel {
 
     public var autoPauseOnHit = true
     public var minimizeToTrayOnClose = true
+    public var checkForUpdatesOnStartup = true
     public var selectedLanguageCode = LocalizationStore.autoCode
     public var draftMinCreationDate = ""
     public var draftMaxCreationDate = ""
+
+    public var appVersion = "1.4.1"
+    public var isCheckingForUpdates = false
+    public var isUpdateAvailable = false
+    public var isUpdateBannerVisible = false
+    public var latestAvailableVersion: String?
+    public var updateReleaseUrl: String?
+    public var updateStatusText = ""
 
     public var devices: [HostDeviceDto] = []
     public var gpuDiagnostics: [String] = []
@@ -104,6 +122,26 @@ public final class AppModel {
     public var isPaused: Bool { telemetry.state == "Paused" }
     public var isStopping: Bool { telemetry.state == "Stopping" }
     public var shouldHideToMenuBarOnClose: Bool { isUnlocked && minimizeToTrayOnClose }
+
+    public var formattedAppVersion: String {
+        loc.format("VersionFormat", appVersion)
+    }
+
+    public var updateBannerText: String {
+        guard let latest = latestAvailableVersion, !latest.isEmpty else { return "" }
+        return loc.format("UpdateAvailableFormat", latest)
+    }
+
+    public static func isSafeExternalUrl(_ urlString: String?) -> Bool {
+        guard let raw = urlString, !raw.isEmpty, let url = URL(string: raw),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased() else {
+            return false
+        }
+        if raw == repositoryUrlString && host == "github.com" { return true }
+        if raw == authorXUrlString && host == "x.com" { return true }
+        return host == "github.com" && raw.hasPrefix(allowedReleasePrefix)
+    }
 
     public var hasMeasuredBaseline: Bool {
         telemetry.allEnabledFullyCalibrated && telemetry.totalBaselineHps > 0

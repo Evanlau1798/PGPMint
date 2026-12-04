@@ -257,6 +257,63 @@
           </StackPanel>
         </StackPanel>
       </Border>
+
+      <!-- 6. Version, Updates & Project Links -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <CheckBox x:Name="CheckUpdatesOnStartupCheckBox"
+                      Grid.Column="0"
+                      VerticalAlignment="Center"
+                      IsCheckedChanged="OnCheckUpdatesOnStartupChanged" />
+            <Button x:Name="CheckUpdatesButton"
+                    Grid.Column="1"
+                    FontSize="12"
+                    Padding="10,4"
+                    VerticalAlignment="Center"
+                    Click="OnCheckForUpdatesClick" />
+          </Grid>
+
+          <Grid x:Name="UpdateStatusRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+            <TextBlock x:Name="UpdateStatusText"
+                       Grid.Column="0"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <Button x:Name="OpenUpdateReleaseButton"
+                    Grid.Column="1"
+                    Classes="accent"
+                    FontSize="11.5"
+                    Padding="10,3"
+                    IsVisible="False"
+                    Click="OnOpenUpdateReleaseClick" />
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource DividerLineBrush}" />
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="AppVersionText"
+                       Grid.Column="0"
+                       FontFamily="{StaticResource MonoFont}"
+                       FontSize="11.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button x:Name="GitHubLinkButton"
+                      Classes="icon-ghost"
+                      Click="OnOpenGitHubClick">
+                <PathIcon x:Name="GitHubIcon" Width="14" Height="14" />
+              </Button>
+              <Button x:Name="AuthorXLinkButton"
+                      Classes="icon-ghost"
+                      Click="OnOpenAuthorXClick">
+                <PathIcon x:Name="AuthorXIcon" Width="13" Height="13" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </Window>

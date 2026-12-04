@@ -11,6 +11,7 @@ private struct ApplySettingsPayload: Encodable {
     let maxCreationTimestamp: UInt32?
     let clearTimestampRange: Bool?
     let matchAnywhereInKeyId: Bool?
+    let checkForUpdatesOnStartup: Bool?
 
     init(
         targetInput: String? = nil,
@@ -21,7 +22,8 @@ private struct ApplySettingsPayload: Encodable {
         minCreationTimestamp: UInt32? = nil,
         maxCreationTimestamp: UInt32? = nil,
         clearTimestampRange: Bool? = nil,
-        matchAnywhereInKeyId: Bool? = nil
+        matchAnywhereInKeyId: Bool? = nil,
+        checkForUpdatesOnStartup: Bool? = nil
     ) {
         self.targetInput = targetInput
         self.language = language
@@ -32,7 +34,11 @@ private struct ApplySettingsPayload: Encodable {
         self.maxCreationTimestamp = maxCreationTimestamp
         self.clearTimestampRange = clearTimestampRange
         self.matchAnywhereInKeyId = matchAnywhereInKeyId
+        self.checkForUpdatesOnStartup = checkForUpdatesOnStartup
     }
+}
+private struct CheckForUpdatesPayload: Encodable {
+    let currentVersion: String?
 }
 private struct SetPowerTierPayload: Encodable { let tier: String }
 private struct SetDeviceEnabledPayload: Encodable { let deviceKey: String; let enabled: Bool }
@@ -78,6 +84,12 @@ extension AppModel {
             isInitialized = true
             if !snapshot.isUnlocked && snapshot.supportsAutomaticUnlock {
                 await attemptAutomaticUnlock()
+            }
+            if !startupUpdateChecked && checkForUpdatesOnStartup {
+                startupUpdateChecked = true
+                Task { [weak self] in
+                    await self?.checkForUpdates(manual: false)
+                }
             }
         } catch {
             isInitialized = true
@@ -132,6 +144,7 @@ extension AppModel {
         loc.applySetting(code)
         selectedLanguageCode = loc.settingValue
         validateDraftTarget()
+        refreshUpdateStatusText()
         onMenuBarStateChanged?()
         guard isUnlocked else { return }
         await runAction {
@@ -492,6 +505,106 @@ extension AppModel {
         }
     }
 
+    public func setCheckForUpdatesOnStartup(_ enabled: Bool) async {
+        checkForUpdatesOnStartup = enabled
+        guard isUnlocked else { return }
+        await runAction {
+            let status = try await self.transport.send(
+                method: "applySettings",
+                params: ApplySettingsPayload(checkForUpdatesOnStartup: enabled),
+                as: HostStatusSnapshot.self
+            )
+            self.applyStatus(status)
+        }
+    }
+
+    public func checkForUpdates(manual: Bool) async {
+        if let existing = updateCheckTask {
+            if manual {
+                lastUpdateWasManual = true
+                updateStatusText = loc.text("UpdateChecking")
+            }
+            await existing.value
+            return
+        }
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            self.isCheckingForUpdates = true
+            self.lastUpdateWasManual = manual
+            if manual {
+                self.updateStatusText = self.loc.text("UpdateChecking")
+            }
+            defer {
+                self.isCheckingForUpdates = false
+                self.updateCheckTask = nil
+            }
+            do {
+                let result = try await self.transport.send(
+                    method: "checkForUpdates",
+                    params: CheckForUpdatesPayload(currentVersion: self.appVersion),
+                    as: HostUpdateCheckDto.self
+                )
+                self.lastUpdateResult = result
+                self.applyUpdateCheckResult(result, manual: self.lastUpdateWasManual)
+            } catch {
+                self.lastUpdateResult = HostUpdateCheckDto(
+                    status: "Failed",
+                    currentVersion: self.appVersion,
+                    latestVersion: nil,
+                    releaseUrl: nil,
+                    errorMessage: error.localizedDescription
+                )
+                self.isUpdateAvailable = false
+                self.latestAvailableVersion = nil
+                self.updateReleaseUrl = nil
+                self.isUpdateBannerVisible = false
+                self.updateStatusText = self.lastUpdateWasManual ? self.loc.text("UpdateCheckFailed") : ""
+            }
+        }
+        updateCheckTask = task
+        await task.value
+    }
+
+    public func dismissUpdateBanner() {
+        isUpdateBannerVisible = false
+    }
+
+    internal func applyUpdateCheckResult(_ result: HostUpdateCheckDto, manual: Bool) {
+        if result.status == "UpdateAvailable",
+           let latest = result.latestVersion, !latest.isEmpty,
+           Self.isSafeExternalUrl(result.releaseUrl) {
+            isUpdateAvailable = true
+            latestAvailableVersion = latest
+            updateReleaseUrl = result.releaseUrl
+            updateStatusText = loc.format("UpdateAvailableFormat", latest)
+            isUpdateBannerVisible = true
+            return
+        }
+
+        isUpdateAvailable = false
+        latestAvailableVersion = nil
+        updateReleaseUrl = nil
+        isUpdateBannerVisible = false
+        if result.status == "UpToDate" {
+            updateStatusText = manual ? loc.text("UpdateUpToDate") : ""
+        } else {
+            updateStatusText = manual ? loc.text("UpdateCheckFailed") : ""
+        }
+    }
+
+    internal func refreshUpdateStatusText() {
+        if isCheckingForUpdates {
+            updateStatusText = loc.text("UpdateChecking")
+        } else if let last = lastUpdateResult {
+            let wasBannerVisible = isUpdateBannerVisible
+            applyUpdateCheckResult(last, manual: lastUpdateWasManual)
+            if !wasBannerVisible && isUpdateAvailable {
+                isUpdateBannerVisible = false
+            }
+        }
+    }
+
     public func flashNotice(_ message: String) {
         transientNotice = message
         noticeTask?.cancel()
@@ -506,6 +619,7 @@ extension AppModel {
 
     public func prepareForQuit() async {
         eventTask?.cancel()
+        updateCheckTask?.cancel()
         powerManager.setActive(false)
         sleepProtected = powerManager.sleepProtected
         await transport.shutdown()
@@ -552,6 +666,12 @@ extension AppModel {
     }
 
     internal func applyStatus(_ status: HostStatusSnapshot) {
+        if let bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+           !bundleVersion.isEmpty {
+            appVersion = bundleVersion
+        } else if !status.appVersion.isEmpty {
+            appVersion = status.appVersion
+        }
         dataDirectory = status.dataDirectory
         isUnlocked = status.isUnlocked
         supportsAutomaticUnlock = status.supportsAutomaticUnlock
@@ -569,6 +689,7 @@ extension AppModel {
         selectedLanguageCode = loc.settingValue
         autoPauseOnHit = status.settings.autoPauseOnHit
         minimizeToTrayOnClose = status.settings.minimizeToTrayOnClose
+        checkForUpdatesOnStartup = status.settings.checkForUpdatesOnStartup ?? true
         draftMinCreationDate = Self.formatUtcDate(status.settings.minCreationTimestamp)
         draftMaxCreationDate = Self.formatUtcDate(status.settings.maxCreationTimestamp)
 

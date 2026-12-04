@@ -135,6 +135,15 @@
     "AdvancedTimestampDesc": "生成する OpenPGP 鍵の作成日時（UTC）を指定期間内に制限します（空欄で無制限）。開始日と終了日は7日以上離し、未来日は指定できません。例：2024-01-01 ~ 2024-12-31 で2024年作成の鍵のみ探索。",
     "AdvancedThermalLimitDesc": "GPU 温度が上限に達すると自動的に負荷を下げてハードウェアを保護します。「オフ」で温度制限を無効化。例：80°C に設定すると、80°C 超過時に減速し冷却後に元の速度へ戻ります。",
     "TargetAdvancedDrawerTitle": "高度なターゲット条件",
-    "TargetAdvancedDrawerHint": "文字クラス挿入と作成日時範囲"
+    "TargetAdvancedDrawerHint": "文字クラス挿入と作成日時範囲",
+    "SettingCheckUpdatesOnStartup": "起動時に更新を確認",
+    "VersionFormat": "PGPMint v{0}",
+    "UpdateCheckButton": "更新を確認",
+    "UpdateChecking": "確認中...",
+    "UpdateUpToDate": "最新バージョンです",
+    "UpdateAvailableFormat": "新しいバージョン: v{0}",
+    "UpdateOpenReleaseButton": "リリースを見る",
+    "UpdateCheckFailed": "更新を確認できませんでした",
+    "UpdateDismissTooltip": "閉じる"
   }
 }

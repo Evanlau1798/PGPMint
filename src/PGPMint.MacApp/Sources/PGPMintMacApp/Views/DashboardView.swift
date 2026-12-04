@@ -16,6 +16,10 @@ struct DashboardView: View {
         VStack(spacing: 12) {
             headerBar
 
+            if model.isUpdateBannerVisible {
+                updateBanner
+            }
+
             ErrorBannerView(message: model.errorText)
 
             speedAndTierCard
@@ -50,6 +54,45 @@ struct DashboardView: View {
         } message: {
             Text(model.loc.format("ClearAllConfirmFormat", "\(model.matches.count)"))
         }
+    }
+
+    private var updateBanner: some View {
+        HStack(spacing: 8) {
+            Text(model.updateBannerText)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(model.loc.text("UpdateOpenReleaseButton")) {
+                let target = AppModel.isSafeExternalUrl(model.updateReleaseUrl)
+                    ? (model.updateReleaseUrl ?? AppModel.latestReleaseUrlString)
+                    : AppModel.latestReleaseUrlString
+                if let url = URL(string: target) {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+
+            Button {
+                model.dismissUpdateBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+            .buttonStyle(.borderless)
+            .help(model.loc.text("UpdateDismissTooltip"))
+            .accessibilityLabel(model.loc.text("UpdateDismissTooltip"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.green.opacity(0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.green.opacity(0.38), lineWidth: 1)
+        )
     }
 
     private var headerBar: some View {

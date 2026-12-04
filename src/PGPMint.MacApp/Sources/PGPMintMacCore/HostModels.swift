@@ -16,6 +16,7 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
     public let structureMode: String?
     public let hasExtendedPredicates: Bool?
     public let isLadderEligible: Bool?
+    public let checkForUpdatesOnStartup: Bool?
 
     public init(
         hasCompletedSetup: Bool = false,
@@ -32,7 +33,8 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
         enableProgressiveLadder: Bool? = nil,
         structureMode: String? = nil,
         hasExtendedPredicates: Bool? = nil,
-        isLadderEligible: Bool? = nil
+        isLadderEligible: Bool? = nil,
+        checkForUpdatesOnStartup: Bool? = true
     ) {
         self.hasCompletedSetup = hasCompletedSetup
         self.targetInput = targetInput
@@ -49,6 +51,7 @@ public struct HostSettingsDto: Codable, Equatable, Sendable {
         self.structureMode = structureMode
         self.hasExtendedPredicates = hasExtendedPredicates
         self.isLadderEligible = isLadderEligible
+        self.checkForUpdatesOnStartup = checkForUpdatesOnStartup
     }
 }
 
@@ -366,6 +369,28 @@ public struct ClearMilestonesResult: Codable, Equatable, Sendable {
     public init(removed: Int, status: HostStatusSnapshot) {
         self.removed = removed
         self.status = status
+    }
+}
+
+public struct HostUpdateCheckDto: Codable, Equatable, Sendable {
+    public let status: String
+    public let currentVersion: String
+    public let latestVersion: String?
+    public let releaseUrl: String?
+    public let errorMessage: String?
+
+    public init(
+        status: String,
+        currentVersion: String,
+        latestVersion: String? = nil,
+        releaseUrl: String? = nil,
+        errorMessage: String? = nil
+    ) {
+        self.status = status
+        self.currentVersion = currentVersion
+        self.latestVersion = latestVersion
+        self.releaseUrl = releaseUrl
+        self.errorMessage = errorMessage
     }
 }
 

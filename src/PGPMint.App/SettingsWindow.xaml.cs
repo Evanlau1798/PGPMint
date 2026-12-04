@@ -219,6 +219,9 @@ public sealed partial class SettingsWindow : Window
             or nameof(MainViewModel.SelectedLanguageCode)
             or nameof(MainViewModel.SelectedMaxGpuTempLimitValue)
             or nameof(MainViewModel.DraftStructureMode)
+            or nameof(MainViewModel.IsUpdateAvailable)
+            or nameof(MainViewModel.IsCheckingForUpdates)
+            or nameof(MainViewModel.UpdateStatusText)
             or "")
         {
             UpdateVisualStates();
@@ -229,6 +232,12 @@ public sealed partial class SettingsWindow : Window
     {
         SettingsValidationErrorText.Visibility = ViewModel.HasDraftError ? Visibility.Visible : Visibility.Collapsed;
         TimestampRangeErrorText.Visibility = ViewModel.HasTimestampRangeError ? Visibility.Visible : Visibility.Collapsed;
+        bool hasStatus = !string.IsNullOrWhiteSpace(ViewModel.UpdateStatusText) || ViewModel.IsUpdateAvailable;
+        UpdateStatusRow.Visibility = hasStatus ? Visibility.Visible : Visibility.Collapsed;
+        OpenUpdateReleaseButton.Visibility = ViewModel.IsUpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+        UpdateStatusText.Foreground = ViewModel.IsUpdateAvailable
+            ? new SolidColorBrush(Color.FromArgb(255, 16, 185, 129))
+            : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
 
         ApplyFrameValidationVisual(SettingsInputFrame, ViewModel.HasDraftError);
         SyncLanguageCombo();
@@ -607,6 +616,26 @@ public sealed partial class SettingsWindow : Window
                 ViewModel.ReportError(ex.Message);
             }
         }
+    }
+
+    private async void OnCheckForUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.CheckForUpdatesAsync(isManual: true);
+    }
+
+    private void OnOpenUpdateReleaseClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.OpenUpdateReleasePage();
+    }
+
+    private void OnOpenGitHubClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.OpenGitHubRepository();
+    }
+
+    private void OnOpenAuthorXClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.OpenAuthorXProfile();
     }
 
     [DllImport("user32.dll")]

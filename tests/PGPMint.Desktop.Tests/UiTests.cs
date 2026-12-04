@@ -494,6 +494,70 @@ public sealed class UiTests
         Assert.True(charClass.Pattern!.HasExtendedPredicates);
     }
 
+    [AvaloniaFact]
+    public async Task SettingsShowsVersionLinksAndUpdateCheckBannerFlow()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"pgpmint-ui-update-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using var handler = new StubHttpHandler(_ =>
+            {
+                var resp = new HttpResponseMessage(System.Net.HttpStatusCode.Found);
+                resp.Headers.Location = new Uri("https://github.com/Evanlau1798/PGPMint/releases/tag/v9.9.9");
+                return resp;
+            });
+            var checker = new PGPMint.Core.Updates.ReleaseUpdateChecker(handler);
+            await using var session = new DesktopSession(new EmptyBackend(), directory, updateChecker: checker, enableStartupUpdateCheck: false);
+            session.Unlock("test-password".AsSpan());
+            session.StateStore.Update(s => { s.HasCompletedSetup = true; s.TargetInput = "CAFE"; });
+
+            var strings = new LocalizationService();
+            strings.Apply("en-US");
+            var window = new MainWindow(session, strings);
+            window.Show();
+
+            var settingsWindow = new SettingsWindow(window, session, strings);
+            settingsWindow.Show();
+
+            var versionText = settingsWindow.FindControl<TextBlock>("AppVersionText")!;
+            Assert.StartsWith("PGPMint v", versionText.Text);
+            Assert.NotNull(settingsWindow.FindControl<Button>("GitHubLinkButton"));
+            Assert.NotNull(settingsWindow.FindControl<Button>("AuthorXLinkButton"));
+
+            var autoCheckBox = settingsWindow.FindControl<CheckBox>("CheckUpdatesOnStartupCheckBox")!;
+            Assert.True(autoCheckBox.IsChecked);
+            autoCheckBox.IsChecked = false;
+            Assert.False(session.StateStore.Load().CheckForUpdatesOnStartup);
+
+            await session.CheckForUpdatesAsync(isManual: true);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var updateBanner = window.FindControl<Border>("UpdateBanner")!;
+            var updateBannerText = window.FindControl<TextBlock>("UpdateBannerText")!;
+            Assert.True(updateBanner.IsVisible);
+            Assert.Contains("v9.9.9", updateBannerText.Text);
+
+            var openReleaseBtn = settingsWindow.FindControl<Button>("OpenUpdateReleaseButton")!;
+            Assert.True(openReleaseBtn.IsVisible);
+
+            var dismissBtn = window.FindControl<Button>("UpdateDismissButton")!;
+            dismissBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.False(updateBanner.IsVisible);
+
+            settingsWindow.Close();
+            await window.QuitAsync();
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
+
     private sealed class FailedSystemStore : PGPMint.Core.Storage.IVaultSecretStore
     {
         public string Kind => "test-failure";

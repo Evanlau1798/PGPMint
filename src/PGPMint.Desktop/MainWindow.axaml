@@ -32,6 +32,35 @@
       </StackPanel>
     </Grid>
 
+    <!-- Optional Update Available Banner -->
+    <Border x:Name="UpdateBanner"
+            IsVisible="False"
+            Background="#2210B981"
+            BorderBrush="#6610B981"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="10,6">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="UpdateBannerText"
+                   Grid.Column="0"
+                   FontSize="12"
+                   VerticalAlignment="Center"
+                   TextWrapping="Wrap" />
+        <Button x:Name="UpdateOpenReleaseButton"
+                Grid.Column="1"
+                Classes="accent"
+                FontSize="11.5"
+                Padding="8,3"
+                Click="OnOpenUpdateReleaseClick" />
+        <Button x:Name="UpdateDismissButton"
+                Grid.Column="2"
+                Classes="icon-ghost"
+                Content="×"
+                FontSize="13"
+                Click="OnDismissUpdateBannerClick" />
+      </Grid>
+    </Border>
+
     <!-- Error Banner -->
     <Border x:Name="ErrorBanner"
             IsVisible="False"

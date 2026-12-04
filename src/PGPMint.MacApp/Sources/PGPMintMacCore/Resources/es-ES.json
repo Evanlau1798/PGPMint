@@ -135,6 +135,15 @@
     "AdvancedTimestampDesc": "Limita la fecha de creación UTC de la clave OpenPGP a un intervalo; déjalo vacío para no limitar. Mínimo 7 días de diferencia y sin fechas futuras. Ejemplo: 2024-01-01 ~ 2024-12-31 busca solo claves de 2024.",
     "AdvancedThermalLimitDesc": "Reduce automáticamente la carga de la GPU al alcanzar este límite de temperatura para proteger el hardware; Desactivado quita el límite. Ejemplo: en 80°C, reduce la velocidad al superar 80°C y acelera al enfriarse.",
     "TargetAdvancedDrawerTitle": "Opciones avanzadas de objetivo",
-    "TargetAdvancedDrawerHint": "Clases de caracteres y rango de fechas"
+    "TargetAdvancedDrawerHint": "Clases de caracteres y rango de fechas",
+    "SettingCheckUpdatesOnStartup": "Buscar actualizaciones al iniciar",
+    "VersionFormat": "PGPMint v{0}",
+    "UpdateCheckButton": "Buscar actualizaciones",
+    "UpdateChecking": "Comprobando...",
+    "UpdateUpToDate": "Actualizado",
+    "UpdateAvailableFormat": "Actualización disponible: v{0}",
+    "UpdateOpenReleaseButton": "Ver versión",
+    "UpdateCheckFailed": "No se pudieron buscar actualizaciones",
+    "UpdateDismissTooltip": "Descartar"
   }
 }

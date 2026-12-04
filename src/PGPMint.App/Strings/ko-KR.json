@@ -135,6 +135,15 @@
     "AdvancedTimestampDesc": "생성되는 OpenPGP 키의 생성 시간(UTC)을 지정한 날짜 범위로 제한합니다(비워 두면 제한 없음). 시작일과 종료일은 최소 7일 이상 차이 나야 하며 미래 날짜는 불가합니다. 예: 2024-01-01 ~ 2024-12-31.",
     "AdvancedThermalLimitDesc": "GPU 온도가 상한에 도달하면 자동으로 부하를 낮춰 하드웨어를 보호합니다. '끄기'는 온도 제한 해제. 예: 80°C 설정 시 80°C를 넘으면 감속하고 식으면 다시 속도를 높입니다.",
     "TargetAdvancedDrawerTitle": "고급 대상 조건",
-    "TargetAdvancedDrawerHint": "문자 집합 빠른 삽입 및 생성 날짜 범위"
+    "TargetAdvancedDrawerHint": "문자 집합 빠른 삽입 및 생성 날짜 범위",
+    "SettingCheckUpdatesOnStartup": "시작 시 업데이트 확인",
+    "VersionFormat": "PGPMint v{0}",
+    "UpdateCheckButton": "업데이트 확인",
+    "UpdateChecking": "확인 중...",
+    "UpdateUpToDate": "최신 버전입니다",
+    "UpdateAvailableFormat": "새 버전 사용 가능: v{0}",
+    "UpdateOpenReleaseButton": "릴리스 보기",
+    "UpdateCheckFailed": "업데이트를 확인할 수 없습니다",
+    "UpdateDismissTooltip": "닫기"
   }
 }

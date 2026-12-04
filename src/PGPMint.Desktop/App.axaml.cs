@@ -20,7 +20,8 @@ public sealed class App : Application
                 ? customDir
                 : AppDataPaths.PasswordVaultDirectory;
             var session = new DesktopSession(GpuBackendFactory.CreateDefault(), directory,
-                OperatingSystem.IsMacOS() ? new MacKeychainSecretStore() : null);
+                OperatingSystem.IsMacOS() ? new MacKeychainSecretStore() : null,
+                enableStartupUpdateCheck: true);
             var strings = new LocalizationService();
             var window = new MainWindow(session, strings);
             var platform = new PlatformServices(window, session, strings);

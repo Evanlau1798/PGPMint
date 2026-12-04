@@ -198,6 +198,29 @@ struct PGPMintMacCoreTests {
         #expect(result.publicPath == "/tmp/b")
         await transport.shutdown()
     }
+
+    @Test
+    @MainActor
+    func updateCheckBannerAndExternalUrlSafetyWorkInAppModel() async {
+        let transport = MockHostTransport()
+        let model = AppModel(transport: transport)
+        await model.bootstrap()
+
+        #expect(model.formattedAppVersion == "PGPMint v1.4.1")
+        #expect(AppModel.isSafeExternalUrl(AppModel.repositoryUrlString))
+        #expect(AppModel.isSafeExternalUrl(AppModel.authorXUrlString))
+        #expect(AppModel.isSafeExternalUrl("https://github.com/Evanlau1798/PGPMint/releases/tag/v1.5.0"))
+        #expect(!AppModel.isSafeExternalUrl("https://evil.example/PGPMint/releases/tag/v1.5.0"))
+
+        await model.checkForUpdates(manual: true)
+        #expect(model.isUpdateAvailable)
+        #expect(model.isUpdateBannerVisible)
+        #expect(model.latestAvailableVersion == "1.5.0")
+        #expect(model.updateReleaseUrl == "https://github.com/Evanlau1798/PGPMint/releases/tag/v1.5.0")
+
+        model.dismissUpdateBanner()
+        #expect(!model.isUpdateBannerVisible)
+    }
 }
 
 private final class MockHostTransport: HostTransport, @unchecked Sendable {
@@ -236,6 +259,15 @@ private final class MockHostTransport: HostTransport, @unchecked Sendable {
         case "stop":
             state = "Idle"
             return try recast(makeStatus(), to: type)
+        case "checkForUpdates":
+            let dto = HostUpdateCheckDto(
+                status: "UpdateAvailable",
+                currentVersion: "1.4.1",
+                latestVersion: "1.5.0",
+                releaseUrl: "https://github.com/Evanlau1798/PGPMint/releases/tag/v1.5.0",
+                errorMessage: nil
+            )
+            return try recast(dto, to: type)
         default:
             return try recast(makeStatus(), to: type)
         }
@@ -244,6 +276,7 @@ private final class MockHostTransport: HostTransport, @unchecked Sendable {
     private func makeStatus() -> HostStatusSnapshot {
         let gpu = HostDeviceDto(deviceKey: "vulkan:m3", name: "Apple M3", backendName: "Vulkan")
         return HostStatusSnapshot(
+            appVersion: "1.4.1",
             dataDirectory: "/tmp/pgpmint-test",
             isUnlocked: unlocked,
             supportsAutomaticUnlock: true,

@@ -1,11 +1,15 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
+using PGPMint.Core;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Updates;
 
 namespace PGPMint.Desktop;
 
@@ -40,6 +44,12 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         if (ownerWindow is null || session is null || strings is null) return;
         Icon = AppIcon.Load();
+        GitHubIcon.Data = Icons.GitHub;
+        AuthorXIcon.Data = Icons.XLogo;
+        ToolTip.SetTip(GitHubLinkButton, "GitHub");
+        AutomationProperties.SetName(GitHubLinkButton, "GitHub");
+        ToolTip.SetTip(AuthorXLinkButton, "X (@EvanLau1798)");
+        AutomationProperties.SetName(AuthorXLinkButton, "X (@EvanLau1798)");
         LanguageCombo.SelectionChanged += OnLanguageSelectionChanged;
         MaxGpuTempCombo.SelectionChanged += OnMaxGpuTempSelectionChanged;
         StructureModeCombo.SelectionChanged += OnStructureModeSelectionChanged;
@@ -48,6 +58,8 @@ public sealed partial class SettingsWindow : Window
             if (e.Property == TextBox.TextProperty && !_syncing && _session.Coordinator is not null)
                 ValidateDraft(IsEditableNow());
         };
+        _session.UpdateStateChanged += OnSessionUpdateStateChanged;
+        Closed += (_, _) => _session.UpdateStateChanged -= OnSessionUpdateStateChanged;
         ApplyLocalizationAndState();
     }
 
@@ -148,6 +160,11 @@ public sealed partial class SettingsWindow : Window
             LockVaultButton.Content = _strings["Lock"];
             QuitAppButton.Content = _strings["Quit"];
 
+            CheckUpdatesOnStartupCheckBox.Content = _strings["SettingCheckUpdatesOnStartup"];
+            CheckUpdatesButton.Content = _strings["UpdateCheckButton"];
+            OpenUpdateReleaseButton.Content = _strings["UpdateOpenReleaseButton"];
+            AppVersionText.Text = string.Format(CultureInfo.InvariantCulture, _strings["VersionFormat"], AppVersion.Current);
+
             IReadOnlyList<LanguageOption> options = _strings.LanguageOptions;
             LanguageCombo.ItemsSource = options;
             LanguageCombo.SelectedItem = options.FirstOrDefault(o => string.Equals(o.Code, _strings.Language, StringComparison.OrdinalIgnoreCase))
@@ -160,9 +177,11 @@ public sealed partial class SettingsWindow : Window
             AutoPauseCheckBox.IsChecked = state.AutoPauseOnHit;
             KeepInTrayCheckBox.IsChecked = state.MinimizeToTrayOnClose;
             ProgressiveLadderCheckBox.IsChecked = _session.Coordinator?.EnableProgressiveLadder ?? state.EnableProgressiveLadder;
+            CheckUpdatesOnStartupCheckBox.IsChecked = state.CheckForUpdatesOnStartup;
 
             RebuildGpuRows();
             RefreshDynamicState();
+            RefreshUpdateControls();
         }
         finally
         {
@@ -733,6 +752,81 @@ public sealed partial class SettingsWindow : Window
         char[] pw = ok && (!export || includeCheck.IsChecked == true) ? (pwInput.Text ?? string.Empty).ToCharArray() : [];
         pwInput.Text = string.Empty;
         return (ok, export && includeCheck.IsChecked == true, pw);
+    }
+
+    private void OnSessionUpdateStateChanged() => Dispatcher.UIThread.Post(RefreshUpdateControls);
+
+    private void RefreshUpdateControls()
+    {
+        CheckUpdatesButton.IsEnabled = !_session.IsCheckingForUpdates;
+        if (_session.IsCheckingForUpdates)
+        {
+            UpdateStatusRow.IsVisible = true;
+            UpdateStatusText.Text = _strings["UpdateChecking"];
+            UpdateStatusText.Foreground = (IBrush?)Application.Current?.FindResource("TextSecondaryBrush") ?? Brushes.Gray;
+            OpenUpdateReleaseButton.IsVisible = false;
+            return;
+        }
+
+        ReleaseUpdateCheckResult? result = _session.LastUpdateResult;
+        if (result is { Status: ReleaseUpdateStatus.UpdateAvailable } &&
+            !string.IsNullOrWhiteSpace(result.LatestVersion) &&
+            ReleaseUpdateChecker.IsSafeReleaseUrl(result.ReleaseUrl))
+        {
+            UpdateStatusRow.IsVisible = true;
+            UpdateStatusText.Text = string.Format(CultureInfo.InvariantCulture, _strings["UpdateAvailableFormat"], result.LatestVersion);
+            UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+            OpenUpdateReleaseButton.IsVisible = true;
+            return;
+        }
+
+        OpenUpdateReleaseButton.IsVisible = false;
+        UpdateStatusText.Foreground = (IBrush?)Application.Current?.FindResource("TextSecondaryBrush") ?? Brushes.Gray;
+        if (result is { Status: ReleaseUpdateStatus.UpToDate } && _session.LastUpdateCheckWasManual)
+        {
+            UpdateStatusRow.IsVisible = true;
+            UpdateStatusText.Text = _strings["UpdateUpToDate"];
+        }
+        else if (result is { Status: ReleaseUpdateStatus.Failed } && _session.LastUpdateCheckWasManual)
+        {
+            UpdateStatusRow.IsVisible = true;
+            UpdateStatusText.Text = _strings["UpdateCheckFailed"];
+        }
+        else
+        {
+            UpdateStatusRow.IsVisible = false;
+            UpdateStatusText.Text = string.Empty;
+        }
+    }
+
+    private void OnCheckUpdatesOnStartupChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_syncing) return;
+        bool enabled = CheckUpdatesOnStartupCheckBox.IsChecked == true;
+        _session.StateStore.Update(s => s.CheckForUpdatesOnStartup = enabled);
+    }
+
+    private async void OnCheckForUpdatesClick(object? sender, RoutedEventArgs e)
+    {
+        await _session.CheckForUpdatesAsync(isManual: true);
+    }
+
+    private void OnOpenUpdateReleaseClick(object? sender, RoutedEventArgs e)
+    {
+        string url = ReleaseUpdateChecker.IsSafeReleaseUrl(_session.LastUpdateResult?.ReleaseUrl)
+            ? _session.LastUpdateResult!.ReleaseUrl!
+            : ReleaseUpdateChecker.LatestReleasePageUrl;
+        DesktopSession.OpenApprovedExternalUrl(url);
+    }
+
+    private void OnOpenGitHubClick(object? sender, RoutedEventArgs e)
+    {
+        DesktopSession.OpenApprovedExternalUrl(ReleaseUpdateChecker.RepositoryUrl);
+    }
+
+    private void OnOpenAuthorXClick(object? sender, RoutedEventArgs e)
+    {
+        DesktopSession.OpenApprovedExternalUrl(ReleaseUpdateChecker.AuthorXUrl);
     }
 
     private void ShowError(string message)
