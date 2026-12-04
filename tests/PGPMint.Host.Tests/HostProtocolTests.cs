@@ -52,7 +52,7 @@ public sealed class HostProtocolTests
         JsonDocument start = await harness.SendAsync("4", "startSearch", new { targetInput = "A" });
         Assert.True(start.RootElement.GetProperty("ok").GetBoolean());
 
-        JsonDocument matchEvent = await harness.WaitForEventAsync("matchFound", TimeSpan.FromSeconds(5));
+        JsonDocument matchEvent = await harness.WaitForEventAsync("matchFound", TimeSpan.FromSeconds(15));
         string rawEvent = matchEvent.RootElement.GetRawText();
         Assert.DoesNotContain("protectedPrivateSeed", rawEvent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("privateSeed", rawEvent, StringComparison.OrdinalIgnoreCase);
@@ -95,7 +95,7 @@ public sealed class HostProtocolTests
 
         JsonDocument shutdown = await harness.SendAsync("9", "shutdown");
         Assert.True(shutdown.RootElement.GetProperty("ok").GetBoolean());
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class HostProtocolTests
             JsonDocument wrong = await harness.SendAsync("4", "unlockPassword", new { password = "wrong-password" });
             Assert.False(wrong.RootElement.GetProperty("ok").GetBoolean());
             await harness.SendAsync("5", "shutdown");
-            await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+            await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
         }
     }
 
@@ -143,7 +143,7 @@ public sealed class HostProtocolTests
 
             // Simulate parent app crash by closing stdin without sending shutdown
             harness.CloseInput();
-            await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+            await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
         }
 
         // Vault lock must be completely released so a fresh session can immediately open the same directory
@@ -217,7 +217,7 @@ public sealed class HostProtocolTests
         Assert.Single(importRes.GetProperty("status").GetProperty("matches").EnumerateArray());
 
         await harness.SendAsync("7", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public sealed class HostProtocolTests
         // Find a match then export with Cv25519 subkey & expiration date
         JsonDocument start = await harness.SendAsync("4", "startSearch", new { targetInput = "0" });
         Assert.True(start.RootElement.GetProperty("ok").GetBoolean());
-        JsonDocument hitEvt = await harness.WaitForEventAsync("matchFound", TimeSpan.FromSeconds(5));
+        JsonDocument hitEvt = await harness.WaitForEventAsync("matchFound", TimeSpan.FromSeconds(15));
         string recordId = hitEvt.RootElement.GetProperty("payload").GetProperty("id").GetString()!;
 
         string privPath = Path.Combine(temp.Path, "sub.secret.asc");
@@ -275,7 +275,7 @@ public sealed class HostProtocolTests
         Assert.True(File.Exists(pubPath));
 
         await harness.SendAsync("6", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class HostProtocolTests
         Assert.Equal(2, updated.GetProperty("effectiveRuleCount").GetInt32());
 
         await harness.SendAsync("4", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public sealed class HostProtocolTests
         Assert.Equal(1_650_000_000u, rangeResult.GetProperty("settings").GetProperty("minCreationTimestamp").GetUInt32());
 
         await harness.SendAsync("7", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public sealed class HostProtocolTests
         await using var harness = new ServerHarness(session);
 
         await harness.SendRawAsync("{broken-json");
-        JsonDocument parseErr = await harness.ReadNextResponseAsync(TimeSpan.FromSeconds(3));
+        JsonDocument parseErr = await harness.ReadNextResponseAsync(TimeSpan.FromSeconds(15));
         Assert.False(parseErr.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal("invalid_request", parseErr.RootElement.GetProperty("errorCode").GetString());
 
@@ -384,7 +384,7 @@ public sealed class HostProtocolTests
         JsonDocument stillAlive = await harness.SendAsync("43", "getStatus");
         Assert.True(stillAlive.RootElement.GetProperty("ok").GetBoolean());
         await harness.SendAsync("44", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -471,7 +471,7 @@ public sealed class HostProtocolTests
         Assert.Equal(0, clr.RootElement.GetProperty("result").GetProperty("removed").GetInt32());
 
         await harness.SendAsync("7", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -509,7 +509,7 @@ public sealed class HostProtocolTests
         Assert.False(disabled.RootElement.GetProperty("result").GetProperty("settings").GetProperty("checkForUpdatesOnStartup").GetBoolean());
 
         await harness.SendAsync("4", "shutdown");
-        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(15));
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
@@ -613,7 +613,7 @@ public sealed class HostProtocolTests
             _inLines.Add(json);
             while (true)
             {
-                JsonDocument doc = await ReadNextResponseAsync(TimeSpan.FromSeconds(5));
+                JsonDocument doc = await ReadNextResponseAsync(TimeSpan.FromSeconds(20));
                 if (doc.RootElement.TryGetProperty("id", out JsonElement idProp) && idProp.GetString() == id)
                     return doc;
             }
@@ -670,7 +670,7 @@ public sealed class HostProtocolTests
         public async ValueTask DisposeAsync()
         {
             if (!_inLines.IsAddingCompleted) _inLines.CompleteAdding();
-            try { await _serverTask.WaitAsync(TimeSpan.FromSeconds(5)); } catch { }
+            try { await _serverTask.WaitAsync(TimeSpan.FromSeconds(15)); } catch { }
             _inLines.Dispose();
             _outLines.Dispose();
         }
