@@ -321,7 +321,7 @@ public struct HostStatusSnapshot: Codable, Equatable, Sendable {
 
     public init(
         protocolVersion: Int = 1,
-        appVersion: String = "1.5.0",
+        appVersion: String = "1.6.0",
         dataDirectory: String = "",
         isUnlocked: Bool = false,
         supportsAutomaticUnlock: Bool = true,
