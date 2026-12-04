@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if terminating { return true }
         if sender === settingsWindow {
+            sender.makeFirstResponder(nil)
             sender.orderOut(nil)
             return false
         }
@@ -114,6 +115,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
+        window.makeFirstResponder(nil)
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            self?.settingsWindow?.makeFirstResponder(nil)
+        }
     }
 
     func hideMainWindow() {
@@ -157,6 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
+        window.makeFirstResponder(nil)
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            self?.settingsWindow?.makeFirstResponder(nil)
+        }
     }
 
     func requestQuit() {
