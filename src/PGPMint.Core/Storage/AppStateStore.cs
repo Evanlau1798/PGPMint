@@ -26,6 +26,7 @@ public sealed class AppPersistedState
     public uint? MinCreationTimestamp { get; set; }
     public uint? MaxCreationTimestamp { get; set; }
     public bool EnableProgressiveLadder { get; set; }
+    public bool CheckForUpdatesOnStartup { get; set; } = true;
     public Dictionary<string, ulong> ProgressLedger { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, Dictionary<string, ulong>> ProgressHistory { get; set; } = new(StringComparer.Ordinal);
 }
