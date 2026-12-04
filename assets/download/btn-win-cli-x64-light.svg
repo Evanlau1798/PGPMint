@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 28" width="108" height="28" role="img" aria-label="Download Windows CLI x64">
-  <rect x="0.75" y="0.75" width="106.5" height="26.5" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.1"/>
-  <g fill="none" stroke="#57606A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 10.5l3.5 3.5-3.5 3.5"/>
-    <path d="M17.5 17.5h4.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 38" width="130" height="38" role="img" aria-label="Download Windows CLI x64">
+  <rect x="0.75" y="8.75" width="128.5" height="28.5" rx="7" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.1"/>
+  <g fill="none" stroke="#57606A" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 19l3.8 3.8-3.8 3.8"/>
+    <path d="M24 26.6h5"/>
   </g>
-  <text x="28" y="18" fill="#24292F" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="600">CLI x64</text>
+  <text x="37" y="27" fill="#24292F" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600">CLI x64</text>
 </svg>

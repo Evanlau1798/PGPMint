@@ -47,101 +47,19 @@ Click your platform below to download the latest release directly (all buttons a
 <table width="100%">
   <tr>
     <td align="center" valign="top" width="33%">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/download/icon-windows-dark.svg" />
-          <img src="assets/download/icon-windows-light.svg" alt="Windows" width="36" height="36" />
-        </picture>
-      </p>
-      <strong>Windows 10 / 11</strong><br />
-      <sub>Standalone WinUI 3 app &amp; CLI</sub>
-      <p>
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-x64.exe">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-x64-dark.svg" />
-            <img src="assets/download/btn-win-x64-light.svg" alt="Download Windows x64 (.exe)" width="224" />
-          </picture>
-        </a><br />
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-arm64.exe">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-arm64-dark.svg" />
-            <img src="assets/download/btn-win-arm64-light.svg" alt="Download Windows ARM64 (.exe)" width="224" />
-          </picture>
-        </a>
-      </p>
-      <p>
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-x64.exe">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-x64-dark.svg" />
-            <img src="assets/download/btn-win-cli-x64-light.svg" alt="Download Windows CLI x64" width="108" />
-          </picture>
-        </a>
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-arm64.exe">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-arm64-dark.svg" />
-            <img src="assets/download/btn-win-cli-arm64-light.svg" alt="Download Windows CLI ARM64" width="108" />
-          </picture>
-        </a>
-      </p>
+      <p><strong>Windows 10 / 11</strong><br /><sub>WinUI 3 + CLI</sub></p>
+      <p><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-x64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-x64-dark.svg" /><img src="assets/download/btn-win-x64-light.svg" alt="Download Windows x64 (.exe)" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-arm64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-arm64-dark.svg" /><img src="assets/download/btn-win-arm64-light.svg" alt="Download Windows ARM64 (.exe)" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-x64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-x64-dark.svg" /><img src="assets/download/btn-win-cli-x64-light.svg" alt="Download Windows CLI x64" width="130" /></picture></a>&nbsp;<a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-arm64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-arm64-dark.svg" /><img src="assets/download/btn-win-cli-arm64-light.svg" alt="Download Windows CLI ARM64" width="130" /></picture></a></p>
     </td>
     <td align="center" valign="top" width="33%">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/download/icon-macos-dark.svg" />
-          <img src="assets/download/icon-macos-light.svg" alt="macOS" width="36" height="36" />
-        </picture>
-      </p>
-      <strong>macOS 14+</strong><br />
-      <sub>Native SwiftUI / AppKit + CLI</sub>
-      <p>
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-arm64.tar.gz">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-arm64-dark.svg" />
-            <img src="assets/download/btn-macos-arm64-light.svg" alt="Download macOS Apple Silicon (arm64)" width="224" />
-          </picture>
-        </a><br />
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-x64.tar.gz">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-x64-dark.svg" />
-            <img src="assets/download/btn-macos-x64-light.svg" alt="Download macOS Intel (x64)" width="224" />
-          </picture>
-        </a>
-      </p>
-      <sub>Includes <code>PGPMint.app</code> &amp; <code>cli/pgpmint</code></sub>
+      <p><strong>macOS 14+</strong><br /><sub>PGPMint.app + CLI</sub></p>
+      <p><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-arm64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-arm64-dark.svg" /><img src="assets/download/btn-macos-arm64-light.svg" alt="Download macOS Apple Silicon (arm64)" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-x64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-x64-dark.svg" /><img src="assets/download/btn-macos-x64-light.svg" alt="Download macOS Intel (x64)" width="284" /></picture></a></p>
     </td>
     <td align="center" valign="top" width="33%">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/download/icon-linux-dark.svg" />
-          <img src="assets/download/icon-linux-light.svg" alt="Linux" width="36" height="36" />
-        </picture>
-      </p>
-      <strong>Linux</strong><br />
-      <sub>Avalonia X11 / XWayland + CLI</sub>
-      <p>
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-x64.tar.gz">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-x64-dark.svg" />
-            <img src="assets/download/btn-linux-x64-light.svg" alt="Download Linux x64 (.tar.gz)" width="224" />
-          </picture>
-        </a><br />
-        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-arm64.tar.gz">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-arm64-dark.svg" />
-            <img src="assets/download/btn-linux-arm64-light.svg" alt="Download Linux ARM64 (.tar.gz)" width="224" />
-          </picture>
-        </a>
-      </p>
-      <sub>Includes <code>PGPMint.Desktop</code> &amp; <code>cli/pgpmint</code></sub>
+      <p><strong>Linux</strong><br /><sub>PGPMint.Desktop + CLI</sub></p>
+      <p><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-x64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-x64-dark.svg" /><img src="assets/download/btn-linux-x64-light.svg" alt="Download Linux x64 (.tar.gz)" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-arm64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-arm64-dark.svg" /><img src="assets/download/btn-linux-arm64-light.svg" alt="Download Linux ARM64 (.tar.gz)" width="284" /></picture></a></p>
     </td>
   </tr>
 </table>
-
-<p align="center">
-  <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/SHA256SUMS.txt"><strong>SHA256SUMS.txt</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://github.com/Evanlau1798/PGPMint/releases/latest"><strong>Release Notes &amp; All Versions</strong></a>
-</p>
 
 ---
 
