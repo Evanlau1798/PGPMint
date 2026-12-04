@@ -35,6 +35,7 @@ public sealed record HostSettingsDto(
     public string StructureMode { get; init; } = "None";
     public bool HasExtendedPredicates { get; init; }
     public bool IsLadderEligible { get; init; }
+    public bool CheckForUpdatesOnStartup { get; init; } = true;
 }
 
 public sealed record HostDeviceDto(
@@ -151,6 +152,15 @@ public sealed record DeleteMilestoneResult(bool Deleted, HostStatusSnapshot Stat
 
 public sealed record ClearMilestonesResult(int Removed, HostStatusSnapshot Status);
 
+public sealed record CheckForUpdatesParams(string? CurrentVersion = null);
+
+public sealed record HostUpdateCheckDto(
+    string Status,
+    string CurrentVersion,
+    string? LatestVersion,
+    string? ReleaseUrl,
+    string? ErrorMessage);
+
 public sealed record ExportMatchResult(string PrivatePath, string PublicPath);
 
 public sealed record UnlockPasswordParams(string? Password);
@@ -167,7 +177,8 @@ public sealed record ApplySettingsParams(
     bool? ClearTimestampRange = null,
     bool? MatchAnywhereInKeyId = null,
     bool? EnableProgressiveLadder = null,
-    string? StructureMode = null);
+    string? StructureMode = null,
+    bool? CheckForUpdatesOnStartup = null);
 
 public sealed record SetPowerTierParams(string? Tier);
 
@@ -236,6 +247,8 @@ public sealed record SyncImportResultDto(
 [JsonSerializable(typeof(ClearMatchesResult))]
 [JsonSerializable(typeof(DeleteMilestoneResult))]
 [JsonSerializable(typeof(ClearMilestonesResult))]
+[JsonSerializable(typeof(CheckForUpdatesParams))]
+[JsonSerializable(typeof(HostUpdateCheckDto))]
 [JsonSerializable(typeof(ExportMatchResult))]
 [JsonSerializable(typeof(HostTelemetryDto))]
 [JsonSerializable(typeof(HostMatchDto))]

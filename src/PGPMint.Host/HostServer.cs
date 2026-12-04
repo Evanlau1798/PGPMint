@@ -174,6 +174,14 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             case "clearMilestones":
                 return session.ClearMilestones();
 
+            case "checkForUpdates":
+            {
+                CheckForUpdatesParams? p = request.Params.HasValue && request.Params.Value.ValueKind != JsonValueKind.Null
+                    ? DeserializeParams(request.Params, HostJsonContext.Default.CheckForUpdatesParams)
+                    : null;
+                return await session.CheckForUpdatesAsync(p?.CurrentVersion).ConfigureAwait(false);
+            }
+
             case "inspectSyncBundle":
             {
                 InspectSyncBundleParams p = DeserializeParams(request.Params, HostJsonContext.Default.InspectSyncBundleParams);

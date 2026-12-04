@@ -15,6 +15,7 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
     {
         string command = args.FirstOrDefault() ?? "help";
         if (command is "--help" or "-h") command = "help";
+        else if (command is "--version" or "-v") command = "version";
         string[] allowed = command switch
         {
             "devices" => ["json", "backend"],
@@ -24,7 +25,7 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
             "search" => ["backend", "device", "pattern", "anywhere", "structure", "ladder", "data-dir", "seconds", "password-stdin", "tier", "max-temp", "keep-running", "status-interval", "json", "on-hit-exec", "since", "until"],
             "export" => ["key", "name", "email", "output", "data-dir", "password-stdin", "no-encrypt-subkey", "expires"],
             "sync" => ["export", "import", "progress-only", "data-dir", "windows-dpapi", "password-stdin"],
-            "help" or "metal-source" => [],
+            "help" or "version" or "metal-source" => [],
             _ => throw new ArgumentException("Unknown command. Run pgpmint --help.")
         };
         var options = new Dictionary<string, string>(StringComparer.Ordinal);

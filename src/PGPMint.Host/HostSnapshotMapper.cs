@@ -1,3 +1,4 @@
+using PGPMint.Core;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
 
@@ -45,7 +46,7 @@ internal static class HostSnapshotMapper
             catch { milestones = []; }
         }
 
-        string appVersion = typeof(HostSession).Assembly.GetName().Version?.ToString(3) ?? "1.5.0";
+        string appVersion = AppVersion.Current;
         PowerTier effectiveTier = coordinator?.SelectedTier ?? state.PowerTier ?? PowerTier.Max;
         string targetRaw = state.TargetInput ?? string.Empty;
         KeyIdPattern.TryParse(targetRaw, out KeyIdPattern? parsedPattern, out _);
@@ -66,7 +67,8 @@ internal static class HostSnapshotMapper
             EnableProgressiveLadder = coordinator?.EnableProgressiveLadder ?? state.EnableProgressiveLadder,
             StructureMode = (parsedPattern?.PrimaryStructureMode ?? KeyIdStructureMode.None).ToString(),
             HasExtendedPredicates = parsedPattern?.HasExtendedPredicates ?? false,
-            IsLadderEligible = LadderEvaluator.IsEligible(parsedPattern)
+            IsLadderEligible = LadderEvaluator.IsEligible(parsedPattern),
+            CheckForUpdatesOnStartup = state.CheckForUpdatesOnStartup
         };
 
         return new HostStatusSnapshot(

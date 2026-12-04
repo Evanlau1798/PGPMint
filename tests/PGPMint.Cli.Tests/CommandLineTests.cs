@@ -271,4 +271,16 @@ public sealed class CommandLineTests
         Assert.Equal("milestone", doc.RootElement.GetProperty("event").GetString());
         Assert.False(doc.RootElement.TryGetProperty("type", out _));
     }
+
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("-v")]
+    [InlineData("version")]
+    public void VersionFlagsParseCleanly(string flag)
+    {
+        var parsed = CommandLine.Parse([flag]);
+        Assert.Equal("version", parsed.Command);
+        Assert.Empty(parsed.Options);
+        Assert.True(PGPMint.Core.AppVersion.TryParseSemVer(PGPMint.Core.AppVersion.Current, out _));
+    }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using PGPMint.Core;
 using PGPMint.Core.Gpu;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
@@ -16,6 +17,7 @@ public static class Program
         {
             CommandLine options = CommandLine.Parse(args);
             if (options.Command == "help") { Console.WriteLine(Help); return 0; }
+            if (options.Command == "version") { Console.WriteLine($"PGPMint {AppVersion.Display}"); return 0; }
             if (options.Command == "metal-source") { Console.Write(MetalKernelSource.BuildFourKeyMetal()); return 0; }
             if (options.Command == "export") return ExportCommand.Run(options);
             if (options.Command == "sync") return SyncCommand.Run(options);
@@ -92,6 +94,7 @@ public static class Program
 
     private const string Help = """
         PGPMint hardware GPU OpenPGP vanity Key IDs
+        pgpmint --version
         pgpmint devices [--json] [--backend auto|vulkan|opencl|metal]
         pgpmint verify [--backend NAME] [--device KEY] [--workgroup 64|128|256]
         pgpmint benchmark [--backend NAME] [--device KEY] [--workgroup 64|128|256]

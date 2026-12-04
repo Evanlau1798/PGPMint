@@ -5,6 +5,7 @@ using PGPMint.Core.Crypto;
 using PGPMint.Core.Gpu;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Updates;
 
 namespace PGPMint.Host;
 
@@ -12,7 +13,8 @@ public sealed class HostSession(
     IGpuBackend backend,
     string directory,
     IVaultSecretStore? automaticSecrets = null,
-    CoordinatorOptions? coordinatorOptions = null) : IAsyncDisposable
+    CoordinatorOptions? coordinatorOptions = null,
+    ReleaseUpdateChecker? updateChecker = null) : IAsyncDisposable
 {
     private static readonly TimeSpan TelemetryThrottle = TimeSpan.FromMilliseconds(250);
 
@@ -194,6 +196,7 @@ public sealed class HostSession(
             if (input.MinimizeToTrayOnClose is bool tray) s.MinimizeToTrayOnClose = tray;
             if (input.HasCompletedSetup is bool setup) s.HasCompletedSetup = setup;
             if (input.EnableProgressiveLadder is bool ladderFlag) s.EnableProgressiveLadder = ladderFlag;
+            if (input.CheckForUpdatesOnStartup is bool checkUpdates) s.CheckForUpdatesOnStartup = checkUpdates;
         });
 
         return BuildStatusSnapshot();
@@ -373,6 +376,18 @@ public sealed class HostSession(
     {
         int removed = RequireCoordinator().ClearMilestones();
         return new ClearMilestonesResult(removed, BuildStatusSnapshot());
+    }
+
+    public async Task<HostUpdateCheckDto> CheckForUpdatesAsync(string? currentVersion = null, CancellationToken cancellationToken = default)
+    {
+        ReleaseUpdateChecker checker = updateChecker ?? new ReleaseUpdateChecker();
+        ReleaseUpdateCheckResult result = await checker.CheckAsync(currentVersion, cancellationToken).ConfigureAwait(false);
+        return new HostUpdateCheckDto(
+            Status: result.Status.ToString(),
+            CurrentVersion: result.CurrentVersion,
+            LatestVersion: result.LatestVersion,
+            ReleaseUrl: result.ReleaseUrl,
+            ErrorMessage: result.ErrorMessage);
     }
 
     public SyncInspectResultDto InspectSyncBundle(string bundlePath)

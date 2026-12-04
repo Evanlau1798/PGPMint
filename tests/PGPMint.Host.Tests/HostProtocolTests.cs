@@ -474,6 +474,50 @@ public sealed class HostProtocolTests
         await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task CheckForUpdatesAndStartupPreferenceRoundTripSafely()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new InMemorySecretStore();
+        var backend = new DeterministicHitBackend(matchOnFirstBatch: false);
+        using var httpHandler = new StubHttpHandler(_ =>
+        {
+            var resp = new HttpResponseMessage(System.Net.HttpStatusCode.Found);
+            resp.Headers.Location = new Uri("https://github.com/Evanlau1798/PGPMint/releases/tag/v9.9.9");
+            return resp;
+        });
+        var checker = new PGPMint.Core.Updates.ReleaseUpdateChecker(httpHandler);
+
+        await using var session = new HostSession(backend, temp.Path, secrets, updateChecker: checker);
+        await using var harness = new ServerHarness(session);
+
+        // checkForUpdates works even before vault unlock
+        JsonDocument check = await harness.SendAsync("1", "checkForUpdates", new { currentVersion = "1.4.1" });
+        Assert.True(check.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement checkRes = check.RootElement.GetProperty("result");
+        Assert.Equal("UpdateAvailable", checkRes.GetProperty("status").GetString());
+        Assert.Equal("1.4.1", checkRes.GetProperty("currentVersion").GetString());
+        Assert.Equal("9.9.9", checkRes.GetProperty("latestVersion").GetString());
+        Assert.Equal("https://github.com/Evanlau1798/PGPMint/releases/tag/v9.9.9", checkRes.GetProperty("releaseUrl").GetString());
+
+        JsonDocument unlocked = await harness.SendAsync("2", "unlockPassword", new { password = "host-pass" });
+        Assert.True(unlocked.RootElement.GetProperty("ok").GetBoolean());
+        Assert.True(unlocked.RootElement.GetProperty("result").GetProperty("settings").GetProperty("checkForUpdatesOnStartup").GetBoolean());
+
+        JsonDocument disabled = await harness.SendAsync("3", "applySettings", new { checkForUpdatesOnStartup = false });
+        Assert.True(disabled.RootElement.GetProperty("ok").GetBoolean());
+        Assert.False(disabled.RootElement.GetProperty("result").GetProperty("settings").GetProperty("checkForUpdatesOnStartup").GetBoolean());
+
+        await harness.SendAsync("4", "shutdown");
+        await harness.WaitExitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
+
     private sealed class InMemorySecretStore : IVaultSecretStore
     {
         private readonly Dictionary<string, string> _items = new(StringComparer.Ordinal);
