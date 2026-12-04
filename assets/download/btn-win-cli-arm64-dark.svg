@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 38" width="130" height="38" role="img" aria-label="Download Windows CLI ARM64">
-  <rect x="0.75" y="8.75" width="128.5" height="28.5" rx="7" fill="#161B22" stroke="#30363D" stroke-width="1.1"/>
-  <g fill="none" stroke="#8B949E" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M18 19l3.8 3.8-3.8 3.8"/>
-    <path d="M24 26.6h5"/>
-  </g>
-  <text x="37" y="27" fill="#C9D1D9" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600">CLI ARM64</text>
-</svg>

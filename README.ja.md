@@ -42,24 +42,13 @@
 
 ## ダウンロード
 
-お使いの OS・アーキテクチャのボタンから最新リリースを直接ダウンロードできます（すべて常に最新の GitHub Release へ自動遷移します）：
+<p align="center">
+  <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-x64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-x64-dark.svg" /><img src="assets/download/btn-win-x64-light.svg" alt="PGPMint Windows x64 (.exe) をダウンロード" width="276" /></picture></a>&nbsp;&nbsp;<a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-arm64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-arm64-dark.svg" /><img src="assets/download/btn-macos-arm64-light.svg" alt="PGPMint macOS Apple Silicon (.tar.gz) をダウンロード" width="276" /></picture></a>&nbsp;&nbsp;<a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-x64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-x64-dark.svg" /><img src="assets/download/btn-linux-x64-light.svg" alt="PGPMint Linux x64 (.tar.gz) をダウンロード" width="276" /></picture></a>
+</p>
 
-<table width="100%">
-  <tr>
-    <td align="center" valign="top" width="33%">
-      <p><strong>Windows 10 / 11</strong><br /><sub>WinUI 3 + CLI</sub></p>
-      <p><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-x64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-x64-dark.svg" /><img src="assets/download/btn-win-x64-light.svg" alt="Windows x64 (.exe) をダウンロード" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-arm64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-arm64-dark.svg" /><img src="assets/download/btn-win-arm64-light.svg" alt="Windows ARM64 (.exe) をダウンロード" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-x64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-x64-dark.svg" /><img src="assets/download/btn-win-cli-x64-light.svg" alt="Windows CLI x64 をダウンロード" width="130" /></picture></a>&nbsp;<a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-arm64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-arm64-dark.svg" /><img src="assets/download/btn-win-cli-arm64-light.svg" alt="Windows CLI ARM64 をダウンロード" width="130" /></picture></a></p>
-    </td>
-    <td align="center" valign="top" width="33%">
-      <p><strong>macOS 14+</strong><br /><sub>PGPMint.app + CLI</sub></p>
-      <p><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-arm64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-arm64-dark.svg" /><img src="assets/download/btn-macos-arm64-light.svg" alt="macOS Apple Silicon (arm64) をダウンロード" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-x64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-x64-dark.svg" /><img src="assets/download/btn-macos-x64-light.svg" alt="macOS Intel (x64) をダウンロード" width="284" /></picture></a></p>
-    </td>
-    <td align="center" valign="top" width="33%">
-      <p><strong>Linux</strong><br /><sub>PGPMint.Desktop + CLI</sub></p>
-      <p><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-x64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-x64-dark.svg" /><img src="assets/download/btn-linux-x64-light.svg" alt="Linux x64 (.tar.gz) をダウンロード" width="284" /></picture></a><br /><a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-arm64.tar.gz"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-arm64-dark.svg" /><img src="assets/download/btn-linux-arm64-light.svg" alt="Linux ARM64 (.tar.gz) をダウンロード" width="284" /></picture></a></p>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <sub>その他のビルド：<a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-arm64.exe">Windows ARM64</a> &middot; <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-x64.exe">Windows CLI (x64)</a> &middot; <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-arm64.exe">Windows CLI (ARM64)</a> &middot; <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-x64.tar.gz">macOS Intel (x64)</a> &middot; <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-arm64.tar.gz">Linux ARM64</a></sub>
+</p>
 
 ---
 
