@@ -79,6 +79,19 @@ public final class LocalizationStore {
         )
     }
 
+    public var etaTooltips: EtaTooltipStrings {
+        EtaTooltipStrings(
+            milestoneFormat: text("EtaTooltipMilestoneFormat"),
+            meanFallbackFormat: text("EtaTooltipMeanFallbackFormat"),
+            medianFormat: text("EtaTooltipMedianFormat"),
+            meanFormat: text("EtaTooltipMeanFormat"),
+            p90Format: text("EtaTooltipP90Format"),
+            p99Format: text("EtaTooltipP99Format"),
+            effectiveRateFormat: text("EtaTooltipEffectiveRateFormat"),
+            memorylessNote: text("EtaTooltipMemorylessNote")
+        )
+    }
+
     public func text(_ key: String) -> String {
         if let value = catalogs[effectiveLanguage]?[key], !value.isEmpty {
             return value

@@ -247,6 +247,7 @@ struct DashboardView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .foregroundStyle(.secondary)
+                        .help(model.liveEtaTooltip ?? "")
                 }
             }
         }

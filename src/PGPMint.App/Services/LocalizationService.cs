@@ -119,6 +119,16 @@ public sealed class LocalizationService : ObservableObject
         KiloYearsFormat: Get("EtaKiloYearsFormat"),
         OverMillionYears: Get("EtaOverMillionYears"));
 
+    public EtaTooltipStrings EtaTooltips => new(
+        MilestoneFormat: Get("EtaTooltipMilestoneFormat"),
+        MeanFallbackFormat: Get("EtaTooltipMeanFallbackFormat"),
+        MedianFormat: Get("EtaTooltipMedianFormat"),
+        MeanFormat: Get("EtaTooltipMeanFormat"),
+        P90Format: Get("EtaTooltipP90Format"),
+        P99Format: Get("EtaTooltipP99Format"),
+        EffectiveRateFormat: Get("EtaTooltipEffectiveRateFormat"),
+        MemorylessNote: Get("EtaTooltipMemorylessNote"));
+
     public void ApplySetting(string? setting)
     {
         string normalized = string.IsNullOrWhiteSpace(setting) ? AutoLanguageCode : setting.Trim();

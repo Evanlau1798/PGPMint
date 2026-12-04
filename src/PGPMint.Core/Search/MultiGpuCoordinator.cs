@@ -19,6 +19,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
     private readonly Dictionary<string, bool> _enabledDevices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CalibrationRecord> _calibrations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorkerRuntimeState> _workerStates = new(StringComparer.Ordinal);
+    private readonly SearchTimePredictor _timePredictor = new();
 
     private IReadOnlyList<GpuDeviceInfo> _devices = Array.Empty<GpuDeviceInfo>();
     private KeyIdPattern? _activePattern;

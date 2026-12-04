@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "Update verfügbar: v{0}",
     "UpdateOpenReleaseButton": "Release öffnen",
     "UpdateCheckFailed": "Update-Prüfung fehlgeschlagen",
-    "UpdateDismissTooltip": "Schließen"
+    "UpdateDismissTooltip": "Schließen",
+    "EtaTooltipMilestoneFormat": "Bis {0}% kumulative Chance: {1}",
+    "EtaTooltipMeanFallbackFormat": "Erwartete mittlere Wartezeit: {0}",
+    "EtaTooltipMedianFormat": "50% Median: {0}",
+    "EtaTooltipMeanFormat": "Durchschnitt (63,2%): {0}",
+    "EtaTooltipP90Format": "90% konservativ: {0}",
+    "EtaTooltipP99Format": "99% Obergrenze: {0}",
+    "EtaTooltipEffectiveRateFormat": "Effektive Rate: {0}",
+    "EtaTooltipMemorylessNote": "Jeder Hash ist ein unabhängiger Zufallsversuch (gedächtnislos)."
   }
 }

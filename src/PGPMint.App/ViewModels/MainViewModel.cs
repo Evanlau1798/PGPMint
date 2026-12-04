@@ -370,6 +370,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _checkedCountText = "0 H";
     [ObservableProperty] private string _checkedCountTooltip = "0 H";
     [ObservableProperty] private string _liveEtaText = "\u2014";
+    [ObservableProperty] private string? _liveEtaTooltip;
 
     [ObservableProperty] private CoordinatorState _state = CoordinatorState.Idle;
     [ObservableProperty] private string _primaryButtonText = string.Empty;

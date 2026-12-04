@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using PGPMint.Core.Storage;
 
 namespace PGPMint.Core.Search;
@@ -356,15 +357,21 @@ public sealed partial class MultiGpuCoordinator
         KeyIdPattern? activePattern;
         MilestoneKeyRecord? bestMilestone;
         bool ladderEnabled = _enableProgressiveLadder;
+        SearchTimePrediction? timePrediction;
 
         var deviceSnaps = new List<GpuTelemetrySnapshot>(_devices.Count);
         lock (_lifecycleLock)
         {
+            var enabledDevicesHash = new HashCode();
             activePattern = _activePattern;
             bestMilestone = Volatile.Read(ref _activeBestMilestone);
             foreach (GpuDeviceInfo dev in _devices)
             {
                 bool enabled = _enabledDevices.TryGetValue(dev.DeviceKey, out bool en) && en;
+                if (enabled)
+                {
+                    enabledDevicesHash.Add(dev.DeviceKey, StringComparer.Ordinal);
+                }
                 _workerStates.TryGetValue(dev.DeviceKey, out WorkerRuntimeState? rt);
                 CalibrationRecord? cal = GetValidatedCalibrationLocked(dev);
                 bool fullCal = cal is not null;
@@ -480,14 +487,27 @@ public sealed partial class MultiGpuCoordinator
             sessionChecked = (ulong)Math.Max(0L, Interlocked.Read(ref _sessionChecked));
             totalChecked = _persistedTotalChecked + sessionChecked;
             sessionWork = _sessionWork;
+
+            double nowSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+            timePrediction = _timePredictor.Update(
+                nowSeconds: nowSeconds,
+                state: _state,
+                tier: activeTier,
+                rateEpoch: Volatile.Read(ref _rateEpoch),
+                pattern: activePattern,
+                enabledDevicesFingerprint: enabledDevicesHash.ToHashCode(),
+                totalActualHps: totalActual,
+                totalChecked: totalChecked,
+                isOverloadYielding: anyYielding);
         }
 
-        double probability = _activePattern?.ComputeCumulativeProbability(totalChecked) ?? 0.0;
+        double probability = activePattern?.ComputeCumulativeProbability(totalChecked) ?? 0.0;
 
         // Compute ETA strictly from live measured speed while active (no speculative estimates).
-        TimeSpan? eta = (_state is CoordinatorState.Running or CoordinatorState.Calibrating && totalActual > 0.0)
-            ? _activePattern?.EstimateMeanWait(totalActual)
-            : null;
+        TimeSpan? eta = timePrediction?.MeanWait
+            ?? (_state is CoordinatorState.Running or CoordinatorState.Calibrating && totalActual > 0.0
+                ? activePattern?.EstimateMeanWait(totalActual)
+                : null);
 
         bool allEnabledHavePower = enabledCount > 0 && powerSensorCount == enabledCount && totalPowerWatts > 0.0;
         bool anyEnabledHasUtil = utilSensorCount > 0;
@@ -527,7 +547,8 @@ public sealed partial class MultiGpuCoordinator
             MaxGpuTemperatureLimitCelsius = MaxGpuTemperatureCelsius,
             IsLadderEnabled = ladderEnabled,
             IsLadderActiveForPattern = ladderEnabled && LadderEvaluator.IsEligible(activePattern),
-            ActiveBestMilestone = bestMilestone
+            ActiveBestMilestone = bestMilestone,
+            TimePrediction = timePrediction
         };
     }
 

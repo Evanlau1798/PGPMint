@@ -15,6 +15,16 @@ internal sealed record CliStatusDeviceEvent(
     bool IsThermalThrottled,
     bool IsThermalGuardActive);
 
+internal sealed record CliTimePrediction(
+    double EffectiveHps,
+    double? NextMilestoneProbability,
+    double? RemainingToMilestoneSeconds,
+    double? DisplayWaitSeconds,
+    double? MedianWaitSeconds,
+    double? MeanWaitSeconds,
+    double? P90WaitSeconds,
+    double? P99WaitSeconds);
+
 internal sealed record CliStatusEvent(
     string Event,
     string TimestampUtc,
@@ -31,7 +41,8 @@ internal sealed record CliStatusEvent(
     int TotalMatchesCount,
     double CumulativeProbability,
     double? EtaSeconds,
-    IReadOnlyList<CliStatusDeviceEvent> Devices);
+    IReadOnlyList<CliStatusDeviceEvent> Devices,
+    CliTimePrediction? TimePrediction = null);
 
 internal sealed record CliMatchEvent(
     string Event,

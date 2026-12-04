@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "发现新版本：v{0}",
     "UpdateOpenReleaseButton": "查看版本",
     "UpdateCheckFailed": "无法检查更新",
-    "UpdateDismissTooltip": "关闭提示"
+    "UpdateDismissTooltip": "关闭提示",
+    "EtaTooltipMilestoneFormat": "距 {0}% 累计命中概率：{1}",
+    "EtaTooltipMeanFallbackFormat": "期望平均等待时间：{0}",
+    "EtaTooltipMedianFormat": "50% 中位数：{0}",
+    "EtaTooltipMeanFormat": "平均期望 (63.2%)：{0}",
+    "EtaTooltipP90Format": "90% 保守估计：{0}",
+    "EtaTooltipP99Format": "99% 极端估计：{0}",
+    "EtaTooltipEffectiveRateFormat": "预估依据算力：{0}",
+    "EtaTooltipMemorylessNote": "每次哈希均为独立随机试验（无记忆性）。"
   }
 }

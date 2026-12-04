@@ -214,7 +214,14 @@ public final class AppModel {
     public var checkedCountTooltip: String { Formatting.formatCheckedCountExact(telemetry.totalChecked) }
 
     public var liveEtaText: String {
-        activeTargetFound ? "\u{2014}" : Formatting.formatEta(seconds: telemetry.estimatedMeanWaitSeconds, formats: loc.etaFormats)
+        guard !activeTargetFound else { return "\u{2014}" }
+        let waitSeconds = telemetry.timePrediction?.displayWaitSeconds ?? telemetry.estimatedMeanWaitSeconds
+        return Formatting.formatEtaCompact(seconds: waitSeconds)
+    }
+
+    public var liveEtaTooltip: String? {
+        guard !activeTargetFound else { return nil }
+        return Formatting.buildEtaTooltip(telemetry.timePrediction, strings: loc.etaTooltips)
     }
 
     public var efficiencyBadgeText: String {

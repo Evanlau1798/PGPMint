@@ -95,7 +95,18 @@ public sealed record HostTelemetryDto(
     public bool IsLadderEnabled { get; init; }
     public bool IsLadderActiveForPattern { get; init; }
     public HostMilestoneDto? ActiveBestMilestone { get; init; }
+    public HostTimePredictionDto? TimePrediction { get; init; }
 }
+
+public sealed record HostTimePredictionDto(
+    double EffectiveHps,
+    double? NextMilestoneProbability,
+    double? RemainingToMilestoneSeconds,
+    double? DisplayWaitSeconds,
+    double? MedianWaitSeconds,
+    double? MeanWaitSeconds,
+    double? P90WaitSeconds,
+    double? P99WaitSeconds);
 
 public sealed record HostMatchDto(
     string Id,

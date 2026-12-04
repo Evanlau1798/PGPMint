@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "Mise à jour disponible : v{0}",
     "UpdateOpenReleaseButton": "Voir la version",
     "UpdateCheckFailed": "Impossible de vérifier les mises à jour",
-    "UpdateDismissTooltip": "Fermer"
+    "UpdateDismissTooltip": "Fermer",
+    "EtaTooltipMilestoneFormat": "Pour atteindre {0}% de chance cumulée : {1}",
+    "EtaTooltipMeanFallbackFormat": "Attente moyenne estimée : {0}",
+    "EtaTooltipMedianFormat": "Médiane 50% : {0}",
+    "EtaTooltipMeanFormat": "Moyenne (63,2%) : {0}",
+    "EtaTooltipP90Format": "90% prudent : {0}",
+    "EtaTooltipP99Format": "Borne 99% : {0}",
+    "EtaTooltipEffectiveRateFormat": "Vitesse effective : {0}",
+    "EtaTooltipMemorylessNote": "Chaque hachage est un essai aléatoire indépendant (sans mémoire)."
   }
 }

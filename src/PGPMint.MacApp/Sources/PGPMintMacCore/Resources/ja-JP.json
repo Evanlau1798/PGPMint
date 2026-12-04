@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "新しいバージョン: v{0}",
     "UpdateOpenReleaseButton": "リリースを見る",
     "UpdateCheckFailed": "更新を確認できませんでした",
-    "UpdateDismissTooltip": "閉じる"
+    "UpdateDismissTooltip": "閉じる",
+    "EtaTooltipMilestoneFormat": "累積確率 {0}% 到達まで: {1}",
+    "EtaTooltipMeanFallbackFormat": "期待平均待ち時間: {0}",
+    "EtaTooltipMedianFormat": "50% 中央値: {0}",
+    "EtaTooltipMeanFormat": "平均期待値 (63.2%): {0}",
+    "EtaTooltipP90Format": "90% 保守的予測: {0}",
+    "EtaTooltipP99Format": "99% 上限目安: {0}",
+    "EtaTooltipEffectiveRateFormat": "算出基準レート: {0}",
+    "EtaTooltipMemorylessNote": "各ハッシュは独立したランダム試行（無記憶性）です。"
   }
 }

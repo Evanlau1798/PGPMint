@@ -76,9 +76,13 @@ public sealed partial class MainViewModel
             : string.Empty;
         CheckedCountText = FormattingHelpers.FormatCheckedCount(t.TotalChecked);
         CheckedCountTooltip = FormattingHelpers.FormatCheckedCountExact(t.TotalChecked);
+        TimeSpan? displayWait = t.TimePrediction?.DisplayWait ?? t.EstimatedMeanWait;
         LiveEtaText = activeTargetFound
             ? "\u2014"
-            : FormattingHelpers.FormatEta(t.EstimatedMeanWait, Loc.EtaFormats);
+            : FormattingHelpers.FormatEtaCompact(displayWait);
+        LiveEtaTooltip = activeTargetFound
+            ? null
+            : FormattingHelpers.BuildEtaTooltip(t.TimePrediction, Loc.EtaTooltips);
 
         IsLadderActiveForPattern = t.IsLadderActiveForPattern;
         if (t.ActiveBestMilestone is { } bestMilestone)

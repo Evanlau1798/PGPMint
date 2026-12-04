@@ -116,8 +116,17 @@ internal static class HostSnapshotMapper
             IsThermalGuardActive = d.IsThermalGuardActive
         }).ToArray();
 
-        double? etaSeconds = t.EstimatedMeanWait is { } wait
-            ? (wait == TimeSpan.MaxValue ? 365.25 * 86400.0 * 1_000_000.0 : wait.TotalSeconds)
+        double? etaSeconds = ToSafeWaitSeconds(t.EstimatedMeanWait);
+        HostTimePredictionDto? predictionDto = t.TimePrediction is { } pred
+            ? new HostTimePredictionDto(
+                EffectiveHps: pred.EffectiveHps,
+                NextMilestoneProbability: pred.NextMilestoneProbability,
+                RemainingToMilestoneSeconds: ToSafeWaitSeconds(pred.RemainingToMilestone),
+                DisplayWaitSeconds: ToSafeWaitSeconds(pred.DisplayWait),
+                MedianWaitSeconds: ToSafeWaitSeconds(pred.MedianWait),
+                MeanWaitSeconds: ToSafeWaitSeconds(pred.MeanWait),
+                P90WaitSeconds: ToSafeWaitSeconds(pred.P90Wait),
+                P99WaitSeconds: ToSafeWaitSeconds(pred.P99Wait))
             : null;
 
         return new HostTelemetryDto(
@@ -155,9 +164,15 @@ internal static class HostSnapshotMapper
             MaxGpuTemperatureLimitCelsius = t.MaxGpuTemperatureLimitCelsius,
             IsLadderEnabled = t.IsLadderEnabled,
             IsLadderActiveForPattern = t.IsLadderActiveForPattern,
-            ActiveBestMilestone = t.ActiveBestMilestone is { } best ? MapMilestone(best) : null
+            ActiveBestMilestone = t.ActiveBestMilestone is { } best ? MapMilestone(best) : null,
+            TimePrediction = predictionDto
         };
     }
+
+    private static double? ToSafeWaitSeconds(TimeSpan? wait) =>
+        wait is { } value
+            ? (value == TimeSpan.MaxValue ? 365.25 * 86400.0 * 1_000_000.0 : value.TotalSeconds)
+            : null;
 
     public static HostMatchDto MapMatch(MatchedKeyRecord record) => new(
         Id: record.Id,

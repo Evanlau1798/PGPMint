@@ -528,6 +528,7 @@ public sealed partial class MainWindow : Window
         CheckedCountText.Text = d.CheckedText;
         ToolTip.SetTip(CheckedCountText, $"{d.CheckedExactTooltip} \u00B7 {L("Verified")}: {t.SessionWork.VerifiedHits:N0}");
         EtaText.Text = d.EtaText;
+        ToolTip.SetTip(EtaText, d.EtaTooltip);
 
         if (d.ErrorText is not null) { ErrorBannerText.Text = d.ErrorText; ErrorBanner.IsVisible = true; }
         var (hintVisible, hintText) = DesktopDisplayMapper.ComputeEmptyResultsHint(t, matches.Count > 0, state.MinimizeToTrayOnClose, _strings);

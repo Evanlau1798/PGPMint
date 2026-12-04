@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "Доступно обновление: v{0}",
     "UpdateOpenReleaseButton": "Открыть релиз",
     "UpdateCheckFailed": "Не удалось проверить обновления",
-    "UpdateDismissTooltip": "Скрыть"
+    "UpdateDismissTooltip": "Скрыть",
+    "EtaTooltipMilestoneFormat": "До {0}% накопленной вероятности: {1}",
+    "EtaTooltipMeanFallbackFormat": "Среднее ожидаемое время: {0}",
+    "EtaTooltipMedianFormat": "50% медиана: {0}",
+    "EtaTooltipMeanFormat": "Среднее (63,2%): {0}",
+    "EtaTooltipP90Format": "90% консервативно: {0}",
+    "EtaTooltipP99Format": "99% верхняя граница: {0}",
+    "EtaTooltipEffectiveRateFormat": "Эффективная скорость: {0}",
+    "EtaTooltipMemorylessNote": "Каждый хэш — независимое случайное испытание (без памяти)."
   }
 }

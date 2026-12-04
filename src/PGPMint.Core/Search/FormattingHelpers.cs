@@ -34,6 +34,27 @@ public readonly record struct EtaFormatStrings(
         OverMillionYears: ">100 \u842C\u5E74");
 }
 
+public readonly record struct EtaTooltipStrings(
+    string MilestoneFormat,
+    string MeanFallbackFormat,
+    string MedianFormat,
+    string MeanFormat,
+    string P90Format,
+    string P99Format,
+    string EffectiveRateFormat,
+    string MemorylessNote)
+{
+    public static readonly EtaTooltipStrings English = new(
+        MilestoneFormat: "To reach {0}% cumulative chance: {1}",
+        MeanFallbackFormat: "Expected average wait: {0}",
+        MedianFormat: "50% median: {0}",
+        MeanFormat: "Average (63.2%): {0}",
+        P90Format: "90% conservative: {0}",
+        P99Format: "99% upper bound: {0}",
+        EffectiveRateFormat: "Effective rate: {0}",
+        MemorylessNote: "Each hash is an independent random trial (memoryless).");
+}
+
 public static class FormattingHelpers
 {
     private static readonly char[] SuperscriptDigits =
@@ -355,7 +376,7 @@ public static class FormattingHelpers
     public static string FormatSingleHashProbabilityDetail(KeyIdPattern pattern)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        if (!pattern.IsMultiRule)
+        if (!pattern.IsMultiRule && !pattern.HasExtendedPredicates)
         {
             return FormatSingleHashProbabilityDetail(pattern.FixedHexLength);
         }
@@ -369,12 +390,202 @@ public static class FormattingHelpers
             mantissa = 1.0;
         }
 
+        if (pattern.IsMultiRule)
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}x (\u2248 {1:F2} \u00D7 10{2})",
+                pattern.EffectiveRuleCount,
+                mantissa,
+                ToSuperscript(exp));
+        }
+
         return string.Format(
             CultureInfo.InvariantCulture,
-            "{0}x (\u2248 {1:F2} \u00D7 10{2})",
-            pattern.EffectiveRuleCount,
+            "\u2248 {0:F2} \u00D7 10{1}",
             mantissa,
             ToSuperscript(exp));
+    }
+
+    public static string FormatEtaCompact(TimeSpan? eta)
+    {
+        if (eta is null)
+        {
+            return "\u2014";
+        }
+
+        double seconds = eta.Value.TotalSeconds;
+        if (double.IsNaN(seconds) || seconds < 0.0)
+        {
+            return "\u2014";
+        }
+
+        if (double.IsInfinity(seconds) || eta.Value == TimeSpan.MaxValue)
+        {
+            return ">1My";
+        }
+
+        if (seconds < 1.0)
+        {
+            return "<1s";
+        }
+
+        if (seconds < 3600.0)
+        {
+            long totalSec = (long)Math.Round(seconds, MidpointRounding.AwayFromZero);
+            if (totalSec < 60L)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "~{0}s", totalSec);
+            }
+
+            if (totalSec < 3600L)
+            {
+                long m = totalSec / 60L;
+                long s = totalSec % 60L;
+                return string.Format(CultureInfo.InvariantCulture, "~{0}m{1:D2}s", m, s);
+            }
+
+            return "~1h00m";
+        }
+
+        if (seconds < 86_400.0)
+        {
+            long totalMin = (long)Math.Round(seconds / 60.0, MidpointRounding.AwayFromZero);
+            if (totalMin < 1440L)
+            {
+                long h = totalMin / 60L;
+                long m = totalMin % 60L;
+                return string.Format(CultureInfo.InvariantCulture, "~{0}h{1:D2}m", h, m);
+            }
+
+            return "~1d00h";
+        }
+
+        const double secondsPerYear = 365.25 * 86_400.0;
+        if (seconds < secondsPerYear)
+        {
+            long totalHours = (long)Math.Round(seconds / 3600.0, MidpointRounding.AwayFromZero);
+            long d = totalHours / 24L;
+            long h = totalHours % 24L;
+            if (d < 365L)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "~{0}d{1:D2}h", d, h);
+            }
+
+            return "~1y00d";
+        }
+
+        double years = seconds / secondsPerYear;
+        if (years < 100.0)
+        {
+            double exactDays = seconds / 86_400.0;
+            long y = (long)Math.Floor(exactDays / 365.25);
+            long remDays = Math.Clamp((long)Math.Round(exactDays - (y * 365.25), MidpointRounding.AwayFromZero), 0L, 365L);
+            if (remDays >= 365L)
+            {
+                y++;
+                remDays = 0L;
+            }
+
+            if (y < 100L)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "~{0}y{1:D2}d", y, remDays);
+            }
+        }
+
+        if (years < 1_000.0)
+        {
+            double roundedYears = Math.Round(years, 1, MidpointRounding.AwayFromZero);
+            if (roundedYears < 1_000.0)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "~{0:F1}y", roundedYears);
+            }
+        }
+
+        if (years < 1_000_000.0)
+        {
+            double ky = Math.Round(years / 1_000.0, 1, MidpointRounding.AwayFromZero);
+            if (ky < 1_000.0)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "~{0:F1}ky", ky);
+            }
+        }
+
+        return ">1My";
+    }
+
+    public static string? BuildEtaTooltip(SearchTimePrediction? prediction, EtaTooltipStrings strings)
+    {
+        if (prediction is null || prediction.DisplayWait is null)
+        {
+            return null;
+        }
+
+        var lines = new List<string>(7);
+        if (prediction.IsMilestoneCountdown &&
+            prediction.NextMilestoneProbability is { } milestoneProb &&
+            double.IsFinite(milestoneProb) &&
+            milestoneProb > 0.0 &&
+            milestoneProb < 1.0)
+        {
+            int milestonePct = (int)Math.Round(milestoneProb * 100.0, MidpointRounding.AwayFromZero);
+            lines.Add(SafeFormatTemplate(
+                strings.MilestoneFormat,
+                EtaTooltipStrings.English.MilestoneFormat,
+                milestonePct,
+                FormatEtaCompact(prediction.RemainingToMilestone)));
+            lines.Add(SafeFormatTemplate(
+                strings.MedianFormat,
+                EtaTooltipStrings.English.MedianFormat,
+                FormatEtaCompact(prediction.MedianWait)));
+            lines.Add(SafeFormatTemplate(
+                strings.MeanFormat,
+                EtaTooltipStrings.English.MeanFormat,
+                FormatEtaCompact(prediction.MeanWait)));
+        }
+        else
+        {
+            lines.Add(SafeFormatTemplate(
+                strings.MeanFallbackFormat,
+                EtaTooltipStrings.English.MeanFallbackFormat,
+                FormatEtaCompact(prediction.MeanWait ?? prediction.DisplayWait)));
+            lines.Add(SafeFormatTemplate(
+                strings.MedianFormat,
+                EtaTooltipStrings.English.MedianFormat,
+                FormatEtaCompact(prediction.MedianWait)));
+        }
+
+        lines.Add(SafeFormatTemplate(
+            strings.P90Format,
+            EtaTooltipStrings.English.P90Format,
+            FormatEtaCompact(prediction.P90Wait)));
+        lines.Add(SafeFormatTemplate(
+            strings.P99Format,
+            EtaTooltipStrings.English.P99Format,
+            FormatEtaCompact(prediction.P99Wait)));
+        lines.Add(SafeFormatTemplate(
+            strings.EffectiveRateFormat,
+            EtaTooltipStrings.English.EffectiveRateFormat,
+            FormatHashRateCompact(prediction.EffectiveHps)));
+
+        if (!string.IsNullOrWhiteSpace(strings.MemorylessNote))
+        {
+            lines.Add(strings.MemorylessNote);
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    private static string SafeFormatTemplate(string template, string fallbackTemplate, params object[] args)
+    {
+        try
+        {
+            return string.Format(CultureInfo.InvariantCulture, template, args);
+        }
+        catch (FormatException)
+        {
+            return string.Format(CultureInfo.InvariantCulture, fallbackTemplate, args);
+        }
     }
 
     public static string FormatEta(TimeSpan? eta, bool isChinese) =>

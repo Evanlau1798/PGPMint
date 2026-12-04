@@ -40,6 +40,16 @@ public sealed class LocalizationService
         KiloYearsFormat: this["EtaKiloYearsFormat"],
         OverMillionYears: this["EtaOverMillionYears"]);
 
+    public EtaTooltipStrings EtaTooltips => new(
+        MilestoneFormat: this["EtaTooltipMilestoneFormat"],
+        MeanFallbackFormat: this["EtaTooltipMeanFallbackFormat"],
+        MedianFormat: this["EtaTooltipMedianFormat"],
+        MeanFormat: this["EtaTooltipMeanFormat"],
+        P90Format: this["EtaTooltipP90Format"],
+        P99Format: this["EtaTooltipP99Format"],
+        EffectiveRateFormat: this["EtaTooltipEffectiveRateFormat"],
+        MemorylessNote: this["EtaTooltipMemorylessNote"]);
+
     public LocalizationService()
     {
         var assembly = Assembly.GetExecutingAssembly();

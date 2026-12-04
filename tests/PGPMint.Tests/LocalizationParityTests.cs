@@ -78,7 +78,7 @@ public sealed class LocalizationParityTests
         Dictionary<string, string> baseRef = ReadStrings(Path.Combine(appStringsDir, "en-US.json"), out _, out _);
         Dictionary<string, string> desktopRef = ReadStrings(Path.Combine(desktopStringsDir, "Desktop.en-US.json"), out _, out _);
 
-        Assert.Equal(141, baseRef.Count);
+        Assert.Equal(149, baseRef.Count);
         Assert.Equal(30, desktopRef.Count);
 
         foreach ((string code, string expectedNativeName) in ExpectedLocales)
@@ -181,6 +181,31 @@ public sealed class LocalizationParityTests
             Assert.Contains("12.5", FormattingHelpers.FormatEta(TimeSpan.FromDays(12_500 * 365.25), formats));
             Assert.False(string.IsNullOrWhiteSpace(dict["EtaOverMillionYears"]));
             Assert.False(string.IsNullOrWhiteSpace(FormattingHelpers.FormatEta(TimeSpan.MaxValue, formats)));
+
+            var tooltipStrings = new EtaTooltipStrings(
+                dict["EtaTooltipMilestoneFormat"],
+                dict["EtaTooltipMeanFallbackFormat"],
+                dict["EtaTooltipMedianFormat"],
+                dict["EtaTooltipMeanFormat"],
+                dict["EtaTooltipP90Format"],
+                dict["EtaTooltipP99Format"],
+                dict["EtaTooltipEffectiveRateFormat"],
+                dict["EtaTooltipMemorylessNote"]);
+            var samplePred = new SearchTimePrediction(
+                EffectiveHps: 25_000_000_000.0,
+                NextMilestoneProbability: 0.50,
+                RemainingToMilestone: TimeSpan.FromMinutes(130),
+                DisplayWait: TimeSpan.FromMinutes(130),
+                MedianWait: TimeSpan.FromMinutes(175),
+                MeanWait: TimeSpan.FromMinutes(252),
+                P90Wait: TimeSpan.FromMinutes(581),
+                P99Wait: TimeSpan.FromMinutes(1162));
+            string? tip = FormattingHelpers.BuildEtaTooltip(samplePred, tooltipStrings);
+            Assert.NotNull(tip);
+            Assert.DoesNotContain("{0}", tip);
+            Assert.DoesNotContain("{1}", tip);
+            Assert.Contains("~2h10m", tip);
+            Assert.Contains("25.00 GH/s", tip);
         }
 
         Assert.Equal("<0.1s", FormattingHelpers.FormatEta(TimeSpan.FromSeconds(0.05), isChinese: false));

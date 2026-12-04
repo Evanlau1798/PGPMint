@@ -207,8 +207,17 @@ internal static class SearchCommand
             double? mhpw = telemetry.HasPowerSensor && telemetry.TotalPowerWatts > 0.0
                 ? telemetry.TotalActualHps / 1e6 / telemetry.TotalPowerWatts
                 : null;
-            double? etaSec = telemetry.EstimatedMeanWait is { } wait
-                ? (wait == TimeSpan.MaxValue ? 365.25 * 86400.0 * 1_000_000.0 : wait.TotalSeconds)
+            double? etaSec = ToSafeWaitSeconds(telemetry.EstimatedMeanWait);
+            CliTimePrediction? prediction = telemetry.TimePrediction is { } pred
+                ? new CliTimePrediction(
+                    EffectiveHps: pred.EffectiveHps,
+                    NextMilestoneProbability: pred.NextMilestoneProbability,
+                    RemainingToMilestoneSeconds: ToSafeWaitSeconds(pred.RemainingToMilestone),
+                    DisplayWaitSeconds: ToSafeWaitSeconds(pred.DisplayWait),
+                    MedianWaitSeconds: ToSafeWaitSeconds(pred.MedianWait),
+                    MeanWaitSeconds: ToSafeWaitSeconds(pred.MeanWait),
+                    P90WaitSeconds: ToSafeWaitSeconds(pred.P90Wait),
+                    P99WaitSeconds: ToSafeWaitSeconds(pred.P99Wait))
                 : null;
             CliStatusDeviceEvent[] devs = telemetry.Devices.Select(d => new CliStatusDeviceEvent(
                 d.DeviceKey, d.Name, d.BackendName, d.IsEnabled, d.ActualHps, d.PowerWatts,
@@ -230,7 +239,8 @@ internal static class SearchCommand
                 TotalMatchesCount: telemetry.TotalMatchesCount,
                 CumulativeProbability: telemetry.CumulativeProbability,
                 EtaSeconds: etaSec,
-                Devices: devs), CliJsonContext.Default.CliStatusEvent);
+                Devices: devs,
+                TimePrediction: prediction), CliJsonContext.Default.CliStatusEvent);
         }
         else
         {
@@ -243,7 +253,18 @@ internal static class SearchCommand
                 : string.Empty;
             string guard = telemetry.IsThermalGuardActive ? " [ThermalGuard]" : string.Empty;
             string prob = FormattingHelpers.FormatProbability(telemetry.CumulativeProbability);
-            string eta = FormattingHelpers.FormatEta(telemetry.EstimatedMeanWait, isChinese: false);
+            TimeSpan? displayWait = telemetry.TimePrediction?.DisplayWait ?? telemetry.EstimatedMeanWait;
+            string eta = FormattingHelpers.FormatEtaCompact(displayWait);
+            if (telemetry.TimePrediction is { IsMilestoneCountdown: true, NextMilestoneProbability: double milestoneProb })
+            {
+                int pct = (int)Math.Round(milestoneProb * 100.0, MidpointRounding.AwayFromZero);
+                eta = $"{eta} ({pct}%)";
+            }
+            else if (telemetry.TimePrediction is not null && displayWait is not null)
+            {
+                eta = $"{eta} (avg)";
+            }
+
             line = string.Create(CultureInfo.InvariantCulture,
                 $"[{telemetry.State}/{telemetry.ActiveTier}] {rate}{pwr}{tmp}{guard} | checked={telemetry.TotalChecked} | prob={prob} | eta={eta}");
 
@@ -259,6 +280,11 @@ internal static class SearchCommand
             Console.WriteLine(line);
         }
     }
+
+    private static double? ToSafeWaitSeconds(TimeSpan? wait) =>
+        wait is { } value
+            ? (value == TimeSpan.MaxValue ? 365.25 * 86400.0 * 1_000_000.0 : value.TotalSeconds)
+            : null;
 }
 
 internal sealed class SelectedBackend(IGpuBackend backend, IReadOnlyList<GpuDeviceInfo> devices) : IGpuBackend, IWorkloadGpuBackend

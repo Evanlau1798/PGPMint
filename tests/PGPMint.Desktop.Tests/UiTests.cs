@@ -394,6 +394,27 @@ public sealed class UiTests
             Assert.Contains(strings["ThermalThrottleWarningSuffix"], display.BadgeTooltip);
             Assert.Contains("RTX 3090 #0", display.BadgeTooltip);
             Assert.Contains("RTX 3090 #1", display.BadgeTooltip);
+            Assert.Equal("~5s", display.EtaText);
+            Assert.Null(display.EtaTooltip);
+
+            var withPred = t with
+            {
+                TimePrediction = new SearchTimePrediction(
+                    EffectiveHps: 46.4e9,
+                    NextMilestoneProbability: 0.50,
+                    RemainingToMilestone: TimeSpan.FromSeconds(487),
+                    DisplayWait: TimeSpan.FromSeconds(487),
+                    MedianWait: TimeSpan.FromSeconds(600),
+                    MeanWait: TimeSpan.FromSeconds(865),
+                    P90Wait: TimeSpan.FromSeconds(1992),
+                    P99Wait: TimeSpan.FromSeconds(3985))
+            };
+            TelemetryDisplay predDisplay = DesktopDisplayMapper.BuildDisplay(coordinator, withPred, pattern, [], strings, busy: false);
+            Assert.Equal("~8m07s", predDisplay.EtaText);
+            Assert.NotNull(predDisplay.EtaTooltip);
+            Assert.Contains("50%", predDisplay.EtaTooltip);
+            Assert.Contains("~8m07s", predDisplay.EtaTooltip);
+            Assert.Contains("46.40 GH/s", predDisplay.EtaTooltip);
         }
         finally
         {

@@ -591,6 +591,7 @@
                                        HorizontalAlignment="Center" />
                             <TextBlock Grid.Column="2"
                                        Text="{x:Bind ViewModel.LiveEtaText, Mode=OneWay}"
+                                       ToolTipService.ToolTip="{x:Bind ViewModel.LiveEtaTooltip, Mode=OneWay}"
                                        FontFamily="{StaticResource MonoFont}"
                                        FontSize="13"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"

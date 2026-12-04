@@ -25,6 +25,7 @@ internal sealed record TelemetryDisplay(
     string CheckedText,
     string CheckedExactTooltip,
     string EtaText,
+    string? EtaTooltip,
     bool ActiveTargetFound,
     string? ErrorText);
 
@@ -121,7 +122,9 @@ internal static class DesktopDisplayMapper
             : string.Empty;
         string checkedText = FormattingHelpers.FormatCheckedCount(t.TotalChecked);
         string checkedTooltip = FormattingHelpers.FormatCheckedCountExact(t.TotalChecked);
-        string etaText = targetFound ? "\u2014" : FormattingHelpers.FormatEta(t.EstimatedMeanWait, strings.EtaFormats);
+        TimeSpan? displayWait = t.TimePrediction?.DisplayWait ?? t.EstimatedMeanWait;
+        string etaText = targetFound ? "\u2014" : FormattingHelpers.FormatEtaCompact(displayWait);
+        string? etaTooltip = targetFound ? null : FormattingHelpers.BuildEtaTooltip(t.TimePrediction, strings.EtaTooltips);
 
         string primaryText;
         bool canPrimary;
@@ -165,7 +168,7 @@ internal static class DesktopDisplayMapper
         return new TelemetryDisplay(
             rateNum, rateUnit, badgeText, badgeTooltip, displayTier, tierEnabled,
             primaryText, canPrimary, progress, probText, singleHashTooltip,
-            checkedText, checkedTooltip, etaText, targetFound, errText);
+            checkedText, checkedTooltip, etaText, etaTooltip, targetFound, errText);
     }
 
     private static (string Text, string? Tooltip) ComputeBadge(PowerTier displayTier, CoordinatorTelemetry t, LocalizationService strings)

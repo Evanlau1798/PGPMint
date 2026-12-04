@@ -17,6 +17,32 @@ struct PGPMintMacCoreTests {
         #expect(Formatting.formatEta(seconds: nil, isChinese: false) == "\u{2014}")
         #expect(Formatting.formatEta(seconds: 42.3, isChinese: false) == "~42.3s")
         #expect(Formatting.formatEta(seconds: 42.3, isChinese: true) == "~42.3 \u{79D2}")
+        #expect(Formatting.formatEtaCompact(seconds: nil) == "\u{2014}")
+        #expect(Formatting.formatEtaCompact(seconds: 0.4) == "<1s")
+        #expect(Formatting.formatEtaCompact(seconds: 42.3) == "~42s")
+        #expect(Formatting.formatEtaCompact(seconds: 59.6) == "~1m00s")
+        #expect(Formatting.formatEtaCompact(seconds: 487.2) == "~8m07s")
+        #expect(Formatting.formatEtaCompact(seconds: 3599.6) == "~1h00m")
+        #expect(Formatting.formatEtaCompact(seconds: 7804.0) == "~2h10m")
+        #expect(Formatting.formatEtaCompact(seconds: 86_399.0) == "~1d00h")
+        #expect(Formatting.formatEtaCompact(seconds: 34.7 * 3600.0) == "~1d11h")
+        #expect(Formatting.formatEtaCompact(seconds: 765.5 * 86_400.0) == "~2y35d")
+        #expect(Formatting.formatEtaCompact(seconds: 2_000_000 * 365.25 * 86_400.0) == ">1My")
+        let samplePred = HostTimePredictionDto(
+            effectiveHps: 25_000_000_000,
+            nextMilestoneProbability: 0.50,
+            remainingToMilestoneSeconds: 7804,
+            displayWaitSeconds: 7804,
+            medianWaitSeconds: 10_500,
+            meanWaitSeconds: 15_120,
+            p90WaitSeconds: 34_860,
+            p99WaitSeconds: 69_720
+        )
+        let sampleTip = Formatting.buildEtaTooltip(samplePred, strings: .english)
+        #expect(sampleTip != nil)
+        #expect(sampleTip?.contains("50%") == true)
+        #expect(sampleTip?.contains("~2h10m") == true)
+        #expect(sampleTip?.contains("25.00 GH/s") == true)
         #expect(Formatting.formatKeyIdSpaced("0123456789ABCDEF") == "0123 4567 89AB CDEF")
 
         #expect(

@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "Update available: v{0}",
     "UpdateOpenReleaseButton": "View release",
     "UpdateCheckFailed": "Could not check for updates",
-    "UpdateDismissTooltip": "Dismiss"
+    "UpdateDismissTooltip": "Dismiss",
+    "EtaTooltipMilestoneFormat": "To reach {0}% cumulative chance: {1}",
+    "EtaTooltipMeanFallbackFormat": "Expected average wait: {0}",
+    "EtaTooltipMedianFormat": "50% median: {0}",
+    "EtaTooltipMeanFormat": "Average (63.2%): {0}",
+    "EtaTooltipP90Format": "90% conservative: {0}",
+    "EtaTooltipP99Format": "99% upper bound: {0}",
+    "EtaTooltipEffectiveRateFormat": "Effective rate: {0}",
+    "EtaTooltipMemorylessNote": "Each hash is an independent random trial (memoryless)."
   }
 }

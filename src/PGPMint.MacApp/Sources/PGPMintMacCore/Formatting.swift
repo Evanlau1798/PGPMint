@@ -108,6 +108,48 @@ public struct EtaFormatStrings: Equatable, Sendable {
     )
 }
 
+public struct EtaTooltipStrings: Equatable, Sendable {
+    public let milestoneFormat: String
+    public let meanFallbackFormat: String
+    public let medianFormat: String
+    public let meanFormat: String
+    public let p90Format: String
+    public let p99Format: String
+    public let effectiveRateFormat: String
+    public let memorylessNote: String
+
+    public init(
+        milestoneFormat: String,
+        meanFallbackFormat: String,
+        medianFormat: String,
+        meanFormat: String,
+        p90Format: String,
+        p99Format: String,
+        effectiveRateFormat: String,
+        memorylessNote: String
+    ) {
+        self.milestoneFormat = milestoneFormat
+        self.meanFallbackFormat = meanFallbackFormat
+        self.medianFormat = medianFormat
+        self.meanFormat = meanFormat
+        self.p90Format = p90Format
+        self.p99Format = p99Format
+        self.effectiveRateFormat = effectiveRateFormat
+        self.memorylessNote = memorylessNote
+    }
+
+    public static let english = EtaTooltipStrings(
+        milestoneFormat: "To reach {0}% cumulative chance: {1}",
+        meanFallbackFormat: "Expected average wait: {0}",
+        medianFormat: "50% median: {0}",
+        meanFormat: "Average (63.2%): {0}",
+        p90Format: "90% conservative: {0}",
+        p99Format: "99% upper bound: {0}",
+        effectiveRateFormat: "Effective rate: {0}",
+        memorylessNote: "Each hash is an independent random trial (memoryless)."
+    )
+}
+
 public enum Formatting {
     public static let maxInputEntries = 16
     public static let maxExpandedRules = 64
@@ -586,5 +628,117 @@ public enum Formatting {
     private static func formatEtaNumber(_ template: String, value: Double) -> String {
         let num = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
         return template.replacingOccurrences(of: "{0}", with: num)
+    }
+
+    public static func formatEtaCompact(seconds: Double?) -> String {
+        guard let seconds, !seconds.isNaN, seconds >= 0 else { return "\u{2014}" }
+        if !seconds.isFinite { return ">1My" }
+        if seconds < 1.0 { return "<1s" }
+
+        if seconds < 3600.0 {
+            let totalSec = Int64(seconds.rounded())
+            if totalSec < 60 {
+                return "~\(totalSec)s"
+            }
+            if totalSec < 3600 {
+                let m = totalSec / 60
+                let s = totalSec % 60
+                return String(format: "~%lldm%02llds", locale: Locale(identifier: "en_US_POSIX"), m, s)
+            }
+            return "~1h00m"
+        }
+
+        if seconds < 86_400.0 {
+            let totalMin = Int64((seconds / 60.0).rounded())
+            if totalMin < 1440 {
+                let h = totalMin / 60
+                let m = totalMin % 60
+                return String(format: "~%lldh%02lldm", locale: Locale(identifier: "en_US_POSIX"), h, m)
+            }
+            return "~1d00h"
+        }
+
+        let secondsPerYear = 365.25 * 86_400.0
+        if seconds < secondsPerYear {
+            let totalHours = Int64((seconds / 3600.0).rounded())
+            let d = totalHours / 24
+            let h = totalHours % 24
+            if d < 365 {
+                return String(format: "~%lldd%02lldh", locale: Locale(identifier: "en_US_POSIX"), d, h)
+            }
+            return "~1y00d"
+        }
+
+        let years = seconds / secondsPerYear
+        if years < 100.0 {
+            let exactDays = seconds / 86_400.0
+            var y = Int64(floor(exactDays / 365.25))
+            var remDays = Int64((exactDays - (Double(y) * 365.25)).rounded())
+            if remDays < 0 { remDays = 0 }
+            if remDays >= 365 {
+                y += 1
+                remDays = 0
+            }
+            if y < 100 {
+                return String(format: "~%lldy%02lldd", locale: Locale(identifier: "en_US_POSIX"), y, remDays)
+            }
+        }
+
+        if years < 1_000.0 {
+            let roundedYears = (years * 10.0).rounded() / 10.0
+            if roundedYears < 1_000.0 {
+                return String(format: "~%.1fy", locale: Locale(identifier: "en_US_POSIX"), roundedYears)
+            }
+        }
+
+        if years < 1_000_000.0 {
+            let ky = ((years / 1_000.0) * 10.0).rounded() / 10.0
+            if ky < 1_000.0 {
+                return String(format: "~%.1fky", locale: Locale(identifier: "en_US_POSIX"), ky)
+            }
+        }
+
+        return ">1My"
+    }
+
+    public static func buildEtaTooltip(_ prediction: HostTimePredictionDto?, strings: EtaTooltipStrings) -> String? {
+        guard let prediction, prediction.displayWaitSeconds != nil else { return nil }
+        var lines: [String] = []
+        lines.reserveCapacity(7)
+
+        if let milestone = prediction.nextMilestoneProbability,
+           milestone.isFinite,
+           milestone > 0.0,
+           milestone < 1.0,
+           let remaining = prediction.remainingToMilestoneSeconds {
+            let pct = Int((milestone * 100.0).rounded())
+            lines.append(replacePlaceholders(strings.milestoneFormat, "\(pct)", formatEtaCompact(seconds: remaining)))
+            lines.append(replacePlaceholders(strings.medianFormat, formatEtaCompact(seconds: prediction.medianWaitSeconds)))
+            lines.append(replacePlaceholders(strings.meanFormat, formatEtaCompact(seconds: prediction.meanWaitSeconds)))
+        } else {
+            lines.append(replacePlaceholders(
+                strings.meanFallbackFormat,
+                formatEtaCompact(seconds: prediction.meanWaitSeconds ?? prediction.displayWaitSeconds)
+            ))
+            lines.append(replacePlaceholders(strings.medianFormat, formatEtaCompact(seconds: prediction.medianWaitSeconds)))
+        }
+
+        lines.append(replacePlaceholders(strings.p90Format, formatEtaCompact(seconds: prediction.p90WaitSeconds)))
+        lines.append(replacePlaceholders(strings.p99Format, formatEtaCompact(seconds: prediction.p99WaitSeconds)))
+        lines.append(replacePlaceholders(strings.effectiveRateFormat, formatHashRateCompact(prediction.effectiveHps)))
+
+        if !strings.memorylessNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append(strings.memorylessNote)
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    private static func replacePlaceholders(_ template: String, _ args: String...) -> String {
+        var result = template
+        for (index, arg) in args.enumerated() {
+            result = result.replacingOccurrences(of: "{\(index)}", with: arg)
+        }
+        return result
     }
 }

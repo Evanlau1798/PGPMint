@@ -144,6 +144,14 @@
     "UpdateAvailableFormat": "새 버전 사용 가능: v{0}",
     "UpdateOpenReleaseButton": "릴리스 보기",
     "UpdateCheckFailed": "업데이트를 확인할 수 없습니다",
-    "UpdateDismissTooltip": "닫기"
+    "UpdateDismissTooltip": "닫기",
+    "EtaTooltipMilestoneFormat": "누적 확률 {0}% 도달까지: {1}",
+    "EtaTooltipMeanFallbackFormat": "예상 평균 대기 시간: {0}",
+    "EtaTooltipMedianFormat": "50% 중앙값: {0}",
+    "EtaTooltipMeanFormat": "평균 기대값 (63.2%): {0}",
+    "EtaTooltipP90Format": "90% 보수적 추정: {0}",
+    "EtaTooltipP99Format": "99% 상한 추정: {0}",
+    "EtaTooltipEffectiveRateFormat": "기준 유효 속도: {0}",
+    "EtaTooltipMemorylessNote": "각 해시는 독립적인 무작위 시행(무기억성)입니다."
   }
 }

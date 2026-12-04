@@ -659,10 +659,112 @@ public sealed record KeyIdPattern(
             return TimeSpan.MaxValue;
         }
 
-        double seconds = 1.0 / (q * hashesPerSecond);
+        return SecondsToSafeTimeSpan(1.0 / (q * hashesPerSecond));
+    }
+
+    public double ComputeRequiredCandidatesForProbability(double targetProbability)
+    {
+        if (double.IsNaN(targetProbability) || targetProbability <= 0.0)
+        {
+            return 0.0;
+        }
+
+        if (targetProbability >= 1.0)
+        {
+            return double.PositiveInfinity;
+        }
+
+        double q = HitProbabilityPerCandidate;
+        if (q <= 0.0 || double.IsNaN(q))
+        {
+            return double.PositiveInfinity;
+        }
+
+        if (q >= 1.0)
+        {
+            return 1.0;
+        }
+
+        double log1mQ = Log1p(-q);
+        if (log1mQ >= 0.0 || double.IsNaN(log1mQ))
+        {
+            return double.PositiveInfinity;
+        }
+
+        double required = Math.Log(1.0 - targetProbability) / log1mQ;
+        return double.IsNaN(required) ? double.PositiveInfinity : Math.Max(0.0, required);
+    }
+
+    public TimeSpan? EstimateQuantileWait(double targetProbability, double hashesPerSecond)
+    {
+        if (hashesPerSecond <= 0.0 || double.IsNaN(hashesPerSecond) || double.IsInfinity(hashesPerSecond))
+        {
+            return null;
+        }
+
+        double required = ComputeRequiredCandidatesForProbability(targetProbability);
+        return SecondsToSafeTimeSpan(required / hashesPerSecond);
+    }
+
+    public (double? MilestoneProbability, double RemainingCandidates) ComputeNextMilestoneRemaining(ulong checkedCandidates)
+    {
+        double checkedDouble = checkedCandidates;
+        foreach (double milestone in SearchTimePrediction.Milestones)
+        {
+            double required = ComputeRequiredCandidatesForProbability(milestone);
+            if (double.IsPositiveInfinity(required))
+            {
+                return (milestone, double.PositiveInfinity);
+            }
+
+            if (required > checkedDouble)
+            {
+                return (milestone, required - checkedDouble);
+            }
+        }
+
+        return (null, 0.0);
+    }
+
+    public SearchTimePrediction? EstimateTimePrediction(ulong checkedCandidates, double effectiveHashesPerSecond)
+    {
+        if (effectiveHashesPerSecond <= 0.0 || double.IsNaN(effectiveHashesPerSecond) || double.IsInfinity(effectiveHashesPerSecond))
+        {
+            return null;
+        }
+
+        TimeSpan? meanWait = EstimateMeanWait(effectiveHashesPerSecond);
+        TimeSpan? medianWait = EstimateQuantileWait(0.50, effectiveHashesPerSecond);
+        TimeSpan? p90Wait = EstimateQuantileWait(0.90, effectiveHashesPerSecond);
+        TimeSpan? p99Wait = EstimateQuantileWait(0.99, effectiveHashesPerSecond);
+
+        (double? nextMilestone, double remainingCandidates) = ComputeNextMilestoneRemaining(checkedCandidates);
+        TimeSpan? remainingToMilestone = nextMilestone.HasValue
+            ? SecondsToSafeTimeSpan(remainingCandidates / effectiveHashesPerSecond)
+            : null;
+        TimeSpan? displayWait = remainingToMilestone ?? meanWait;
+
+        return new SearchTimePrediction(
+            EffectiveHps: effectiveHashesPerSecond,
+            NextMilestoneProbability: nextMilestone,
+            RemainingToMilestone: remainingToMilestone,
+            DisplayWait: displayWait,
+            MedianWait: medianWait,
+            MeanWait: meanWait,
+            P90Wait: p90Wait,
+            P99Wait: p99Wait);
+    }
+
+    private static TimeSpan SecondsToSafeTimeSpan(double seconds)
+    {
         if (double.IsNaN(seconds) || double.IsInfinity(seconds))
         {
             return TimeSpan.MaxValue;
+        }
+
+        if (seconds <= 0.0)
+        {
+            return TimeSpan.Zero;
         }
 
         double maxSeconds = TimeSpan.MaxValue.TotalSeconds - 1.0;

@@ -96,6 +96,37 @@ public struct HostDeviceDto: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct HostTimePredictionDto: Codable, Equatable, Sendable {
+    public let effectiveHps: Double
+    public let nextMilestoneProbability: Double?
+    public let remainingToMilestoneSeconds: Double?
+    public let displayWaitSeconds: Double?
+    public let medianWaitSeconds: Double?
+    public let meanWaitSeconds: Double?
+    public let p90WaitSeconds: Double?
+    public let p99WaitSeconds: Double?
+
+    public init(
+        effectiveHps: Double,
+        nextMilestoneProbability: Double? = nil,
+        remainingToMilestoneSeconds: Double? = nil,
+        displayWaitSeconds: Double? = nil,
+        medianWaitSeconds: Double? = nil,
+        meanWaitSeconds: Double? = nil,
+        p90WaitSeconds: Double? = nil,
+        p99WaitSeconds: Double? = nil
+    ) {
+        self.effectiveHps = effectiveHps
+        self.nextMilestoneProbability = nextMilestoneProbability
+        self.remainingToMilestoneSeconds = remainingToMilestoneSeconds
+        self.displayWaitSeconds = displayWaitSeconds
+        self.medianWaitSeconds = medianWaitSeconds
+        self.meanWaitSeconds = meanWaitSeconds
+        self.p90WaitSeconds = p90WaitSeconds
+        self.p99WaitSeconds = p99WaitSeconds
+    }
+}
+
 public struct HostTelemetryDto: Codable, Equatable, Sendable {
     public let state: String
     public let calibrationRemainingSeconds: Double
@@ -126,6 +157,7 @@ public struct HostTelemetryDto: Codable, Equatable, Sendable {
     public let isLadderEnabled: Bool?
     public let isLadderActiveForPattern: Bool?
     public let activeBestMilestone: HostMilestoneDto?
+    public let timePrediction: HostTimePredictionDto?
 
     public init(
         state: String = "Idle",
@@ -156,7 +188,8 @@ public struct HostTelemetryDto: Codable, Equatable, Sendable {
         devices: [HostDeviceDto] = [],
         isLadderEnabled: Bool? = nil,
         isLadderActiveForPattern: Bool? = nil,
-        activeBestMilestone: HostMilestoneDto? = nil
+        activeBestMilestone: HostMilestoneDto? = nil,
+        timePrediction: HostTimePredictionDto? = nil
     ) {
         self.state = state
         self.calibrationRemainingSeconds = calibrationRemainingSeconds
@@ -187,6 +220,7 @@ public struct HostTelemetryDto: Codable, Equatable, Sendable {
         self.isLadderEnabled = isLadderEnabled
         self.isLadderActiveForPattern = isLadderActiveForPattern
         self.activeBestMilestone = activeBestMilestone
+        self.timePrediction = timePrediction
     }
 }
 
