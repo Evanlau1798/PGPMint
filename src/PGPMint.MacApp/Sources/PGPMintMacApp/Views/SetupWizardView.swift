@@ -174,7 +174,7 @@ struct SetupWizardView: View {
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 176)
+                            .fixedSize()
                         }
 
                         Button {

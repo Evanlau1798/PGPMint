@@ -29,7 +29,7 @@ struct UnlockView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 170)
+                    .fixedSize()
                 }
 
                 ErrorBannerView(message: model.errorText)

@@ -52,7 +52,7 @@ struct ExportSheetView: View {
                         Text(model.loc.text("ExportExpiration5Years")).tag(1825)
                     }
                     .labelsHidden()
-                    .frame(width: 140)
+                    .fixedSize()
                 }
             }
 

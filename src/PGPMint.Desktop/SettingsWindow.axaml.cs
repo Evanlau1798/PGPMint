@@ -241,9 +241,7 @@ public sealed partial class SettingsWindow : Window
             string summary = (t.State is CoordinatorState.Running or CoordinatorState.Calibrating && dev.IsEnabled)
                 ? FormattingHelpers.FormatDeviceStatusSummary(dev, _strings["ThermalGuardActiveSuffix"], _strings["ThermalThrottleWarningSuffix"])
                 : (dev.Error ?? string.Empty);
-            row.Rate.Text = string.IsNullOrEmpty(summary) && dev.BaselineHps > 0
-                ? $"0.00 GH/s / {FormattingHelpers.FormatHashRateCompact(dev.BaselineHps)}"
-                : summary;
+            row.Rate.Text = summary;
             row.Rate.IsVisible = !string.IsNullOrEmpty(row.Rate.Text);
         }
     }
@@ -255,8 +253,9 @@ public sealed partial class SettingsWindow : Window
         if (_session.Coordinator is not { } coordinator) return;
 
         NoGpuText.IsVisible = coordinator.Devices.Count == 0;
-        GpuDiagnosticsText.Text = string.Join('\n', _session.GpuDiagnostics);
-        GpuDiagnosticsText.IsVisible = _session.GpuDiagnostics.Count > 0;
+        bool showDiagnostics = coordinator.Devices.Count == 0 && _session.GpuDiagnostics.Count > 0;
+        GpuDiagnosticsText.Text = showDiagnostics ? string.Join('\n', _session.GpuDiagnostics) : string.Empty;
+        GpuDiagnosticsText.IsVisible = showDiagnostics;
 
         bool multiGpu = coordinator.Devices.Count > 1;
         foreach (GpuDeviceInfo gpu in coordinator.Devices)

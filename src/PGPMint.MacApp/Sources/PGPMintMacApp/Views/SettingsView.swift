@@ -38,7 +38,7 @@ struct SettingsView: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 184)
+                        .fixedSize()
                     }
                 }
 
@@ -200,10 +200,14 @@ struct SettingsView: View {
                                                 Text(gpu.name)
                                                     .font(.system(size: 13))
                                                     .lineLimit(1)
-                                                if gpu.actualHps > 0 || gpu.baselineHps > 0 {
-                                                    Text("\(Formatting.formatHashRateCompact(gpu.actualHps)) / \(Formatting.formatHashRateCompact(gpu.baselineHps))")
+                                                if model.isSearching && gpu.isEnabled && gpu.actualHps > 0 {
+                                                    Text(Formatting.formatHashRateCompact(gpu.actualHps))
                                                         .font(.system(size: 11, design: .monospaced))
                                                         .foregroundStyle(.secondary)
+                                                } else if let err = gpu.error, !err.isEmpty {
+                                                    Text(err)
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(.red)
                                                 }
                                             }
                                         }
@@ -216,7 +220,7 @@ struct SettingsView: View {
                                 }
                             }
 
-                            if !model.gpuDiagnostics.isEmpty {
+                            if model.devices.isEmpty && !model.gpuDiagnostics.isEmpty {
                                 Text(model.gpuDiagnostics.joined(separator: "\n"))
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.secondary)
