@@ -7,12 +7,12 @@
 **使用顯示卡算力產生自訂樣式的 OpenPGP v4（`Ed25519`）個人化 Key ID，提供 Windows、macOS、Linux 原生桌面應用與跨平台命令列工具。**
 
 [![CI](https://github.com/Evanlau1798/PGPMint/actions/workflows/ci.yml/badge.svg)](https://github.com/Evanlau1798/PGPMint/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Evanlau1798/PGPMint?label=Release&color=0078D6)](https://github.com/Evanlau1798/PGPMint/releases)
+[![Release](https://img.shields.io/github/v/release/Evanlau1798/PGPMint?label=Release&color=0078D6)](https://github.com/Evanlau1798/PGPMint/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-x64%20%7C%20ARM64-0078D6.svg)](#支援平台與-cli)
 [![.NET 10](https://img.shields.io/badge/.NET%2010%20%2B%20SwiftUI%20%2B%20Avalonia-512BD4.svg)](#系統需求與建置)
 
-[核心特色](#核心特色) · [效能與功耗基準](#效能與功耗基準) · [下載與快速上手](#下載與快速上手) · [Git 簽章](#搭配-git-簽章) · [支援平台與 CLI](#支援平台與-cli) · [系統需求與建置](#系統需求與建置)
+[立即下載](#立即下載) · [核心特色](#核心特色) · [效能與功耗基準](#效能與功耗基準) · [快速上手](#快速上手) · [Git 簽章](#搭配-git-簽章) · [支援平台與 CLI](#支援平台與-cli) · [系統需求與建置](#系統需求與建置)
 
 <br />
 
@@ -39,22 +39,128 @@
 
 ---
 
+## 立即下載
+
+點擊下方對應作業系統與架構按鈕即可直接下載最新發行版本（所有連結皆自動指向最新 GitHub Release）：
+
+<table width="100%">
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/download/icon-windows-dark.svg" />
+          <img src="assets/download/icon-windows-light.svg" alt="Windows" width="36" height="36" />
+        </picture>
+      </p>
+      <strong>Windows 10 / 11</strong><br />
+      <sub>免安裝 WinUI 3 單檔與 CLI</sub>
+      <p>
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-x64.exe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-x64-dark.svg" />
+            <img src="assets/download/btn-win-x64-light.svg" alt="下載 Windows x64 (.exe)" width="224" />
+          </picture>
+        </a><br />
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-win-arm64.exe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-arm64-dark.svg" />
+            <img src="assets/download/btn-win-arm64-light.svg" alt="下載 Windows ARM64 (.exe)" width="224" />
+          </picture>
+        </a>
+      </p>
+      <p>
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-x64.exe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-x64-dark.svg" />
+            <img src="assets/download/btn-win-cli-x64-light.svg" alt="下載 Windows CLI x64" width="108" />
+          </picture>
+        </a>
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-cli-win-arm64.exe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-win-cli-arm64-dark.svg" />
+            <img src="assets/download/btn-win-cli-arm64-light.svg" alt="下載 Windows CLI ARM64" width="108" />
+          </picture>
+        </a>
+      </p>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/download/icon-macos-dark.svg" />
+          <img src="assets/download/icon-macos-light.svg" alt="macOS" width="36" height="36" />
+        </picture>
+      </p>
+      <strong>macOS 14+</strong><br />
+      <sub>原生 SwiftUI / AppKit 與 CLI</sub>
+      <p>
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-arm64.tar.gz">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-arm64-dark.svg" />
+            <img src="assets/download/btn-macos-arm64-light.svg" alt="下載 macOS Apple Silicon (arm64)" width="224" />
+          </picture>
+        </a><br />
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-macos-x64.tar.gz">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-macos-x64-dark.svg" />
+            <img src="assets/download/btn-macos-x64-light.svg" alt="下載 macOS Intel (x64)" width="224" />
+          </picture>
+        </a>
+      </p>
+      <sub>內含 <code>PGPMint.app</code> 與 <code>cli/pgpmint</code></sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/download/icon-linux-dark.svg" />
+          <img src="assets/download/icon-linux-light.svg" alt="Linux" width="36" height="36" />
+        </picture>
+      </p>
+      <strong>Linux</strong><br />
+      <sub>Avalonia X11 / XWayland 與 CLI</sub>
+      <p>
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-x64.tar.gz">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-x64-dark.svg" />
+            <img src="assets/download/btn-linux-x64-light.svg" alt="下載 Linux x64 (.tar.gz)" width="224" />
+          </picture>
+        </a><br />
+        <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/PGPMint-linux-arm64.tar.gz">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/download/btn-linux-arm64-dark.svg" />
+            <img src="assets/download/btn-linux-arm64-light.svg" alt="下載 Linux ARM64 (.tar.gz)" width="224" />
+          </picture>
+        </a>
+      </p>
+      <sub>內含 <code>PGPMint.Desktop</code> 與 <code>cli/pgpmint</code></sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://github.com/Evanlau1798/PGPMint/releases/latest/download/SHA256SUMS.txt"><strong>SHA256SUMS.txt 雜湊校驗檔</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/Evanlau1798/PGPMint/releases/latest"><strong>更新日誌與所有歷史版本</strong></a>
+</p>
+
+---
+
 ## 核心特色
 
-PGPMint 利用顯示卡高速產生 **OpenPGP v4（`Ed25519Legacy`）** 金鑰，使 16 碼十六進位 Key ID 符合任何指定樣式——全程離線執行、零遙測上傳。
+PGPMint 利用顯示卡高速產生 **OpenPGP v4（`Ed25519Legacy`）** 金鑰，使 16 碼十六進位 Key ID 符合自訂樣式。金鑰運算與保險箱儲存全程於本機離線完成、零遙測上傳（桌面版提供可於設定中關閉的 GitHub Release 更新檢查；CLI 維持完全離線不連網）。
 
-- **免環境設定的多顯卡通用引擎**：提供 Windows 免安裝單檔 `.exe` 與 macOS / Linux 獨立執行套件，支援 `Vulkan -> OpenCL -> DirectCompute` 自動降級與原生 Apple `Metal`，每次命中皆於 CPU 進行 SHA-1 雙重核實。
-- **任意位置 `*` 萬用字元與時間區間**：支援 1–16 碼尾綴（`6767 6767 6767`）、前綴（`DEAD************`）、中段 `*` 萬用字元（`CAFE*123`），以及選填的 UTC 建立時間範圍（寬度至少 7 天）。
+- **免環境設定的多顯卡通用引擎**：提供 Windows 免安裝單檔 `.exe` 與 macOS / Linux 獨立執行套件，支援 `Vulkan -> OpenCL -> DirectCompute` 自動降級與原生 Apple `Metal`，內建特化單規則核心、分組多規則 JIT、三切片 Bloom 篩選與 OpenCL Cold-OR 最佳化，每次命中皆於 CPU 進行 SHA-1 雙重核實。
+- **多目標、滑動、字元類別與對稱樣式**：支援 1–16 碼尾綴、前綴、任意位置 `*` 萬用字元（`CAFE*123`）、**逗號分隔多目標同步搜尋**、**16 碼任意位置滑動比對（`~`）** 搭配精確聯集機率、**SWAR 字元類別**（`[0-9]`、`[A-F]`、`[...]`、`{n}` 與桌面端可拖曳語法膠囊）、**16 碼對稱結構**（`twin:` 雙生重複、`pal:` / `palindrome:` 迴文），以及選填的 UTC 建立時間區間（至少 7 天）。
+- **選配漸進里程碑（Ladder）**：針對嚴格連續 10 碼以上的尾綴搜尋，可選擇開啟漸進里程碑追蹤（從尾綴 9 碼起記錄最佳近似金鑰），獨立保存於 `milestones.vault.json` 不中斷既有搜尋，支援直接複製／匯出 `.asc`，且同一私鑰種子正式命中時自動清除舊里程碑。
 - **4 段實測功耗檔位與 NVML 軟限溫**：自動完成 30 秒全曲線校準後可即時切換 `節能`、`平衡`、`效率`、`全速`，可對 3D 程式彈性讓道，並支援 NVML 即時功耗（`W`、`MH/W`）與閉迴路限溫保護（桌面 `70–90 C` / CLI `65–90 C`）。
-- **跨機進度與金鑰加密同步（`.pgpmint-sync`）**：以 `SessionId` 累計帳本實現冪等進度匯入（支援運行中熱匯入與重複匯入不重複計算），搭配 Argon2id + AES-256-GCM 加密打包已命中金鑰。
-- **加密保險箱與 Git 就緒 `.asc` 匯出**：本機採用 DPAPI / Argon2id 加密儲存（上限 50 筆），匯出符合 RFC 9580 / GnuPG 的金鑰檔（`Certify | Sign`，預設附帶 `Cv25519` 加密子金鑰，支援到期日與 AES-256-CFB 密碼）。
+- **各目標獨立進度紀錄與 `.pgpmint-sync` 跨機同步**：切換目標時保留個別進度歷史，並以 `SessionId` 累計帳本實現冪等進度匯入（支援運行中熱匯入且不重複計算），搭配 Argon2id + AES-256-GCM 加密打包已命中金鑰。
+- **加密保險箱與 Git 就緒 `.asc` 匯出**：本機採用 DPAPI / Argon2id / 登入鑰匙圈加密儲存（上限 50 筆），匯出符合 RFC 9580 / GnuPG 的金鑰檔（`Certify | Sign`，預設附帶 `Cv25519` 加密子金鑰，支援到期日與 AES-256-CFB 密碼）。
 - **常駐背景與 10 國語系**：支援系統匣／選單列背景運行、系統防休眠（`IOKit` / `systemd-inhibit`）、Windows 純 CPU 浮動微窗與 10 種內建語言（CLI 維持英文以利腳本一致性）。
 
 ---
 
 ## 效能與功耗基準
 
-各平台顯示卡於 `v4` 運算管線之持續實測算力（RTX 5090 與 RTX 3090 系列皆於 Linux 搭配 `libnvidia-ml.so.1` 以 13 碼遮罩 `***1145141919810` 量測；算力致謝見[致謝與雲端 GPU 使用警示](#致謝與雲端-gpu-使用警示)）：
+各平台顯示卡之持續實測全速算力（RTX 5090 與 RTX 3090 系列皆於 Linux 搭配 `libnvidia-ml.so.1` 以 13 碼遮罩 `***1145141919810` 量測；算力致謝見[致謝與雲端 GPU 使用警示](#致謝與雲端-gpu-使用警示)）：
 
 | 裝置 / 作業系統 | 後端 | 持續算力（全速） | 功耗 / 每瓦能效 | 備註 |
 |---|---|---|---|---|
@@ -93,22 +199,19 @@ PGPMint 利用顯示卡高速產生 **OpenPGP v4（`Ed25519Legacy`）** 金鑰�
 | 免裝 Python / CUDA Toolkit | 是（獨立套件／單檔執行檔） | 需裝 CUDA | 需裝 Runtime | 是 |
 | 多層通用顯卡後備切換 | Vulkan + OpenCL + DirectCompute / Metal | 僅 NVIDIA | 需 OpenCL ICD | 受限於瀏覽器 |
 | 多顯卡＋功耗效率檔位 | 是（`節能` / `平衡` / `效率` / `全速`） | 僅全速 | 僅全速 | 有限 |
+| 多目標、字元類別與對稱樣式 | 是（`,`、`~`、`[0-9]`/`[A-F]`、`twin:`/`pal:`） | 基本前後綴 | 基本前後綴 | 基本 |
 | 加密金鑰庫與 Git `.asc` 匯出 | 是（DPAPI / Argon2id + 自簽 + `Cv25519`） | 原始匯出 | 原始匯出 | 手動下載 |
 
 </details>
 
 ---
 
-## 下載與快速上手
+## 快速上手
 
-1. 前往 [GitHub Releases](https://github.com/Evanlau1798/PGPMint/releases) 下載對應平台檔案：
-   - **Windows GUI**：`PGPMint-*-win-x64.exe` 或 `PGPMint-*-win-arm64.exe`（免安裝單檔）
-   - **Windows CLI**：`PGPMint-cli-*-win-x64.exe` 或 `PGPMint-cli-*-win-arm64.exe`（免安裝單檔）
-   - **macOS**：`PGPMint-*-macos-arm64.tar.gz` 或 `PGPMint-*-macos-x64.tar.gz`（含 `PGPMint.app` 與 CLI）
-   - **Linux**：`PGPMint-*-linux-x64.tar.gz` 或 `PGPMint-*-linux-arm64.tar.gz`（含 `PGPMint.Desktop` 與 CLI）
-2. **初始設定**：輸入 1–16 碼十六進位 Key ID 樣式（`0–9`、`A–F` 或 `*` 萬用字元如 `CAFE*123`），勾選實體顯示卡與語言完成精靈。
+1. **下載並啟動**：於上方 [立即下載](#立即下載) 區塊取得對應平台的執行檔或壓縮包（可搭配 `SHA256SUMS.txt` 校驗完整性）。
+2. **初始設定**：輸入一組或多組 1–16 碼十六進位 Key ID 樣式（支援 `0–9`、`A–F`、`*`、`[0-9]` / `[A-F]` 字元類別、滑動比對或 `twin:` / `pal:` 對稱模式），勾選實體顯示卡與語言完成精靈。
 3. **自動校準與搜尋**：點擊「開始」會自動完成 30 秒校準（期間命中一樣即時核實保存）；之後可隨時切換四段功耗檔位、安全「停止」保存進度，或關閉視窗駐留背景搜尋。
-4. **匯出金鑰**：在結果清單點擊 `.asc` 即可匯出 `<KEYID>.secret.asc` 與 `<KEYID>.public.asc`（預設包含 `Cv25519` 加密子金鑰）。
+4. **匯出金鑰**：在結果清單（或選配的里程碑卡片）點擊 `.asc` 即可匯出 `<KEYID>.secret.asc` 與 `<KEYID>.public.asc`（預設包含 `Cv25519` 加密子金鑰）。
 
 ---
 
@@ -132,7 +235,7 @@ git config --global commit.gpgsign true
 | **Windows**（`x64` / `ARM64`） | 原生 WinUI 3 + Mica 單檔 `.exe` | Vulkan -> OpenCL -> DirectCompute | DPAPI（`CurrentUser`） | 零佔用系統匣＋純 CPU 浮動微窗 |
 | **macOS 14+**（`arm64` / `x64`） | 原生 SwiftUI / AppKit + `.NET 10` 背景助手 | Metal + MoltenVK Vulkan | 登入鑰匙圈或密碼（Argon2id） | 選單列即時算力＋`IOKit` 防休眠 |
 | **Linux**（`x64` / `ARM64`） | Avalonia 12.2.0 XAML（`X11` / `XWayland`） | Vulkan + OpenCL | Argon2id + AES-256-GCM | `StatusNotifierWatcher` 系統匣＋`systemd-inhibit` |
-| **CLI**（跨三平台） | 無頭命令列執行檔（`pgpmint`） | 依作業系統支援 | Argon2id + AES-256-GCM / 鑰匙圈 | `--tier`、`--max-temp`、`--keep-running`、`sync`、`curve` |
+| **CLI**（跨三平台） | 無頭命令列執行檔（`pgpmint`） | 依作業系統支援 | Argon2id + AES-256-GCM / 鑰匙圈 | `--tier`、`--max-temp`、`--keep-running`、`--structure`、`--ladder`、`sync`、`curve` |
 
 <details>
 <summary><strong>展開檢視：macOS 與 Linux 安裝與權限須知（簽章、鑰匙圈、0700 / ACL 與驅動）</strong></summary>
@@ -148,12 +251,15 @@ git config --global commit.gpgsign true
 <summary><strong>展開檢視：CLI 常用指令速查（devices / verify / search / curve / sync / export）</strong></summary>
 
 ```sh
+./pgpmint --version
 ./pgpmint devices --json
 ./pgpmint verify --backend vulkan        # Windows、Linux Vulkan 或 macOS MoltenVK
 ./pgpmint verify --backend metal         # macOS 原生 Metal
-./pgpmint search --pattern "CAFE*123" --tier efficiency --max-temp 80 --keep-running
+./pgpmint search --pattern "[0-9]{4}CAFE,DEAD*BEEF" --anywhere --tier efficiency --max-temp 80 --keep-running
+./pgpmint search --pattern "CAFE1234" --structure twin
+./pgpmint search --pattern "1145141919810" --ladder
 ./pgpmint curve --backend opencl --pattern BEEF
-./pgpmint sync export --output ./bundle.pgpmint-sync
+./pgpmint sync --export ./bundle.pgpmint-sync
 ./pgpmint export --key YOUR_KEY_ID --name "Your Name" --output ./exported
 ```
 
@@ -179,7 +285,7 @@ git config --global commit.gpgsign true
 ```powershell
 dotnet build PGPMint.sln -p:Platform=x64 -c Release
 dotnet test tests\PGPMint.Tests\PGPMint.Tests.csproj -p:Platform=x64 -c Release --no-build --filter "Category!=HardwareGpu"
-python scripts/packaging/package.py --rid win-x64 --tag v1.3.0 --platform x64 --scratch C:\pgpmint-dist
+python scripts/packaging/package.py --rid win-x64 --tag vX.Y.Z --platform x64 --scratch C:\pgpmint-dist
 ```
 
 </details>
@@ -193,7 +299,7 @@ SHA-1 顯示卡演算管線、30 秒校準與 `.pgpmint-sync` 原理、自訂語
 特別感謝 **[gputw.ai](https://gputw.ai)** 提供 RTX 5090、RTX 3090 與 RTX 3090 x2 NVLink 效能基準測試與算力／每瓦效率曲線量測所需的 GPU 算力支援。
 
 > [!WARNING]
-> **雲端／租用 GPU 反挖礦偵測風險提醒**：PGPMint 在搜尋 OpenPGP Key ID 時會執行長時間、高滿載的 GPU SHA-1 雜湊演算（`opencl-sha1-four-v5` / `vulkan-sha1-four-v5`），其運算負載特徵、核心占用與持續功耗曲線與**加密貨幣挖礦（Proof-of-Work Mining）極為相似**。**請勿在未事先確認供應商服務條款（Terms of Service / Acceptable Use Policy）或取得授權的情況下，直接於租用或雲端 GPU 實例啟動長時間計算**，否則極可能觸發供應商後台的疑似挖礦自動偵測機制而導致**帳號遭到封鎖或停權**。
+> **雲端／租用 GPU 反挖礦偵測風險提醒**：PGPMint 在搜尋 OpenPGP Key ID 時會執行長時間、高滿載的 GPU SHA-1 雜湊演算，其運算負載特徵、核心占用與持續功耗曲線與**加密貨幣挖礦（Proof-of-Work Mining）極為相似**。**請勿在未事先確認供應商服務條款（Terms of Service / Acceptable Use Policy）或取得授權的情況下，直接於租用或雲端 GPU 實例啟動長時間計算**，否則極可能觸發供應商後台的疑似挖礦自動偵測機制而導致**帳號遭到封鎖或停權**。
 
 ---
 

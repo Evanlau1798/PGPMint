@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 40" width="224" height="40" role="img" aria-label="Download Apple Silicon arm64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="222.5" height="38.5" rx="8" fill="url(#bg)" stroke="#047857" stroke-opacity="0.9" stroke-width="1.2"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 13v9.5"/>
+    <path d="M17.2 19.2L21 23l3.8-3.8"/>
+    <path d="M15.5 26.5h11"/>
+  </g>
+  <text x="36" y="24.5" fill="#FFFFFF" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" font-weight="600">Apple Silicon</text>
+  <rect x="160" y="10.5" width="52" height="19" rx="5" fill="#FFFFFF" fill-opacity="0.18"/>
+  <text x="186" y="23.5" text-anchor="middle" fill="#ECFDF5" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="600">arm64</text>
+</svg>

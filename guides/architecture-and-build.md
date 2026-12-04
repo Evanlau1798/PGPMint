@@ -14,7 +14,9 @@ GPU: Share rounds 0..6 across all 4 keys for each Unix timestamp (2000-01-01 .. 
   |  Interleave rounds 7..75 across 4 lanes; reconstruct timestamp XORs minimally
   |  After round 75: compare a76_nk directly with folded targetLowNoK3 (deferring rotl & K3)
   |  Round 76 (only on low-word match): evaluate round 76 and compare high pattern/wildcard mask
-  |  v5 kernels support arbitrary-position '*' wildcards & prefixes across Vulkan/OpenCL/DirectCompute/Metal
+  |  Specialized single-rule kernels, per-mask-group multi-rule JIT, 3-slice Bloom filter, OpenCL Cold-OR gating
+  |  SWAR character-class bitmasks ([0-9], [A-F], [...], {n}) & 16-char symmetry checks (twin: / pal:) across all 4 backends
+  |  Optional near-miss Ladder screening for >= 10-hex contiguous suffixes (isolated milestones.vault.json)
   |  Keep one hit per lane in FindOne mode (or fill bounded buffer) and return for verification
   v
 CPU: Recompute full SHA-1 fingerprint -> Verify pattern -> Encrypt seed (DPAPI / Argon2id+AES-256-GCM) -> Notify
@@ -36,7 +38,7 @@ Exported `.asc` keypairs include a self-signed User ID with `Certify | Sign` (`0
 
 When running distributed searches across multiple GPUs or machines:
 
-- **Idempotent Progress Ledger**: Sync bundles track progress by `SessionId`, allowing repeated imports without double-counting searched candidates. Desktop Settings and CLI `pgpmint sync` support live hot-importing into an already-running search session.
+- **Idempotent Progress Ledger & Per-Target History**: Sync bundles track progress by `SessionId` and preserve per-target progress history, allowing repeated imports without double-counting searched candidates. Desktop Settings and CLI `pgpmint sync` support live hot-importing into an already-running search session.
 - **Encrypted Key Exchange**: Matched key records carried inside `.pgpmint-sync` bundles are protected with Argon2id + AES-256-GCM before transport and re-verified on CPU upon import.
 
 ---
@@ -79,20 +81,20 @@ dotnet test tests\PGPMint.Desktop.Tests\PGPMint.Desktop.Tests.csproj -c Release 
 
 ### Cross-Platform Release Packaging
 
-Use [scripts/packaging/package.py](../scripts/packaging/package.py) to produce self-contained packages and SHA-256 manifests for any target RID:
+Use [scripts/packaging/package.py](../scripts/packaging/package.py) to produce self-contained packages (stable version-less release filenames with embedded binary version metadata) and SHA-256 manifests for any target RID:
 
 ```bash
 # Windows
-python scripts/packaging/package.py --rid win-x64 --tag v1.3.0 --platform x64 --scratch /absolute/path/to/packages
-python scripts/packaging/package.py --rid win-arm64 --tag v1.3.0 --platform ARM64 --scratch /absolute/path/to/packages
+python scripts/packaging/package.py --rid win-x64 --tag vX.Y.Z --platform x64 --scratch /absolute/path/to/packages
+python scripts/packaging/package.py --rid win-arm64 --tag vX.Y.Z --platform ARM64 --scratch /absolute/path/to/packages
 
 # Linux
-python scripts/packaging/package.py --rid linux-x64 --tag v1.3.0 --platform x64 --scratch /absolute/path/to/packages
-python scripts/packaging/package.py --rid linux-arm64 --tag v1.3.0 --platform ARM64 --scratch /absolute/path/to/packages
+python scripts/packaging/package.py --rid linux-x64 --tag vX.Y.Z --platform x64 --scratch /absolute/path/to/packages
+python scripts/packaging/package.py --rid linux-arm64 --tag vX.Y.Z --platform ARM64 --scratch /absolute/path/to/packages
 
 # macOS (run on a macOS host with Xcode Command Line Tools)
-python scripts/packaging/package.py --rid osx-arm64 --tag v1.3.0 --platform ARM64 --scratch /absolute/path/to/packages
-python scripts/packaging/package.py --rid osx-x64 --tag v1.3.0 --platform x64 --scratch /absolute/path/to/packages
+python scripts/packaging/package.py --rid osx-arm64 --tag vX.Y.Z --platform ARM64 --scratch /absolute/path/to/packages
+python scripts/packaging/package.py --rid osx-x64 --tag vX.Y.Z --platform x64 --scratch /absolute/path/to/packages
 ```
 
 ### Contributing
