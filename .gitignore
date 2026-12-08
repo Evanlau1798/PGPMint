@@ -28,3 +28,9 @@ docs/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Web & Worker tooling
+node_modules/
+site/dist/
+site/.astro/
+worker/.wrangler/

@@ -1,0 +1,19 @@
+{
+  "name": "pgpmint-curve-submit-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openpgp": "^6.1.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250520.0",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.16.1"
+  }
+}

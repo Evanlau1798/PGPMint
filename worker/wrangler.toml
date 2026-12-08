@@ -1,0 +1,20 @@
+name = "pgpmint-curve-submit"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+GITHUB_OWNER = "Evanlau1798"
+GITHUB_REPO = "PGPMint"
+TARGET_BRANCH = "benchmark-data"
+COMMITTER_NAME = "PGPMint Benchmark Bot"
+COMMITTER_EMAIL = "benchmarks@pgpmint.evanlau1798.com"
+MAX_SUBMISSIONS_PER_HOUR = "5"
+
+# Bind custom route in Cloudflare Dashboard or uncomment once zone is attached:
+# routes = [{ pattern = "submit.pgpmint.evanlau1798.com/*", custom_domain = true }]
+#
+# Required Worker Secrets (set via wrangler secret put or Cloudflare Dashboard):
+# - GITHUB_TOKEN             (Fine-grained PAT or GitHub App token with Contents:RW + Pull Requests:RW on Evanlau1798/PGPMint)
+# - BENCHMARK_PGP_PRIVATE_KEY (ASCII-armored dedicated Ed25519 signing private key)
+# - BENCHMARK_PGP_PASSPHRASE  (Optional passphrase if key is encrypted)

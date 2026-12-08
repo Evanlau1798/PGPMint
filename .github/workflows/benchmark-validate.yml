@@ -1,0 +1,90 @@
+name: Benchmark PR Validation
+
+on:
+  pull_request:
+    branches:
+      - benchmark-data
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate-submission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PR head (benchmark-data)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout validation scripts from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          path: .verifier
+          sparse-checkout: scripts/benchmarks
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Enforce strict submissions-only path confinement
+        id: diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-status "$BASE_SHA" "$HEAD_SHA")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          FILES=()
+          while IFS=$'\t' read -r status path1 path2; do
+            [ -z "$status" ] && continue
+            if [ "$status" != "A" ]; then
+              echo "ERROR: Benchmark PRs may only ADD new files under submissions/ (got status '$status' on '$path1')."
+              exit 1
+            fi
+            if [[ ! "$path1" =~ ^submissions/[a-z0-9-]+/[a-z0-9._-]+\.json$ ]]; then
+              echo "ERROR: Forbidden file path '$path1'. Must match submissions/<gpu-slug>/<file>.json."
+              exit 1
+            fi
+            FILES+=("$path1")
+          done <<< "$CHANGED"
+
+          if [ "${#FILES[@]}" -eq 0 ] || [ "${#FILES[@]}" -gt 5 ]; then
+            echo "ERROR: PR must add between 1 and 5 submission files (found ${#FILES[@]})."
+            exit 1
+          fi
+
+          printf '%s\n' "${FILES[@]}" > /tmp/pr-submissions.txt
+
+      - name: Run Zero-Trust schema, digest, and physics verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t FILES < /tmp/pr-submissions.txt
+          node .verifier/scripts/benchmarks/validate-submission.mjs \
+            --existing-curves aggregated/curves.json \
+            --markdown-out /tmp/verification-report.md \
+            "${FILES[@]}"
+
+      - name: Post verification report comment
+        if: always() && hashFiles('/tmp/verification-report.md') != ''
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const body = fs.readFileSync('/tmp/verification-report.md', 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
