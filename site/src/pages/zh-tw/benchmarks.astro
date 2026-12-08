@@ -1,0 +1,28 @@
+---
+import SiteChrome from '../../components/SiteChrome.astro';
+import EfficiencyCurveExplorer from '../../components/EfficiencyCurveExplorer.astro';
+import { COPY } from '../../data/site-copy';
+
+const c = COPY['zh-TW'];
+---
+
+<SiteChrome
+  locale="zh-TW"
+  page="benchmarks"
+  title="顯卡能效曲線 - PGPMint"
+  description={c.curveSection.sub}
+>
+  <section class="pgm-section">
+    <div class="pgm-container">
+      <div class="pgm-section-head">
+        <div>
+          <h1 style="margin:0;font-size:2rem;letter-spacing:-0.03em;">{c.curveSection.heading}</h1>
+          <p>{c.curveSection.sub}</p>
+        </div>
+        <a class="pgm-btn" href="/zh-tw/docs/benchmarks-guide/">測量規範與投稿說明</a>
+      </div>
+      <EfficiencyCurveExplorer locale="zh-TW" showTable={true} />
+      <p style="margin-top:14px;font-size:0.88rem;color:var(--pgm-text-secondary);">{c.curveSection.contributeHint}</p>
+    </div>
+  </section>
+</SiteChrome>

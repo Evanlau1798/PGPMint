@@ -1,0 +1,98 @@
+---
+import { COPY, ECOSYSTEM, type SiteLocale } from '../data/site-copy';
+import '../styles/custom.css';
+
+interface Props {
+  locale: SiteLocale;
+  page: 'home' | 'benchmarks';
+  title?: string;
+  description?: string;
+}
+
+const { locale, page, title, description } = Astro.props;
+const c = COPY[locale];
+const homeHref = locale === 'zh-TW' ? '/zh-tw/' : '/';
+const benchHref = locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/';
+const docsHref = locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/';
+const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langHref;
+---
+
+<!doctype html>
+<html lang={locale} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ?? c.title}</title>
+    <meta name="description" content={description ?? c.description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..700&family=Geist:wght@400..800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+    />
+    <script is:inline>
+      (() => {
+        const stored = localStorage.getItem('starlight-theme') || localStorage.getItem('pgm-theme');
+        const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+        const theme = stored === 'light' || stored === 'dark' ? stored : (prefersLight ? 'light' : 'dark');
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body class="pgm-page">
+    <header class="pgm-nav">
+      <div class="pgm-container pgm-nav-inner">
+        <a class="pgm-brand" href={homeHref}>
+          <img src="/favicon.svg" alt="PGPMint" width="24" height="24" />
+          <span>PGPMint</span>
+        </a>
+        <nav class="pgm-nav-links" aria-label="Primary">
+          <a class="pgm-nav-link" href={benchHref} aria-current={page === 'benchmarks' ? 'page' : undefined}>
+            {c.nav.benchmarks}
+          </a>
+          <a class="pgm-nav-link" href={docsHref}>{c.nav.docs}</a>
+          <a class="pgm-nav-link" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener">{c.nav.releases}</a>
+          <a class="pgm-nav-link" href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener">{c.nav.github}</a>
+          <a class="pgm-icon-btn" href={switchLangHref}>{c.nav.langLabel}</a>
+          <button type="button" class="pgm-icon-btn" data-theme-toggle aria-label="Toggle theme">Theme</button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="pgm-footer">
+      <div class="pgm-container pgm-footer-inner">
+        <span>{c.footer.tagline}</span>
+        <div class="pgm-eco-links">
+          <a href={ECOSYSTEM.hubUrl} target="_blank" rel="noopener">evanlau1798.com</a>
+          <a href={ECOSYSTEM.nbtcliUrl} target="_blank" rel="noopener">NBTExplorerCLI</a>
+          <a href={ECOSYSTEM.wpfMcpUrl} target="_blank" rel="noopener">WPF DevTools MCP</a>
+          <a href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener">GitHub</a>
+          <a href={ECOSYSTEM.xUrl} target="_blank" rel="noopener">X (@EvanLau1798)</a>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const btn = document.querySelector('[data-theme-toggle]');
+        const sync = () => {
+          const t = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+          if (btn) btn.textContent = t === 'dark' ? 'Light' : 'Dark';
+        };
+        sync();
+        btn?.addEventListener('click', () => {
+          const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+          document.documentElement.dataset.theme = next;
+          localStorage.setItem('starlight-theme', next);
+          localStorage.setItem('pgm-theme', next);
+          sync();
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,139 @@
+---
+import { COPY, ECOSYSTEM, type SiteLocale } from '../data/site-copy';
+
+interface Props {
+  locale: SiteLocale;
+  showTable?: boolean;
+}
+
+const { locale, showTable = true } = Astro.props;
+const ui = COPY[locale].explorerUi;
+const clientLabels = JSON.stringify({
+  upperLeftBetter: ui.upperLeftBetter,
+  xLabel: ui.xLabel,
+  yLabelGhps: ui.yLabelGhps,
+  yLabelMhpw: ui.yLabelMhpw,
+  fullscreenBtn: ui.fullscreenBtn,
+  exitFullscreenBtn: ui.exitFullscreenBtn,
+  selectedCount: ui.selectedCount,
+  empty: ui.empty,
+});
+---
+
+<div class="pgm-explorer" data-curve-explorer data-url="/data/curves.json" data-labels={clientLabels}>
+  <div class="pgm-exp-toolbar">
+    <div class="pgm-exp-title-group">
+      <span class="pgm-pill pgm-pill-accent">{ui.badge}</span>
+      <span class="pgm-pill" data-dataset-meta>{ui.loading}</span>
+    </div>
+    <div class="pgm-exp-controls">
+      <div class="pgm-seg" role="group" aria-label="Metric">
+        <button type="button" data-metric="ghps" aria-pressed="true">{ui.modeThroughput}</button>
+        <button type="button" data-metric="mhpw" aria-pressed="false">{ui.modeEfficiency}</button>
+      </div>
+      <div class="pgm-seg" role="group" aria-label="Scale">
+        <button type="button" data-scale="linear" aria-pressed="true">{ui.scaleLinear}</button>
+        <button type="button" data-scale="log" aria-pressed="false">{ui.scaleLog}</button>
+      </div>
+      <button type="button" class="pgm-icon-btn" data-toggle-tiers aria-pressed="false">{ui.tiersBtn}</button>
+      <button type="button" class="pgm-icon-btn" data-toggle-zoom aria-pressed="false">{ui.zoomBtn}</button>
+      <button type="button" class="pgm-icon-btn" data-open-guide>{ui.guideBtn}</button>
+      <button type="button" class="pgm-icon-btn" data-toggle-fullscreen>{ui.fullscreenBtn}</button>
+      <button type="button" class="pgm-icon-btn" data-open-drawer>{ui.filterBtn}</button>
+    </div>
+  </div>
+
+  <div class="pgm-chart-stage" data-stage>
+    <svg class="pgm-chart-svg" data-svg viewBox="0 0 980 450" role="img" aria-label="PGPMint GPU Efficiency Curve"></svg>
+    <div class="pgm-tooltip" data-tooltip></div>
+  </div>
+
+  <div class="pgm-zoom-bar" data-zoom-bar>
+    <label class="pgm-zoom-control">
+      <span>{ui.zoomXLabel}</span>
+      <input type="range" min="20" max="120" value="100" data-zoom-x />
+      <code data-zoom-x-val>-</code>
+    </label>
+    <label class="pgm-zoom-control">
+      <span>{ui.zoomYLabel}</span>
+      <input type="range" min="15" max="120" value="100" data-zoom-y />
+      <code data-zoom-y-val>-</code>
+    </label>
+    <button type="button" class="pgm-icon-btn" data-reset-zoom>{ui.resetZoom}</button>
+  </div>
+
+  <div class="pgm-legend" data-legend></div>
+
+  {showTable && (
+    <div class="pgm-table-wrap">
+      <table class="pgm-table">
+        <thead>
+          <tr>
+            <th>{ui.tableCols.gpu}</th>
+            <th>{ui.tableCols.backend}</th>
+            <th class="num">{ui.tableCols.peakGhps}</th>
+            <th class="num">{ui.tableCols.peakW}</th>
+            <th class="num">{ui.tableCols.peakMhpw}</th>
+            <th class="num">{ui.tableCols.steady}</th>
+            <th class="num">{ui.tableCols.cv}</th>
+            <th class="num">{ui.tableCols.samples}</th>
+          </tr>
+        </thead>
+        <tbody data-table-body></tbody>
+      </table>
+    </div>
+  )}
+
+  <div class="pgm-trust-bar">
+    <div class="pgm-trust-meta">
+      <strong>{ui.trustTitle}</strong>
+      <span>PGPMint Benchmark Bot Key: <code>{ECOSYSTEM.signingKeyFingerprint}</code></span>
+      <span>{ui.trustCmdLabel} <code>gpg --import SIGNING_KEY.asc &amp;&amp; gpg --verify curves.json.asc curves.json</code></span>
+    </div>
+    <div class="pgm-trust-links">
+      <a class="pgm-icon-btn" href="/data/curves.json" target="_blank" rel="noopener">curves.json</a>
+      <a class="pgm-icon-btn" href="/data/curves.json.asc" target="_blank" rel="noopener">curves.json.asc</a>
+      <a class="pgm-icon-btn" href="/data/SIGNING_KEY.asc" target="_blank" rel="noopener">SIGNING_KEY.asc</a>
+      <a class="pgm-icon-btn" href={ECOSYSTEM.benchmarkBranchUrl} target="_blank" rel="noopener">benchmark-data</a>
+    </div>
+  </div>
+
+  <div class="pgm-drawer-backdrop" data-drawer-backdrop>
+    <div class="pgm-drawer" role="dialog" aria-modal="true" aria-label={ui.drawerTitle}>
+      <div class="pgm-drawer-head">
+        <strong>{ui.drawerTitle}</strong>
+        <button type="button" class="pgm-icon-btn" data-close-drawer>{ui.closeLabel}</button>
+      </div>
+      <input type="search" class="pgm-drawer-search" placeholder={ui.searchPlaceholder} data-drawer-search />
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="font-size:0.82rem;color:var(--pgm-text-secondary);font-family:var(--sl-font-mono);" data-drawer-count></span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="pgm-icon-btn" data-show-all>{ui.showAll}</button>
+          <button type="button" class="pgm-icon-btn" data-hide-all>{ui.hideAll}</button>
+        </div>
+      </div>
+      <div data-drawer-body></div>
+    </div>
+  </div>
+
+  <div class="pgm-modal-backdrop" data-guide-backdrop>
+    <div class="pgm-modal" role="dialog" aria-modal="true" aria-label={ui.guideTitle}>
+      <h3>{ui.guideTitle}</h3>
+      <ul>
+        {ui.guideBullets.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="pgm-icon-btn" data-close-guide>{ui.closeLabel}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { initCurveExplorer } from '../scripts/curve-explorer';
+  document.querySelectorAll<HTMLElement>('[data-curve-explorer]').forEach((el) => {
+    initCurveExplorer(el);
+  });
+</script>
