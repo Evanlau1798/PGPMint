@@ -492,4 +492,62 @@ public class DirectComputeGpuTests
         SearchBatchResult retry = device.ScanBatch([rfcKey, otherKey, otherKey, otherKey], Rfc8032Timestamp, 1, pattern);
         Assert.Contains(Rfc8032Timestamp, retry.Hits[0]);
     }
+
+    [Fact]
+    public void Sliding13HexMultiRuleMatchesAllOffsetsAndLanesAcrossBackends()
+    {
+        byte[][] keys = Enumerable.Range(0, 4).Select(lane =>
+        {
+            byte[] key = Convert.FromHexString(Rfc8032PublicHex);
+            key[^1] = (byte)(lane + 17);
+            return key;
+        }).ToArray();
+
+        const uint start = 1_700_000_000u;
+        const uint count = 512u;
+        uint[] targetTs = [start + 0u, start + 127u, start + 128u, start + 511u];
+        string[] laneKeyIds = Enumerable.Range(0, 4)
+            .Select(lane => OpenPgpFingerprintOracle.Compute(keys[lane], targetTs[lane])[^16..])
+            .ToArray();
+
+        var backends = new IGpuBackend[]
+        {
+            new HybridGpuBackend(null, enableOpenCl: false, enableVulkan: true),
+            CreateOpenClTierBackend(),
+            new DirectComputeBackend()
+        };
+
+        foreach (IGpuBackend backend in backends)
+        {
+            GpuDeviceInfo gpuInfo = backend.EnumerateHardwareGpus()[0];
+            using IGpuSearchDevice device = backend.CreateDevice(gpuInfo);
+            _output.WriteLine($"Sliding13 oracle on {device.Info.Name} ({device.Info.BackendName}, {device.KernelVersion})");
+
+            for (int lane = 0; lane < 4; lane++)
+            {
+                string kidHex = laneKeyIds[lane];
+                for (int offset = 0; offset < 4; offset++)
+                {
+                    string sub13 = kidHex.Substring(3 - offset, 13);
+                    var pattern = KeyIdPattern.Parse("~" + sub13);
+                    Assert.Equal(4, pattern.Rules.Count);
+
+                    SearchBatchResult one = device.ScanBatch(keys, start, count, pattern, capacity: 1, resultMode: SearchResultMode.FindOne);
+                    Assert.True(one.ResultsComplete && one.HashRangeFullyProcessed);
+                    Assert.Contains(targetTs[lane], one.Hits[lane]);
+
+                    SearchBatchResult all = device.ScanBatch(keys, start, count, pattern, capacity: 8, resultMode: SearchResultMode.EnumerateAll);
+                    Assert.True(all.ResultsComplete && all.HashRangeFullyProcessed);
+                    Assert.Contains(targetTs[lane], all.Hits[lane]);
+
+                    char flippedHigh = sub13[0] == '0' ? '1' : '0';
+                    char flippedLow = sub13[^1] == '0' ? '1' : '0';
+                    SearchBatchResult negHigh = device.ScanBatch(keys, start, count, KeyIdPattern.Parse("~" + flippedHigh + sub13[1..]), capacity: 1, resultMode: SearchResultMode.FindOne);
+                    SearchBatchResult negLow = device.ScanBatch(keys, start, count, KeyIdPattern.Parse("~" + sub13[..^1] + flippedLow), capacity: 1, resultMode: SearchResultMode.FindOne);
+                    Assert.DoesNotContain(targetTs[lane], negHigh.Hits[lane]);
+                    Assert.DoesNotContain(targetTs[lane], negLow.Hits[lane]);
+                }
+            }
+        }
+    }
 }

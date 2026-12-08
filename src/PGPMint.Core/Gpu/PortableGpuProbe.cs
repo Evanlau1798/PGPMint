@@ -6,11 +6,143 @@ namespace PGPMint.Core.Gpu;
 
 internal static class PortableGpuProbe
 {
+    private const uint InitialCount = 65536;
+    private const uint MaxTimedCount = 1u << 25;
+    private const double TargetDispatchSeconds = 0.002;
+    private const int WarmupDispatches = 16;
+    private const int MinSteadyWarmups = 4;
+    private const int TimedDispatches = 31;
+    private const int SymmetricBlocks = 4;
+    private const int SymmetricRunsPerLeg = 4;
+
+    internal static void VerifyOracle(IGpuSearchDevice device, KeyIdPattern pattern)
+    {
+        if (device.KeysPerBatch != 4) throw new NotSupportedException("Portable GPU selection requires four-key batches.");
+        byte[][] keys = CreateDeterministicProbeKeys();
+        VerifyOracleWithKeys(device, pattern, keys);
+    }
+
     internal static double Measure(IGpuSearchDevice device, KeyIdPattern pattern)
     {
         if (device.KeysPerBatch != 4) throw new NotSupportedException("Portable GPU selection requires four-key batches.");
-        byte[][] keys = Enumerable.Range(0, 4).Select(lane => Enumerable.Range(0, 32)
+        byte[][] keys = CreateDeterministicProbeKeys();
+        VerifyOracleWithKeys(device, pattern, keys);
+
+        if (device.MaxCandidatesPerBatch < InitialCount * 4L) throw new NotSupportedException("GPU batch ceiling is below the selection workload.");
+        uint maxCount = pattern.MinFixedHexLength <= 4
+            ? InitialCount
+            : (uint)Math.Min(device.MaxCandidatesPerBatch / 4L, MaxTimedCount);
+        uint count = InitialCount;
+        for (int i = 0; i < WarmupDispatches; i++)
+        {
+            long warmupStart = Stopwatch.GetTimestamp();
+            DispatchProbeBatch(device, keys, pattern, count);
+            double warmupSeconds = Stopwatch.GetElapsedTime(warmupStart).TotalSeconds;
+            if (i < WarmupDispatches - MinSteadyWarmups && count < maxCount && warmupSeconds < TargetDispatchSeconds)
+            {
+                count = (uint)Math.Min((ulong)maxCount, (ulong)count * 2UL);
+            }
+        }
+
+        var samples = new double[TimedDispatches];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            DispatchProbeBatch(device, keys, pattern, count);
+            samples[i] = Stopwatch.GetElapsedTime(start).TotalSeconds;
+        }
+        Array.Sort(samples);
+        return (double)count * 4.0 / Math.Max(samples[15], 1.0 / Stopwatch.Frequency);
+    }
+
+    /// <summary>
+    /// Compares two already-verified devices on the same physical GPU using shared warm-up batch
+    /// sizing and symmetric ABBA interleaved timing blocks so cold-clock ramp-up or transient
+    /// desktop bursts cannot bias backend selection toward the second-probed backend.
+    /// </summary>
+    internal static (double FirstRate, double SecondRate) MeasurePairSymmetric(
+        IGpuSearchDevice first,
+        IGpuSearchDevice second,
+        KeyIdPattern pattern)
+    {
+        if (first.KeysPerBatch != 4 || second.KeysPerBatch != 4)
+        {
+            throw new NotSupportedException("Portable GPU selection requires four-key batches.");
+        }
+
+        long sharedMaxCandidates = Math.Min(first.MaxCandidatesPerBatch, second.MaxCandidatesPerBatch);
+        if (sharedMaxCandidates < InitialCount * 4L)
+        {
+            throw new NotSupportedException("GPU batch ceiling is below the selection workload.");
+        }
+
+        byte[][] keys = CreateDeterministicProbeKeys();
+        uint maxCount = pattern.MinFixedHexLength <= 4
+            ? InitialCount
+            : (uint)Math.Min(sharedMaxCandidates / 4L, MaxTimedCount);
+
+        // Interleaved warmup brings GPU boost clocks up equally for both backends and selects one
+        // shared compute-bound batch size for fair apples-to-apples comparison.
+        uint count = InitialCount;
+        for (int i = 0; i < WarmupDispatches; i++)
+        {
+            long tFirst = Stopwatch.GetTimestamp();
+            DispatchProbeBatch(first, keys, pattern, count);
+            double firstSec = Stopwatch.GetElapsedTime(tFirst).TotalSeconds;
+
+            long tSecond = Stopwatch.GetTimestamp();
+            DispatchProbeBatch(second, keys, pattern, count);
+            double secondSec = Stopwatch.GetElapsedTime(tSecond).TotalSeconds;
+
+            if (i < WarmupDispatches - MinSteadyWarmups &&
+                count < maxCount &&
+                Math.Max(firstSec, secondSec) < TargetDispatchSeconds)
+            {
+                count = (uint)Math.Min((ulong)maxCount, (ulong)count * 2UL);
+            }
+        }
+
+        int totalSamples = SymmetricBlocks * SymmetricRunsPerLeg * 2; // 32 per backend
+        var firstSamples = new double[totalSamples];
+        var secondSamples = new double[totalSamples];
+        int firstIdx = 0;
+        int secondIdx = 0;
+
+        for (int block = 0; block < SymmetricBlocks; block++)
+        {
+            for (int r = 0; r < SymmetricRunsPerLeg; r++)
+            {
+                firstSamples[firstIdx++] = TimeDispatch(first, keys, pattern, count);
+            }
+            for (int r = 0; r < SymmetricRunsPerLeg; r++)
+            {
+                secondSamples[secondIdx++] = TimeDispatch(second, keys, pattern, count);
+            }
+            for (int r = 0; r < SymmetricRunsPerLeg; r++)
+            {
+                secondSamples[secondIdx++] = TimeDispatch(second, keys, pattern, count);
+            }
+            for (int r = 0; r < SymmetricRunsPerLeg; r++)
+            {
+                firstSamples[firstIdx++] = TimeDispatch(first, keys, pattern, count);
+            }
+        }
+
+        Array.Sort(firstSamples);
+        Array.Sort(secondSamples);
+        double minTick = 1.0 / Stopwatch.Frequency;
+        double firstMedian = 0.5 * (firstSamples[totalSamples / 2 - 1] + firstSamples[totalSamples / 2]);
+        double secondMedian = 0.5 * (secondSamples[totalSamples / 2 - 1] + secondSamples[totalSamples / 2]);
+        double candidates = (double)count * 4.0;
+        return (candidates / Math.Max(firstMedian, minTick), candidates / Math.Max(secondMedian, minTick));
+    }
+
+    private static byte[][] CreateDeterministicProbeKeys() =>
+        Enumerable.Range(0, 4).Select(lane => Enumerable.Range(0, 32)
             .Select(i => (byte)(i + lane * 32)).ToArray()).ToArray();
+
+    private static void VerifyOracleWithKeys(IGpuSearchDevice device, KeyIdPattern pattern, byte[][] keys)
+    {
         const uint first = uint.MaxValue - 127;
         Verify(KeyIdPattern.Parse("0"), 1);
         Verify(KeyIdPattern.Parse(OpenPgpV4Packet.ComputeKeyId(keys[2], uint.MaxValue)), 128);
@@ -24,39 +156,6 @@ internal static class PortableGpuProbe
                 throw new InvalidOperationException("GPU oracle: cancellation contract mismatch.");
         }
 
-        const uint initialCount = 65536;
-        const uint maxTimedCount = 1u << 25;
-        const double targetDispatchSeconds = 0.002;
-        const int warmupDispatches = 16;
-        const int minSteadyWarmups = 4;
-        const int timedDispatches = 31;
-
-        if (device.MaxCandidatesPerBatch < initialCount * 4L) throw new NotSupportedException("GPU batch ceiling is below the selection workload.");
-        uint maxCount = pattern.MinFixedHexLength <= 4
-            ? initialCount
-            : (uint)Math.Min(device.MaxCandidatesPerBatch / 4L, maxTimedCount);
-        uint count = initialCount;
-        for (int i = 0; i < warmupDispatches; i++)
-        {
-            long warmupStart = Stopwatch.GetTimestamp();
-            Dispatch(count);
-            double warmupSeconds = Stopwatch.GetElapsedTime(warmupStart).TotalSeconds;
-            if (i < warmupDispatches - minSteadyWarmups && count < maxCount && warmupSeconds < targetDispatchSeconds)
-            {
-                count = (uint)Math.Min((ulong)maxCount, (ulong)count * 2UL);
-            }
-        }
-
-        var samples = new double[timedDispatches];
-        for (int i = 0; i < samples.Length; i++)
-        {
-            long start = Stopwatch.GetTimestamp();
-            Dispatch(count);
-            samples[i] = Stopwatch.GetElapsedTime(start).TotalSeconds;
-        }
-        Array.Sort(samples);
-        return (double)count * 4.0 / Math.Max(samples[15], 1.0 / Stopwatch.Frequency);
-
         void Verify(KeyIdPattern oraclePattern, int capacity)
         {
             SearchBatchResult result = device.ScanBatch(keys, first, 128, oraclePattern, capacity);
@@ -69,10 +168,17 @@ internal static class PortableGpuProbe
                     throw new InvalidOperationException($"GPU oracle: full CPU hit set mismatch on lane {lane}.");
             }
         }
-
-        void Dispatch(uint batchCount) =>
-            RequireComplete(device.ScanBatch(keys, 1700000000, batchCount, pattern, 1, SearchResultMode.FindOne), batchCount);
     }
+
+    private static double TimeDispatch(IGpuSearchDevice device, byte[][] keys, KeyIdPattern pattern, uint batchCount)
+    {
+        long start = Stopwatch.GetTimestamp();
+        DispatchProbeBatch(device, keys, pattern, batchCount);
+        return Stopwatch.GetElapsedTime(start).TotalSeconds;
+    }
+
+    private static void DispatchProbeBatch(IGpuSearchDevice device, byte[][] keys, KeyIdPattern pattern, uint batchCount) =>
+        RequireComplete(device.ScanBatch(keys, 1700000000, batchCount, pattern, 1, SearchResultMode.FindOne), batchCount);
 
     private static void RequireComplete(SearchBatchResult result, uint count)
     {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using PGPMint.Core.Crypto;
 using PGPMint.Core.Search;
@@ -52,6 +53,8 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
     private readonly uint[] _ruleTableHost = new uint[PatternPlan.RuleTableUints];
     private string? _cachedRuleMask;
     private bool _hasCachedKeys;
+    private double _emaMsPerTimestamp;
+    private bool _timerPeriodAcquired;
     private bool _disposed;
 
     public GpuDeviceInfo Info { get; }
@@ -148,6 +151,21 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
             nint ruleArg = _ruleBuffer;
             CheckCl(OpenClNative.clSetKernelArg(_kernel, 10, (nuint)sizeof(nint), &ruleArg), "clSetKernelArg(10)");
+
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    if (OpenClNative.timeBeginPeriod(1u) == 0u)
+                    {
+                        _timerPeriodAcquired = true;
+                    }
+                }
+                catch
+                {
+                    // Optional Windows 1ms timer resolution; fall back gracefully if unavailable.
+                }
+            }
         }
         catch
         {
@@ -312,14 +330,91 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         nuint globalSize = (nuint)(groups * _groupSize);
         nuint localSize = _groupSize;
 
-        CheckCl(OpenClNative.clEnqueueNDRangeKernel(_queue, activeKernel, 1, null, &globalSize, &localSize, 0, null, null), "clEnqueueNDRangeKernel");
+        long dispatchStart = Stopwatch.GetTimestamp();
+        nint kernelEvent = 0;
+        CheckCl(OpenClNative.clEnqueueNDRangeKernel(_queue, activeKernel, 1, null, &globalSize, &localSize, 0, null, &kernelEvent), "clEnqueueNDRangeKernel");
 
         uint[] readback = _resultsHost!;
         uint* readPtr = (uint*)_resultsHostPin.AddrOfPinnedObject();
-        CheckCl(OpenClNative.clEnqueueReadBuffer(_queue, _resultsBuffer, 1, 0, totalBytes, readPtr, 0, null, null), "clEnqueueReadBuffer");
+        try
+        {
+            WaitForKernelEventLowCpu(kernelEvent, dispatchStart, timestampCount);
+            CheckCl(OpenClNative.clEnqueueReadBuffer(_queue, _resultsBuffer, 1, 0, totalBytes, readPtr, 0, null, null), "clEnqueueReadBuffer");
+        }
+        finally
+        {
+            if (kernelEvent != 0)
+            {
+                OpenClNative.clReleaseEvent(kernelEvent);
+            }
+        }
+
+        if (timestampCount >= 65_536u)
+        {
+            double elapsedMs = Stopwatch.GetElapsedTime(dispatchStart).TotalMilliseconds;
+            if (double.IsFinite(elapsedMs) && elapsedMs > 0.0)
+            {
+                double msPerStamp = elapsedMs / timestampCount;
+                _emaMsPerTimestamp = _emaMsPerTimestamp <= 0.0
+                    ? msPerStamp
+                    : (_emaMsPerTimestamp * 0.8 + msPerStamp * 0.2);
+            }
+        }
 
         _counterMayBeDirty = GpuSearchBatch.HasHits(readback, strideUints, FourKeyCount);
         return readback;
+    }
+
+    private void WaitForKernelEventLowCpu(nint kernelEvent, long dispatchStart, uint timestampCount)
+    {
+        if (kernelEvent == 0)
+        {
+            return;
+        }
+
+        double predictedMs = _emaMsPerTimestamp > 0.0 ? _emaMsPerTimestamp * timestampCount : 0.0;
+        bool shouldWaitLowCpu = predictedMs >= 3.0 || (_emaMsPerTimestamp <= 0.0 && timestampCount >= 1_048_576u);
+        if (!shouldWaitLowCpu)
+        {
+            return;
+        }
+
+        if (OpenClNative.clFlush(_queue) != OpenClNative.ClSuccess)
+        {
+            return;
+        }
+
+        int status = 3;
+        if (OpenClNative.clGetEventInfo(kernelEvent, OpenClNative.ClEventCommandExecutionStatus, sizeof(int), &status, null) != OpenClNative.ClSuccess ||
+            status <= OpenClNative.ClComplete)
+        {
+            return;
+        }
+
+        if (predictedMs >= 4.0)
+        {
+            int preSleepMs = (int)Math.Clamp(predictedMs * 0.78, 1.0, 24.0);
+            Thread.Sleep(preSleepMs);
+        }
+
+        while (true)
+        {
+            if (OpenClNative.clGetEventInfo(kernelEvent, OpenClNative.ClEventCommandExecutionStatus, sizeof(int), &status, null) != OpenClNative.ClSuccess ||
+                status <= OpenClNative.ClComplete)
+            {
+                return;
+            }
+
+            double elapsedMs = Stopwatch.GetElapsedTime(dispatchStart).TotalMilliseconds;
+            if (predictedMs >= 4.0 && elapsedMs >= predictedMs - 1.2 && elapsedMs <= predictedMs + 0.8)
+            {
+                Thread.Yield();
+            }
+            else
+            {
+                Thread.Sleep(1);
+            }
+        }
     }
 
     private void UploadKeySchedulesIfNeeded(IReadOnlyList<byte[]> publicKeys)
@@ -548,5 +643,17 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         if (_program != 0) { OpenClNative.clReleaseProgram(_program); }
         if (_queue != 0) { OpenClNative.clReleaseCommandQueue(_queue); }
         if (_context != 0) { OpenClNative.clReleaseContext(_context); }
+        if (_timerPeriodAcquired)
+        {
+            _timerPeriodAcquired = false;
+            try
+            {
+                OpenClNative.timeEndPeriod(1u);
+            }
+            catch
+            {
+                // Ignore cleanup failure on shutdown.
+            }
+        }
     }
 }

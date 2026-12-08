@@ -50,6 +50,8 @@ public sealed partial class MultiGpuCoordinator
         bool lastSampleContended = false;
         bool windowHadGpuContention = false;
         bool lastPublishedHpsContended = false;
+        bool lastSampleThermalThrottled = false;
+        bool windowHadThermalThrottle = false;
 
         IDisposable? qosScope = null;
         try
@@ -84,6 +86,7 @@ public sealed partial class MultiGpuCoordinator
                         thermalGuard.Update(MaxGpuTemperatureCelsius, prime, sensorPollIntervalSec);
                         Volatile.Write(ref rt.IsThermalGuardActive, thermalGuard.IsThrottling ? 1 : 0);
                         lastSampleContended = prime.HasGpuUtil && prime.OtherProcessGpuUtil >= ContendedOtherGpuUtilThreshold;
+                        lastSampleThermalThrottled = prime.IsThermalThrottled || thermalGuard.IsThrottling;
                         Volatile.Write(ref rt.IsGpuContended, (lastSampleContended || lastPublishedHpsContended) ? 1 : 0);
                         sensorPrimed = true;
                         lastSensorPollTs = Stopwatch.GetTimestamp();
@@ -102,15 +105,18 @@ public sealed partial class MultiGpuCoordinator
 
                     thermalGuard.Update(MaxGpuTemperatureCelsius, sensor, sensorDtSec);
                     Volatile.Write(ref rt.IsThermalGuardActive, thermalGuard.IsThrottling ? 1 : 0);
+                    bool thermalThrottled = sensor.IsThermalThrottled || thermalGuard.IsThrottling;
+                    lastSampleThermalThrottled = thermalThrottled;
 
-                    if (contended)
+                    if (contended || thermalThrottled)
                     {
-                        windowHadGpuContention = true;
+                        if (contended) windowHadGpuContention = true;
+                        if (thermalThrottled) windowHadThermalThrottle = true;
                         fullSpeedSamples.Clear();
                         fullSpeedWattSamples.Clear();
                         dynamicMedianStart = Stopwatch.GetTimestamp();
                     }
-                    else if (activeTier == PowerTier.Max && !thermalGuard.IsThrottling && sensor.HasPowerWatts && sensor.PowerWatts > 0.0)
+                    else if (activeTier == PowerTier.Max && sensor.HasPowerWatts && sensor.PowerWatts > 0.0)
                     {
                         fullSpeedWattSamples.Add(sensor.PowerWatts);
                     }
@@ -149,6 +155,7 @@ public sealed partial class MultiGpuCoordinator
                     fullSpeedWattSamples.Clear();
                     dynamicMedianStart = Stopwatch.GetTimestamp();
                     windowHadGpuContention = lastSampleContended;
+                    windowHadThermalThrottle = lastSampleThermalThrottled;
 
                     if (directive.Mode == RateMode.Paused)
                     {
@@ -176,10 +183,14 @@ public sealed partial class MultiGpuCoordinator
 
                         bool thisWindowContended = windowHadGpuContention;
                         windowHadGpuContention = lastSampleContended;
+                        bool thisWindowThermalThrottled = windowHadThermalThrottle;
+                        windowHadThermalThrottle = lastSampleThermalThrottled;
                         lastPublishedHpsContended = directive.Mode != RateMode.Paused && thisWindowContended;
                         Volatile.Write(ref rt.IsGpuContended, (lastSampleContended || lastPublishedHpsContended) ? 1 : 0);
 
-                        if (directive.Mode == RateMode.FullSpeed && hps > 0.0 && !thisWindowContended && !lastSampleContended)
+                        if (directive.Mode == RateMode.FullSpeed && hps > 0.0 &&
+                            !thisWindowContended && !lastSampleContended &&
+                            !thisWindowThermalThrottled && !lastSampleThermalThrottled)
                         {
                             fullSpeedSamples.Add(hps);
                             if (Stopwatch.GetElapsedTime(dynamicMedianStart) >= _options.DynamicMedianInterval &&
@@ -219,6 +230,8 @@ public sealed partial class MultiGpuCoordinator
                     lastSampleContended = false;
                     windowHadGpuContention = false;
                     lastPublishedHpsContended = false;
+                    lastSampleThermalThrottled = false;
+                    windowHadThermalThrottle = false;
                     sensorPrimed = false;
                     thermalGuard.Reset();
                     lastSensorPollTs = Stopwatch.GetTimestamp();

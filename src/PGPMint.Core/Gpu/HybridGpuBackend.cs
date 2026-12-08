@@ -18,6 +18,7 @@ public sealed class HybridGpuBackend : IGpuBackend, IWorkloadGpuBackend
     private readonly string _vulkanCacheDirectory;
     private readonly bool _enableOpenCl;
     private readonly bool _enableVulkan;
+    private readonly bool _useSymmetricProbe;
     private readonly Func<IGpuSearchDevice, KeyIdPattern, double> _probeMeasure;
     private readonly object _mapLock = new();
     private readonly Dictionary<string, OpenClAdapterDescriptor> _openClMap = new(StringComparer.Ordinal);
@@ -44,6 +45,7 @@ public sealed class HybridGpuBackend : IGpuBackend, IWorkloadGpuBackend
         _vulkanCacheDirectory = Path.Combine(cacheDirectory, "vulkan");
         _enableOpenCl = enableOpenCl;
         _enableVulkan = enableVulkan;
+        _useSymmetricProbe = probeMeasure is null;
         _probeMeasure = probeMeasure ?? PortableGpuProbe.Measure;
     }
 
@@ -188,8 +190,54 @@ public sealed class HybridGpuBackend : IGpuBackend, IWorkloadGpuBackend
             }
             else
             {
-                (IGpuSearchDevice? vkDev, double vkScore) = TryProbeVulkan(deviceInfo, vulkan);
-                (IGpuSearchDevice? clDev, double clScore) = TryProbeOpenCl(deviceInfo, openCl);
+                IGpuSearchDevice? vkDev;
+                IGpuSearchDevice? clDev;
+                double vkScore;
+                double clScore;
+
+                if (_useSymmetricProbe)
+                {
+                    vkDev = TryOpenAndVerifyVulkan(deviceInfo, vulkan, workload);
+                    clDev = TryOpenAndVerifyOpenCl(deviceInfo, openCl, workload);
+                    if (vkDev is not null && clDev is not null)
+                    {
+                        try
+                        {
+                            (vkScore, clScore) = PortableGpuProbe.MeasurePairSymmetric(vkDev, clDev, workload);
+                        }
+                        catch
+                        {
+                            vkScore = TryMeasureIsolated(vkDev, workload);
+                            clScore = TryMeasureIsolated(clDev, workload);
+                        }
+
+                        if (!(vkScore > 0.0) || !double.IsFinite(vkScore))
+                        {
+                            vkDev.Dispose();
+                            vkDev = null;
+                            lock (_mapLock) { _vulkanMap.Remove(deviceInfo.DeviceKey); }
+                        }
+
+                        if (!(clScore > 0.0) || !double.IsFinite(clScore))
+                        {
+                            clDev.Dispose();
+                            clDev = null;
+                            lock (_mapLock) { _openClMap.Remove(deviceInfo.DeviceKey); }
+                        }
+                    }
+                    else
+                    {
+                        if (vkDev is not null) return vkDev;
+                        if (clDev is not null) return clDev;
+                        return CreateDirectComputeDevice(deviceInfo);
+                    }
+                }
+                else
+                {
+                    (vkDev, vkScore) = TryProbeVulkan(deviceInfo, vulkan);
+                    (clDev, clScore) = TryProbeOpenCl(deviceInfo, openCl);
+                }
+
                 if (vkDev is not null && clDev is not null)
                 {
                     bool preferOpenCl = ShouldPreferOpenCl(vkScore, clScore);
@@ -269,6 +317,59 @@ public sealed class HybridGpuBackend : IGpuBackend, IWorkloadGpuBackend
                 _preferOpenCl.Remove(selectionKey);
             }
             return null;
+        }
+    }
+
+    private IGpuSearchDevice? TryOpenAndVerifyVulkan(GpuDeviceInfo deviceInfo, VulkanAdapterDescriptor vulkan, KeyIdPattern workload)
+    {
+        IGpuSearchDevice? dev = null;
+        try
+        {
+            dev = new VulkanDevice(vulkan, WithVulkanMetadata(deviceInfo, vulkan), _vulkanCacheDirectory);
+            PortableGpuProbe.VerifyOracle(dev, workload);
+            return dev;
+        }
+        catch
+        {
+            dev?.Dispose();
+            lock (_mapLock)
+            {
+                _vulkanMap.Remove(deviceInfo.DeviceKey);
+            }
+            return null;
+        }
+    }
+
+    private IGpuSearchDevice? TryOpenAndVerifyOpenCl(GpuDeviceInfo deviceInfo, OpenClAdapterDescriptor openCl, KeyIdPattern workload)
+    {
+        IGpuSearchDevice? dev = null;
+        try
+        {
+            dev = new OpenClDevice(openCl.DeviceId, WithOpenClMetadata(deviceInfo, openCl), openCl.SupportsFillBuffer, _openClCacheDirectory, openCl.MaxParameterSize);
+            PortableGpuProbe.VerifyOracle(dev, workload);
+            return dev;
+        }
+        catch
+        {
+            dev?.Dispose();
+            lock (_mapLock)
+            {
+                _openClMap.Remove(deviceInfo.DeviceKey);
+            }
+            return null;
+        }
+    }
+
+    private static double TryMeasureIsolated(IGpuSearchDevice dev, KeyIdPattern workload)
+    {
+        try
+        {
+            double score = PortableGpuProbe.Measure(dev, workload);
+            return double.IsFinite(score) && score > 0.0 ? score : 0.0;
+        }
+        catch
+        {
+            return 0.0;
         }
     }
 

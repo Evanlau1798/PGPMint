@@ -228,6 +228,95 @@ public sealed partial class PowerTierEfficiencyTests
     }
 
     [Fact]
+    public async Task DynamicMedianSkipsBaselineUpdateWhileThermalThrottled()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pm-therm-dyn-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var gpu = new GpuDeviceInfo("GPU-0", 101, "Mock GPU", 0x10DE, 1, 0, 1, 10_000_000_000UL, "1.0", true);
+            var backend = new SimpleFakeBackend(gpu);
+            var sensor = new ControllableFakeSensor(
+                new GpuSensorSample(true, 260.0, 350.0, true, 96.0, 94.0, 2.0)
+                {
+                    HasTemperature = true,
+                    TemperatureCelsius = 92.0,
+                    IsThermalThrottled = true
+                });
+            var stateStore = new AppStateStore(tempDir);
+            var pattern = KeyIdPattern.Parse("FFFFFFFFFFFFFFFF");
+            string workload = CalibrationValidator.WorkloadIdentity(gpu, pattern);
+            string profileKey = CalibrationValidator.ProfileKey(gpu.DeviceKey, workload);
+            var initialTimestamp = DateTimeOffset.UtcNow.AddMinutes(-5);
+
+            var cleanProfile = new EfficiencyProfile(
+                FullLoadWatts: 348.0,
+                FullLoadGpuUtil: 95.0,
+                HasPowerSensor: true,
+                Eco: new TierOperatingPoint(0.05, 46.0, 22.0, 1_000_000.0, "natural-plateau"),
+                Balanced: new TierOperatingPoint(0.15, 60.0, 29.0, 3_000_000.0, "natural-peak"),
+                Efficiency: new TierOperatingPoint(0.48, 248.0, 47.0, 10_000_000.0, "upper-mid-peak"),
+                Samples: Array.Empty<EfficiencyCurveSample>());
+
+            stateStore.Update(s =>
+            {
+                s.TargetInput = pattern.Suffix;
+                s.PowerTier = PowerTier.Max;
+                s.Calibrations[profileKey] = new CalibrationRecord(
+                    gpu.DeviceKey, gpu.Name, gpu.DriverVersion, gpu.KernelVersion,
+                    23_500_000_000.0, 23_000_000_000.0, true, initialTimestamp, workload, cleanProfile);
+            });
+
+            using var coordinator = new MultiGpuCoordinator(
+                backend,
+                stateStore,
+                new DpapiVaultStore(tempDir),
+                new CoordinatorOptions
+                {
+                    CalibrationWindow = TimeSpan.FromMilliseconds(50),
+                    DynamicMedianInterval = TimeSpan.FromMilliseconds(500),
+                    TelemetryInterval = TimeSpan.FromMilliseconds(35),
+                    SensorPollInterval = TimeSpan.FromMilliseconds(35),
+                    ExpectedKernelVersionOverride = gpu.KernelVersion
+                },
+                sensor);
+
+            coordinator.Initialize();
+            await coordinator.StartSearchAsync(pattern);
+
+            await WaitUntilAsync(() =>
+                coordinator.CurrentState == CoordinatorState.Running &&
+                coordinator.LatestTelemetry.IsThermalThrottled,
+                TimeSpan.FromSeconds(4));
+
+            await Task.Delay(700);
+            CalibrationRecord duringThrottle = stateStore.Load().Calibrations[profileKey];
+            Assert.Equal(initialTimestamp, duringThrottle.CalibratedAtUtc);
+            Assert.Equal(23_000_000_000.0, duringThrottle.MedianHashesPerSecond, 6);
+            Assert.Equal(348.0, duringThrottle.EfficiencyProfile!.FullLoadWatts, 6);
+
+            sensor.Current = new GpuSensorSample(true, 349.5, 350.0, true, 98.0, 96.0, 2.0)
+            {
+                HasTemperature = true,
+                TemperatureCelsius = 72.0,
+                IsThermalThrottled = false
+            };
+            await WaitUntilAsync(() =>
+                !coordinator.LatestTelemetry.IsThermalThrottled &&
+                stateStore.Load().Calibrations[profileKey].CalibratedAtUtc > initialTimestamp,
+                TimeSpan.FromSeconds(4));
+
+            CalibrationRecord afterCooldown = stateStore.Load().Calibrations[profileKey];
+            Assert.Equal(349.5, afterCooldown.EfficiencyProfile!.FullLoadWatts, 6);
+
+            await coordinator.StopAsync();
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public void LegacyStateMigrationAndPartialEfficiencyProfileAreHandledSafely()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "pm-migrate-" + Guid.NewGuid().ToString("N")[..8]);

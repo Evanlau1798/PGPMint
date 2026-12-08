@@ -7,7 +7,7 @@ namespace PGPMint.Core.Gpu;
 
 public static class VulkanSpirvSource
 {
-    public const string KernelVersion = "vulkan-sha1-four-v8";
+    public const string KernelVersion = "vulkan-sha1-four-v9";
     public const int DefaultWorkgroupSize = 128;
 
     private const uint SpirvMagic = 0x07230203u;
@@ -196,7 +196,6 @@ public static class VulkanSpirvSource
         uint IEq(uint x, uint y) => BinOp(OpIEqual, tBool, x, y);
         uint LOr(uint x, uint y) => BinOp(OpLogicalOr, tBool, x, y);
         uint LAnd(uint x, uint y) => BinOp(OpLogicalAnd, tBool, x, y);
-        uint LNot(uint x) { uint r = b.NewId(); b.EmitFunc(OpLogicalNot, tBool, r, x); return r; }
         uint Rotl(uint x, int shift) => shift == 0 ? x : BOr(BinOp(OpShiftLeftLogical, tU32, x, Cu((uint)shift)), BinOp(OpShiftRightLogical, tU32, x, Cu((uint)(32 - shift))));
         uint MixOp(int phase, uint rb, uint rc, uint rd) => phase switch
         {
@@ -349,7 +348,7 @@ public static class VulkanSpirvSource
 
                     uint a77Shared = 0u;
                     uint h3Shared = 0u;
-                    bool hasPriorCheck = false;
+                    bool hasPriorMatchState = false;
                     if (pureHigh.Length > 0)
                     {
                         a77Shared = ComputeA77Nk(lane, a76Shared);
@@ -363,7 +362,7 @@ public static class VulkanSpirvSource
                             pureCond = LOr(pureCond, CheckHigh(pureHigh[i], a77Shared, h3Shared));
                         }
                         b.EmitFunc(OpStore, vMatched, pureCond);
-                        hasPriorCheck = true;
+                        hasPriorMatchState = true;
                     }
                     else
                     {
@@ -387,17 +386,11 @@ public static class VulkanSpirvSource
                             grpGate = LOr(grpGate, nextEq);
                         }
 
-                        uint enterGrp = grpGate;
-                        if (hasPriorCheck)
-                        {
-                            uint prevM = b.NewId(); b.EmitFunc(OpLoad, tBool, prevM, vMatched);
-                            enterGrp = LAnd(LNot(prevM), grpGate);
-                        }
-                        hasPriorCheck = true;
-
+                        // P1 Cold-OR: keep vMatched completely off the 99.99%+ rejected hot path by
+                        // branching solely on grpGate and OR-accumulating vMatched inside the cold block.
                         uint lGrpHit = b.NewId(), lAfterGrp = b.NewId();
                         b.EmitFunc(OpSelectionMerge, lAfterGrp, 0u);
-                        b.EmitFunc(OpBranchConditional, enterGrp, lGrpHit, lAfterGrp);
+                        b.EmitFunc(OpBranchConditional, grpGate, lGrpHit, lAfterGrp);
 
                         b.EmitFunc(OpLabel, lGrpHit);
                         bool grpNeedsA77 = grp.Any(static r => r.MaskHigh != 0u);
@@ -436,7 +429,16 @@ public static class VulkanSpirvSource
                             grpMatch = comb!.Value;
                         }
 
-                        b.EmitFunc(OpStore, vMatched, grpMatch);
+                        if (hasPriorMatchState)
+                        {
+                            uint prevM = b.NewId(); b.EmitFunc(OpLoad, tBool, prevM, vMatched);
+                            b.EmitFunc(OpStore, vMatched, LOr(prevM, grpMatch));
+                        }
+                        else
+                        {
+                            b.EmitFunc(OpStore, vMatched, grpMatch);
+                        }
+                        hasPriorMatchState = true;
                         b.EmitFunc(OpBranch, lAfterGrp);
                         b.EmitFunc(OpLabel, lAfterGrp);
                     }

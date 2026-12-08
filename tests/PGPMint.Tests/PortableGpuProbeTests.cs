@@ -64,6 +64,27 @@ public sealed class PortableGpuProbeTests
         Assert.All(device.DispatchedCounts, count => Assert.Equal(65_536u, count));
     }
 
+    [Fact]
+    public void SymmetricPairProbeUsesSharedBatchSizeAndInterleavedAbbaBlocks()
+    {
+        var first = new CpuDevice { MaxCandidatesOverride = 1L << 30 };
+        var second = new CpuDevice { MaxCandidatesOverride = 1L << 26 };
+        var pattern = KeyIdPattern.Parse("~1145141919810");
+
+        PortableGpuProbe.VerifyOracle(first, pattern);
+        PortableGpuProbe.VerifyOracle(second, pattern);
+        (double firstRate, double secondRate) = PortableGpuProbe.MeasurePairSymmetric(first, second, pattern);
+
+        Assert.True(firstRate > 0);
+        Assert.True(secondRate > 0);
+        // 16 interleaved warmups + 32 symmetric ABBA timed dispatches per device
+        Assert.Equal(48, first.TimedSizeCalls);
+        Assert.Equal(48, second.TimedSizeCalls);
+        Assert.Equal(first.DispatchedCounts, second.DispatchedCounts);
+        // Shared ceiling clamped to min(2^30, 2^26) / 4 = 2^24
+        Assert.All(first.DispatchedCounts.Skip(16), count => Assert.Equal(1u << 24, count));
+    }
+
     private sealed class CpuDevice : IGpuSearchDevice
     {
         public bool OmitHits { get; init; }

@@ -6,8 +6,10 @@ internal static unsafe class OpenClNative
 {
     static OpenClNative() => NativeGpuLibraries.Initialize();
     public const int ClSuccess = 0;
+    public const int ClComplete = 0;
     public const int ClDeviceNotAvailable = -2;
     public const ulong ClDeviceTypeGpu = 1UL << 2;
+    public const uint ClEventCommandExecutionStatus = 0x11D3;
 
     public const uint ClDeviceVendorId = 0x1001;
     public const uint ClDeviceType = 0x1000;
@@ -121,5 +123,21 @@ internal static unsafe class OpenClNative
         uint numEventsInWaitList, nint* eventWaitList, nint* eventOut);
 
     [DllImport("OpenCL.dll", CallingConvention = CallingConvention.StdCall)]
+    public static extern int clFlush(nint commandQueue);
+
+    [DllImport("OpenCL.dll", CallingConvention = CallingConvention.StdCall)]
     public static extern int clFinish(nint commandQueue);
+
+    [DllImport("OpenCL.dll", CallingConvention = CallingConvention.StdCall)]
+    public static extern int clGetEventInfo(
+        nint clEvent, uint paramName, nuint paramValueSize, void* paramValue, nuint* paramValueSizeRet);
+
+    [DllImport("OpenCL.dll", CallingConvention = CallingConvention.StdCall)]
+    public static extern int clReleaseEvent(nint clEvent);
+
+    [DllImport("winmm.dll")]
+    public static extern uint timeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll")]
+    public static extern uint timeEndPeriod(uint uPeriod);
 }

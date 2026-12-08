@@ -112,12 +112,15 @@ public class OpenPgpVectorTests
         Assert.Contains("RuleParam", metal, StringComparison.Ordinal);
         Assert.Contains("rev_nibbles", metal, StringComparison.Ordinal);
 
-        Assert.Equal("vulkan-sha1-four-v8", VulkanSpirvSource.KernelVersion);
+        Assert.Equal("vulkan-sha1-four-v9", VulkanSpirvSource.KernelVersion);
         byte[] spirv = VulkanSpirvSource.BuildFourKeySpirv();
         byte[] singleSpirv = VulkanSpirvSource.BuildFourKeySingleRuleSpirv();
         byte[] jitSpirv = VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(
             128,
             PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("~CAFE1234,~BEEF5678")));
+        byte[] sliding13Spirv = VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(
+            128,
+            PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("~1145141919810")));
 
         string[] extInputs =
         [
@@ -128,7 +131,7 @@ public class OpenPgpVectorTests
             "pal:[0-9]{16}",
             "[0-9]{16},twin:CAFE,pal:[01]{8}"
         ];
-        var mods = new List<byte[]> { spirv, singleSpirv, jitSpirv };
+        var mods = new List<byte[]> { spirv, singleSpirv, jitSpirv, sliding13Spirv };
         foreach (string inp in extInputs)
         {
             mods.Add(VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(
