@@ -1,0 +1,973 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using PGPMint.Core.Crypto;
+
+namespace PGPMint.Core.Search;
+
+public enum CurveBenchmarkPhase
+{
+    Preflight = 0,
+    Cooldown = 1,
+    IdleBaseline = 2,
+    CurveSweep = 3,
+    Stability60s = 4,
+    Completed = 5
+}
+
+public sealed record CurveBenchmarkProgress(
+    CurveBenchmarkPhase Phase,
+    int StepIndex,
+    int TotalSteps,
+    double OverallFraction,
+    string StatusMessage,
+    double? LatestGhps = null,
+    double? LatestPowerW = null,
+    double? LatestTempC = null);
+
+public sealed record CurveBenchmarkOptions
+{
+    public KeyIdPattern Pattern { get; init; } = KeyIdPattern.Parse(CurveSubmissionDocument.CanonicalPatternMask, matchAnywhere: false);
+    public int CooldownMaxSeconds { get; init; } = 30;
+    public double CooldownTargetTempC { get; init; } = 55.0;
+    public int SettleSeconds { get; init; } = 3;
+    public int MeasureSeconds { get; init; } = 5;
+    public int StabilitySeconds { get; init; } = 60;
+    public bool UiIsolated { get; init; } = true;
+    public IReadOnlySet<int>? IgnoredContentionPids { get; init; }
+}
+
+public sealed record CurveBenchmarkRunResult(
+    CurveSubmissionDocument Document,
+    EfficiencyProfile Profile,
+    string? SavedJsonPath);
+
+/// <summary>
+/// Standardized full-phase GPU efficiency curve benchmark shared by PGPMint CLI and all Desktop GUIs:
+/// Phase 0: Pre-flight GPU contention check + thermal cooldown.
+/// Phase 1: 0% idle baseline.
+/// Phase 2: 20-point curve sweep from 100% down to 5% (5% steps, 3s settle + 5s measure, single non-sliding target).
+/// Phase 3: 60s sustained FullSpeed stability measurement (mean, median, CV%, thermal/power-cap tracking).
+/// Continuously monitors external GPU 3D/Compute contention off the worker thread and aborts immediately on interference.
+/// </summary>
+public sealed class EfficiencyCurveRunner : IDisposable
+{
+    private const int TotalProgressSteps = 23; // 0: cooldown, 1: idle, 2..21: 100%..5%, 22: 60s stability
+    private const int ConsecutiveContentionTicksToAbort = 2;
+
+    private readonly IGpuBackend _backend;
+    private readonly IGpuTelemetrySensor _sensor;
+    private readonly bool _ownsSensor;
+    private readonly NvmlRichProbe _nvml;
+    private readonly bool _ownsNvml;
+    private readonly IGpuContentionDetector _contention;
+    private readonly bool _ownsContention;
+
+    public EfficiencyCurveRunner(
+        IGpuBackend backend,
+        IGpuTelemetrySensor? sensor = null,
+        NvmlRichProbe? nvml = null,
+        IGpuContentionDetector? contentionDetector = null)
+    {
+        _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        _nvml = nvml ?? new NvmlRichProbe();
+        _ownsNvml = nvml is null;
+
+        if (sensor is not null)
+        {
+            _sensor = sensor;
+            _ownsSensor = false;
+        }
+        else
+        {
+            _sensor = MultiGpuCoordinator.CreateDefaultTelemetrySensor();
+            _ownsSensor = true;
+        }
+
+        if (contentionDetector is not null)
+        {
+            _contention = contentionDetector;
+            _ownsContention = false;
+        }
+        else
+        {
+            _contention = new GpuContentionDetector(_sensor, _nvml);
+            _ownsContention = true;
+        }
+    }
+
+    public Task<GpuContentionReport> CheckPreflightContentionAsync(
+        IReadOnlyList<GpuDeviceInfo> devices,
+        IReadOnlySet<int>? ignoredPids = null,
+        CancellationToken cancellationToken = default) =>
+        _contention.InspectBeforeRunAsync(devices, ignoredPids, cancellationToken);
+
+    public async Task<CurveBenchmarkRunResult> RunAsync(
+        IReadOnlyList<GpuDeviceInfo> targetDevices,
+        CurveBenchmarkOptions? options = null,
+        string? outputJsonPath = null,
+        IProgress<CurveBenchmarkProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(targetDevices);
+        if (targetDevices.Count == 0)
+        {
+            throw new InvalidOperationException("At least one GPU device is required.");
+        }
+
+        options ??= new CurveBenchmarkOptions();
+
+        // Phase 0a: Strict pre-flight GPU contention check
+        progress?.Report(new CurveBenchmarkProgress(
+            CurveBenchmarkPhase.Preflight, 0, TotalProgressSteps, 0.01,
+            "Checking for active GPU applications..."));
+        GpuContentionReport preflight = await _contention
+            .InspectBeforeRunAsync(targetDevices, options.IgnoredContentionPids, cancellationToken)
+            .ConfigureAwait(false);
+        if (preflight.IsContended)
+        {
+            throw new GpuContentionAbortedException(preflight, occurredDuringRun: false);
+        }
+
+        // Resolve NVML indices once before running
+        int[] nvmlIndices = targetDevices.Select(d => _nvml.MatchDeviceIndex(d)).ToArray();
+
+        // Phase 0b: Cooldown to clean thermal baseline
+        if (options.CooldownMaxSeconds > 0)
+        {
+            await RunCooldownAsync(targetDevices, nvmlIndices, options, progress, cancellationToken).ConfigureAwait(false);
+        }
+
+        (_backend as IWorkloadGpuBackend)?.SetWorkload(options.Pattern);
+
+        var openDevices = new List<IGpuSearchDevice>(targetDevices.Count);
+        var workers = new List<WorkerState>(targetDevices.Count);
+        using var runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        GpuContentionReport? abortReport = null;
+
+        try
+        {
+            foreach (GpuDeviceInfo info in targetDevices)
+            {
+                IGpuSearchDevice dev = _backend.CreateDevice(info);
+                openDevices.Add(dev);
+                workers.Add(new WorkerState(dev, options.Pattern));
+            }
+
+            // Start off-worker background contention monitor (1 Hz; requires 2 consecutive contended ticks to abort)
+            Task guardTask = Task.Run(async () =>
+            {
+                int streak = 0;
+                try
+                {
+                    while (!runCts.Token.IsCancellationRequested)
+                    {
+                        await Task.Delay(1000, runCts.Token).ConfigureAwait(false);
+                        GpuContentionReport report = _contention.SampleDuringRun(targetDevices, options.IgnoredContentionPids);
+                        if (report.IsContended)
+                        {
+                            streak++;
+                            if (streak >= ConsecutiveContentionTicksToAbort)
+                            {
+                                Interlocked.CompareExchange(ref abortReport, report, null);
+                                try { runCts.Cancel(); }
+                                catch (ObjectDisposedException) { }
+                                break;
+                            }
+                        }
+                        else
+                        {
+                            streak = 0;
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // Normal completion or external cancellation
+                }
+            }, CancellationToken.None);
+
+            try
+            {
+                void ThrowIfContended()
+                {
+                    if (Volatile.Read(ref abortReport) is { } r)
+                    {
+                        throw new GpuContentionAbortedException(r, occurredDuringRun: true);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                // Phase 1: 0% Idle baseline
+                progress?.Report(new CurveBenchmarkProgress(
+                    CurveBenchmarkPhase.IdleBaseline, 1, TotalProgressSteps, 0.05,
+                    "Measuring 0% idle baseline..."));
+                await Task.Delay(TimeSpan.FromSeconds(options.SettleSeconds), runCts.Token).ConfigureAwait(false);
+                List<AggregatedTick> idleTicks = await CollectTelemetryWindowAsync(
+                    targetDevices, nvmlIndices, TimeSpan.FromSeconds(options.MeasureSeconds), runCts.Token).ConfigureAwait(false);
+                ThrowIfContended();
+
+                var curvePoints = new List<CurveDataPoint>(21)
+                {
+                    BuildCurvePoint(0, 0.0, idleTicks)
+                };
+
+                // Phase 2: 100% down to 5% in 5% increments
+                double fullSpeedBaselineHps = 0.0;
+                double fullLoadWatts = 0.0;
+                double fullLoadUtil = 0.0;
+                var tierSamples = new List<EfficiencyCurveSample>(20);
+
+                int stepOrdinal = 0;
+                for (int pct = 100; pct >= 5; pct -= 5)
+                {
+                    ThrowIfContended();
+                    stepOrdinal++;
+                    double frac = pct / 100.0;
+                    bool isFull = pct == 100;
+
+                    progress?.Report(new CurveBenchmarkProgress(
+                        CurveBenchmarkPhase.CurveSweep,
+                        1 + stepOrdinal,
+                        TotalProgressSteps,
+                        0.08 + (stepOrdinal / 20.0) * 0.64,
+                        $"Measuring load step {pct}% ({stepOrdinal}/20)..."));
+
+                    long stepTargetTotalHps = !isFull && fullSpeedBaselineHps > 0.0
+                        ? Math.Max(1L, (long)Math.Round(fullSpeedBaselineHps * frac, MidpointRounding.AwayFromZero))
+                        : RateControl.FullSpeedSentinel;
+
+                    long[] perDevCands = new long[workers.Count];
+                    Task[] tasks = new Task[workers.Count];
+                    for (int i = 0; i < workers.Count; i++)
+                    {
+                        int idx = i;
+                        long perWorkerTarget = isFull
+                            ? RateControl.FullSpeedSentinel
+                            : Math.Max(1L, (long)Math.Round(stepTargetTotalHps / (double)workers.Count, MidpointRounding.AwayFromZero));
+                        RateDirective dir = isFull
+                            ? new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel)
+                            : new RateDirective(RateMode.Capped, perWorkerTarget);
+
+                        tasks[idx] = Task.Run(() =>
+                        {
+                            RunWorkerStep(
+                                workers[idx],
+                                options.Pattern,
+                                dir,
+                                options.SettleSeconds,
+                                options.MeasureSeconds,
+                                runCts.Token,
+                                out long measured);
+                            perDevCands[idx] = measured;
+                        }, CancellationToken.None);
+                    }
+
+                    await Task.Delay(TimeSpan.FromSeconds(options.SettleSeconds), runCts.Token).ConfigureAwait(false);
+                    long measureWallStart = Stopwatch.GetTimestamp();
+                    List<AggregatedTick> ticks = await CollectTelemetryWindowAsync(
+                        targetDevices, nvmlIndices, TimeSpan.FromSeconds(options.MeasureSeconds), runCts.Token).ConfigureAwait(false);
+
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                    ThrowIfContended();
+
+                    double elapsedMeasureSec = Math.Max(0.001, Stopwatch.GetElapsedTime(measureWallStart).TotalSeconds);
+                    double actualHps = perDevCands.Sum() / elapsedMeasureSec;
+                    CurveDataPoint pt = BuildCurvePoint(pct, actualHps / 1e9, ticks);
+                    curvePoints.Add(pt);
+
+                    if (isFull)
+                    {
+                        fullSpeedBaselineHps = actualHps;
+                        fullLoadWatts = pt.PowerMedianW;
+                        fullLoadUtil = pt.GpuUtilPct;
+                    }
+                    else if (frac <= EfficiencyCurveSelector.RampStartFraction + 0.031)
+                    {
+                        tierSamples.Add(new EfficiencyCurveSample(frac, actualHps, pt.PowerMedianW, pt.GpuUtilPct));
+                    }
+
+                    progress?.Report(new CurveBenchmarkProgress(
+                        CurveBenchmarkPhase.CurveSweep,
+                        1 + stepOrdinal,
+                        TotalProgressSteps,
+                        0.08 + (stepOrdinal / 20.0) * 0.64,
+                        $"Load {pct}%: {pt.ActualGhps:F3} GH/s @ {pt.PowerMedianW:F1} W ({pt.Mhpw:F1} MH/W)",
+                        pt.ActualGhps,
+                        pt.PowerMedianW,
+                        pt.TempC));
+                }
+
+                // Phase 3: 60s Sustained FullSpeed Stability Phase
+                ThrowIfContended();
+                progress?.Report(new CurveBenchmarkProgress(
+                    CurveBenchmarkPhase.Stability60s, 22, TotalProgressSteps, 0.74,
+                    $"Measuring {options.StabilitySeconds}s sustained full-load stability..."));
+
+                CurveStabilitySummary stability = await RunStabilityPhaseAsync(
+                    workers,
+                    targetDevices,
+                    nvmlIndices,
+                    options,
+                    progress,
+                    runCts.Token).ConfigureAwait(false);
+                ThrowIfContended();
+
+                // Stop guard cleanly before building output
+                try { runCts.Cancel(); } catch { }
+                try { await guardTask.ConfigureAwait(false); } catch { }
+
+                // Check one last time if contention aborted at the very end
+                if (Volatile.Read(ref abortReport) is { } lateAbort)
+                {
+                    throw new GpuContentionAbortedException(lateAbort, occurredDuringRun: true);
+                }
+
+                EfficiencyProfile profile = EfficiencyCurveSelector.Select(
+                    fullSpeedBaselineHps,
+                    fullLoadWatts,
+                    fullLoadUtil,
+                    tierSamples);
+
+                CurveSubmissionDocument document = BuildSanitizedDocument(
+                    openDevices,
+                    nvmlIndices,
+                    options,
+                    curvePoints,
+                    stability,
+                    profile);
+
+                string? savedPath = null;
+                if (!string.IsNullOrWhiteSpace(outputJsonPath))
+                {
+                    savedPath = Path.GetFullPath(outputJsonPath);
+                    string? parent = Path.GetDirectoryName(savedPath);
+                    if (!string.IsNullOrEmpty(parent))
+                    {
+                        Directory.CreateDirectory(parent);
+                    }
+
+                    string tmpPath = savedPath + ".tmp";
+                    await File.WriteAllTextAsync(tmpPath, document.ToJson(), CancellationToken.None).ConfigureAwait(false);
+                    File.Move(tmpPath, savedPath, overwrite: true);
+                }
+
+                progress?.Report(new CurveBenchmarkProgress(
+                    CurveBenchmarkPhase.Completed, TotalProgressSteps, TotalProgressSteps, 1.0,
+                    $"Completed: {stability.MeanGhps:F3} GH/s steady (CV {stability.CvPercent:F2}%), {stability.MeanMhpw:F1} MH/W",
+                    stability.MeanGhps,
+                    stability.MeanPowerW,
+                    stability.TempEndC));
+
+                return new CurveBenchmarkRunResult(document, profile, savedPath);
+            }
+            catch (OperationCanceledException) when (Volatile.Read(ref abortReport) is { } r)
+            {
+                throw new GpuContentionAbortedException(r, occurredDuringRun: true);
+            }
+            finally
+            {
+                try { runCts.Cancel(); } catch { }
+                try { await guardTask.ConfigureAwait(false); } catch { }
+            }
+        }
+        finally
+        {
+            foreach (WorkerState w in workers)
+            {
+                w.Dispose();
+            }
+
+            foreach (IGpuSearchDevice d in openDevices)
+            {
+                d.Dispose();
+            }
+        }
+    }
+
+    private async Task RunCooldownAsync(
+        IReadOnlyList<GpuDeviceInfo> targetDevices,
+        int[] nvmlIndices,
+        CurveBenchmarkOptions options,
+        IProgress<CurveBenchmarkProgress>? progress,
+        CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed.TotalSeconds < options.CooldownMaxSeconds)
+        {
+            ct.ThrowIfCancellationRequested();
+            AggregatedTick tick = SampleOnce(targetDevices, nvmlIndices);
+            if (tick.TempC is null || tick.TempC.Value <= options.CooldownTargetTempC)
+            {
+                break;
+            }
+
+            progress?.Report(new CurveBenchmarkProgress(
+                CurveBenchmarkPhase.Cooldown, 0, TotalProgressSteps, 0.03,
+                $"Cooling GPU to <= {options.CooldownTargetTempC:F0} C (current {tick.TempC.Value:F0} C)...",
+                LatestPowerW: tick.PowerWatts,
+                LatestTempC: tick.TempC));
+
+            await Task.Delay(1000, ct).ConfigureAwait(false);
+            GpuContentionReport check = _contention.SampleDuringRun(targetDevices, options.IgnoredContentionPids);
+            if (check.IsContended)
+            {
+                throw new GpuContentionAbortedException(check, occurredDuringRun: false);
+            }
+        }
+    }
+
+    private async Task<CurveStabilitySummary> RunStabilityPhaseAsync(
+        IReadOnlyList<WorkerState> workers,
+        IReadOnlyList<GpuDeviceInfo> targetDevices,
+        int[] nvmlIndices,
+        CurveBenchmarkOptions options,
+        IProgress<CurveBenchmarkProgress>? progress,
+        CancellationToken ct)
+    {
+        int durationSec = Math.Max(5, options.StabilitySeconds);
+        long[] liveCounters = new long[workers.Count];
+        using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        Task[] tasks = new Task[workers.Count];
+        for (int i = 0; i < workers.Count; i++)
+        {
+            int idx = i;
+            tasks[idx] = Task.Run(() =>
+            {
+                RunFullSpeedContinuous(workers[idx], options.Pattern, liveCounters, idx, phaseCts.Token);
+            }, CancellationToken.None);
+        }
+
+        var secGhps = new List<double>(durationSec);
+        var secPower = new List<double>(durationSec);
+        var secTemps = new List<double>(durationSec);
+        int thermalThrottleSamples = 0;
+        int powerCapSamples = 0;
+
+        try
+        {
+            // Short 1s ramp-in so stability starts cleanly at FullSpeed
+            await Task.Delay(1000, phaseCts.Token).ConfigureAwait(false);
+            long prevTotal = SumInterlocked(liveCounters);
+            long prevStamp = Stopwatch.GetTimestamp();
+
+            for (int sec = 1; sec <= durationSec; sec++)
+            {
+                await Task.Delay(1000, phaseCts.Token).ConfigureAwait(false);
+                long nowStamp = Stopwatch.GetTimestamp();
+                long curTotal = SumInterlocked(liveCounters);
+                double dt = Math.Max(0.001, Stopwatch.GetElapsedTime(prevStamp, nowStamp).TotalSeconds);
+                double ghps = Math.Max(0.0, (curTotal - prevTotal) / dt / 1e9);
+                prevTotal = curTotal;
+                prevStamp = nowStamp;
+
+                AggregatedTick tick = SampleOnce(targetDevices, nvmlIndices);
+                secGhps.Add(ghps);
+                if (tick.PowerWatts > 0.0) secPower.Add(tick.PowerWatts);
+                if (tick.TempC is { } tc) secTemps.Add(tc);
+                if (tick.IsThermalThrottled) thermalThrottleSamples++;
+                if (tick.IsPowerCapped) powerCapSamples++;
+
+                progress?.Report(new CurveBenchmarkProgress(
+                    CurveBenchmarkPhase.Stability60s,
+                    22,
+                    TotalProgressSteps,
+                    0.74 + (sec / (double)durationSec) * 0.24,
+                    $"60s stability ({sec}/{durationSec}s): {ghps:F3} GH/s @ {tick.PowerWatts:F1} W",
+                    ghps,
+                    tick.PowerWatts,
+                    tick.TempC));
+            }
+        }
+        finally
+        {
+            try { phaseCts.Cancel(); } catch { }
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+        }
+
+        double meanGhps = secGhps.Count > 0 ? secGhps.Average() : 0.0;
+        double medianGhps = Median(secGhps);
+        double minGhps = secGhps.Count > 0 ? secGhps.Min() : 0.0;
+        double maxGhps = secGhps.Count > 0 ? secGhps.Max() : 0.0;
+        double stdDev = StdDev(secGhps, meanGhps);
+        double cvPercent = meanGhps > 0.0 ? (stdDev / meanGhps) * 100.0 : 0.0;
+        double meanPowerW = secPower.Count > 0 ? secPower.Average() : 0.0;
+        double meanMhpw = meanPowerW > 0.0 ? (meanGhps * 1000.0) / meanPowerW : 0.0;
+
+        int? tempStart = secTemps.Count > 0 ? (int)Math.Round(secTemps[0], MidpointRounding.AwayFromZero) : null;
+        int? tempEnd = secTemps.Count > 0 ? (int)Math.Round(secTemps[^1], MidpointRounding.AwayFromZero) : null;
+        int? tempMax = secTemps.Count > 0 ? (int)Math.Round(secTemps.Max(), MidpointRounding.AwayFromZero) : null;
+
+        return new CurveStabilitySummary(
+            DurationSeconds: durationSec,
+            MeanGhps: Math.Round(meanGhps, 3),
+            MedianGhps: Math.Round(medianGhps, 3),
+            MinGhps: Math.Round(minGhps, 3),
+            MaxGhps: Math.Round(maxGhps, 3),
+            CvPercent: Math.Round(cvPercent, 2),
+            MeanPowerW: Math.Round(meanPowerW, 2),
+            MeanMhpw: Math.Round(meanMhpw, 2),
+            TempStartC: tempStart,
+            TempEndC: tempEnd,
+            TempMaxC: tempMax,
+            ThermalThrottleSamples: thermalThrottleSamples,
+            PowerCapSamples: powerCapSamples);
+    }
+
+    private CurveSubmissionDocument BuildSanitizedDocument(
+        IReadOnlyList<IGpuSearchDevice> openDevices,
+        int[] nvmlIndices,
+        CurveBenchmarkOptions options,
+        IReadOnlyList<CurveDataPoint> curvePoints,
+        CurveStabilitySummary stability,
+        EfficiencyProfile profile)
+    {
+        GpuDeviceInfo primary = openDevices[0].Info;
+        string normalizedModel = CurveSubmissionDocument.NormalizeGpuModelName(primary.Name);
+        string slug = CurveSubmissionDocument.BuildGpuSlug(normalizedModel);
+        string vendor = CurveSubmissionDocument.InferVendorName(primary.VendorId, normalizedModel);
+
+        long totalVramMiB = 0;
+        foreach (IGpuSearchDevice d in openDevices)
+        {
+            totalVramMiB += (long)(d.Info.DedicatedVideoMemoryBytes / (1024UL * 1024UL));
+        }
+
+        double totalEnforcedW = 0.0;
+        double totalDefaultW = 0.0;
+        for (int i = 0; i < nvmlIndices.Length; i++)
+        {
+            if (nvmlIndices[i] >= 0 && _nvml.Sample(nvmlIndices[i]) is { } snap)
+            {
+                totalEnforcedW += snap.PowerLimitWatts;
+                totalDefaultW += snap.DefaultLimitWatts;
+            }
+            else
+            {
+                GpuSensorSample s = _sensor.Sample(openDevices[i].Info);
+                if (s.PowerLimitWatts > 0.0)
+                {
+                    totalEnforcedW += s.PowerLimitWatts;
+                }
+            }
+        }
+
+        string powerCapBucket = CurveSubmissionDocument.DerivePowerCapBucket(totalEnforcedW, totalDefaultW);
+        var gpuMeta = new CurveGpuMetadata(
+            Model: normalizedModel,
+            Slug: slug,
+            Vendor: vendor,
+            Count: openDevices.Count,
+            Backend: primary.BackendName,
+            KernelVersion: openDevices[0].KernelVersion,
+            DriverVersion: primary.DriverVersion,
+            VramMiB: totalVramMiB,
+            PowerLimitEnforcedW: Math.Round(totalEnforcedW, 1),
+            PowerLimitDefaultW: Math.Round(totalDefaultW, 1),
+            PowerCapBucket: powerCapBucket);
+
+        CurveDataPoint fullPoint = curvePoints.FirstOrDefault(p => p.TargetPct == 100) ?? curvePoints[^1];
+        var tiers = new CurveRecommendedTiers(
+            IsHighIdlePowerFloor: profile.IsHighIdlePowerFloor,
+            Eco: ToTierPoint(profile.Eco),
+            Balanced: ToTierPoint(profile.Balanced),
+            Efficiency: ToTierPoint(profile.Efficiency),
+            Max: new CurveTierSummaryPoint(
+                1.0,
+                Math.Round(fullPoint.ActualGhps, 3),
+                Math.Round(fullPoint.PowerMedianW, 2),
+                Math.Round(fullPoint.Mhpw, 2),
+                "full-speed"));
+
+        // Round UTC timestamp to minute granularity for extra privacy sanitization
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        string sanitizedTime = new DateTimeOffset(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, nowUtc.Minute, 0, TimeSpan.Zero)
+            .ToString("yyyy-MM-ddTHH:mm:00Z", CultureInfo.InvariantCulture);
+
+        var draft = new CurveSubmissionDocument(
+            SchemaVersion: CurveSubmissionDocument.CurrentSchemaVersion,
+            AppVersion: Core.AppVersion.Current,
+            MeasuredAtUtc: sanitizedTime,
+            Environment: CurveSubmissionDocument.CaptureSanitizedEnvironment(),
+            Gpu: gpuMeta,
+            Workload: new CurveWorkloadInfo(
+                PatternMask: options.Pattern.CanonicalMask,
+                Sliding: options.Pattern.MatchAnywhereInKeyId,
+                SettleSeconds: options.SettleSeconds,
+                MeasureSeconds: options.MeasureSeconds,
+                StabilitySeconds: options.StabilitySeconds),
+            ContentionAudit: new CurveContentionAudit(
+                PreflightClean: true,
+                MidrunClean: true,
+                UiIsolated: options.UiIsolated),
+            Curve: curvePoints,
+            Stability60s: stability,
+            RecommendedTiers: tiers,
+            ContentSha256: string.Empty);
+
+        return draft with { ContentSha256 = CurveSubmissionDocument.ComputeContentSha256(draft) };
+    }
+
+    private static CurveTierSummaryPoint ToTierPoint(TierOperatingPoint pt)
+    {
+        double ghps = pt.MeasuredHps / 1e9;
+        double mhpw = pt.EstimatedWatts > 0.0 ? (ghps * 1000.0) / pt.EstimatedWatts : 0.0;
+        return new CurveTierSummaryPoint(
+            Math.Round(pt.RateFraction, 3),
+            Math.Round(ghps, 3),
+            Math.Round(pt.EstimatedWatts, 2),
+            Math.Round(mhpw, 2),
+            pt.SelectionMode);
+    }
+
+    private async Task<List<AggregatedTick>> CollectTelemetryWindowAsync(
+        IReadOnlyList<GpuDeviceInfo> devices,
+        int[] nvmlIndices,
+        TimeSpan duration,
+        CancellationToken ct)
+    {
+        var list = new List<AggregatedTick>(64);
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed < duration)
+        {
+            ct.ThrowIfCancellationRequested();
+            list.Add(SampleOnce(devices, nvmlIndices));
+            await Task.Delay(100, ct).ConfigureAwait(false);
+        }
+
+        return list;
+    }
+
+    private AggregatedTick SampleOnce(IReadOnlyList<GpuDeviceInfo> devices, int[] nvmlIndices)
+    {
+        double totalWatts = 0.0;
+        double utilSum = 0.0;
+        int utilCount = 0;
+        double grClockSum = 0.0;
+        int grClockCount = 0;
+        double memClockSum = 0.0;
+        int memClockCount = 0;
+        double maxTemp = 0.0;
+        bool hasTemp = false;
+        uint minPState = 99;
+        ulong unionThrottle = 0;
+        bool thermalThrottled = false;
+        bool powerCapped = false;
+
+        for (int i = 0; i < devices.Count; i++)
+        {
+            NvmlRichSnapshot? nv = nvmlIndices[i] >= 0 ? _nvml.Sample(nvmlIndices[i]) : null;
+            GpuSensorSample s = _sensor.Sample(devices[i]);
+
+            if (nv is { } snap)
+            {
+                if (snap.PowerWatts > 0.0) totalWatts += snap.PowerWatts;
+                else if (s.HasPowerWatts) totalWatts += s.PowerWatts;
+
+                utilSum += snap.GpuUtilPct;
+                utilCount++;
+                if (snap.GrClockMhz > 0) { grClockSum += snap.GrClockMhz; grClockCount++; }
+                if (snap.MemClockMhz > 0) { memClockSum += snap.MemClockMhz; memClockCount++; }
+                if (snap.TempC > 0) { hasTemp = true; maxTemp = Math.Max(maxTemp, snap.TempC); }
+                if (snap.PState < minPState) minPState = snap.PState;
+                unionThrottle |= snap.ThrottleMask;
+                if ((snap.ThrottleMask & (0x20UL | 0x40UL)) != 0) thermalThrottled = true;
+                if ((snap.ThrottleMask & 0x4UL) != 0) powerCapped = true;
+            }
+            else
+            {
+                if (s.HasPowerWatts) totalWatts += s.PowerWatts;
+                if (s.HasGpuUtil) { utilSum += s.TotalGpuUtil; utilCount++; }
+                if (s.HasTemperature) { hasTemp = true; maxTemp = Math.Max(maxTemp, s.TemperatureCelsius); }
+                if (s.IsThermalThrottled) thermalThrottled = true;
+                if (s.IsPowerCapped) powerCapped = true;
+            }
+        }
+
+        return new AggregatedTick(
+            PowerWatts: totalWatts,
+            GpuUtilPct: utilCount > 0 ? utilSum / utilCount : 0.0,
+            GrClockMhz: grClockCount > 0 ? grClockSum / grClockCount : null,
+            MemClockMhz: memClockCount > 0 ? memClockSum / memClockCount : null,
+            TempC: hasTemp ? maxTemp : null,
+            PState: minPState <= 15 ? minPState : null,
+            ThrottleMask: unionThrottle,
+            IsThermalThrottled: thermalThrottled,
+            IsPowerCapped: powerCapped);
+    }
+
+    private static CurveDataPoint BuildCurvePoint(int targetPct, double actualGhps, IReadOnlyList<AggregatedTick> ticks)
+    {
+        List<double> watts = ticks.Where(t => t.PowerWatts > 0.0).Select(t => t.PowerWatts).ToList();
+        List<double> utils = ticks.Select(t => t.GpuUtilPct).ToList();
+        List<double> grClocks = ticks.Where(t => t.GrClockMhz.HasValue).Select(t => t.GrClockMhz!.Value).ToList();
+        List<double> memClocks = ticks.Where(t => t.MemClockMhz.HasValue).Select(t => t.MemClockMhz!.Value).ToList();
+        List<double> temps = ticks.Where(t => t.TempC.HasValue).Select(t => t.TempC!.Value).ToList();
+
+        double powerMed = Median(watts);
+        double powerMin = watts.Count > 0 ? watts.Min() : 0.0;
+        double powerMax = watts.Count > 0 ? watts.Max() : 0.0;
+        double mhpw = powerMed > 0.0 ? (actualGhps * 1000.0) / powerMed : 0.0;
+        double utilMed = Median(utils);
+
+        int? grMed = grClocks.Count > 0 ? (int)Math.Round(Median(grClocks), MidpointRounding.AwayFromZero) : null;
+        int? memMed = memClocks.Count > 0 ? (int)Math.Round(Median(memClocks), MidpointRounding.AwayFromZero) : null;
+        int? tempMed = temps.Count > 0 ? (int)Math.Round(Median(temps), MidpointRounding.AwayFromZero) : null;
+
+        string? pstate = ticks
+            .Where(t => t.PState.HasValue)
+            .GroupBy(t => t.PState!.Value)
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"P{g.Key}")
+            .FirstOrDefault();
+
+        ulong modeMask = ticks
+            .GroupBy(t => t.ThrottleMask)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefault();
+        string? throttle = grMed.HasValue || pstate is not null
+            ? NvmlRichProbe.FormatThrottleFlags(modeMask)
+            : null;
+
+        return new CurveDataPoint(
+            TargetPct: targetPct,
+            ActualGhps: Math.Round(actualGhps, 3),
+            PowerMedianW: Math.Round(powerMed, 2),
+            PowerMinW: Math.Round(powerMin, 2),
+            PowerMaxW: Math.Round(powerMax, 2),
+            Mhpw: Math.Round(mhpw, 2),
+            GpuUtilPct: Math.Round(utilMed, 1),
+            GrClockMhz: grMed,
+            MemClockMhz: memMed,
+            TempC: tempMed,
+            PState: pstate,
+            ThrottleFlags: throttle);
+    }
+
+    private static void RunWorkerStep(
+        WorkerState w,
+        KeyIdPattern pattern,
+        RateDirective directive,
+        int settleSec,
+        int measureSec,
+        CancellationToken ct,
+        out long measuredCandidates)
+    {
+        measuredCandidates = 0;
+        long startTs = Stopwatch.GetTimestamp();
+        double totalWindowSec = settleSec + measureSec;
+        double readyTimeSec = startTs / (double)Stopwatch.Frequency;
+        bool inMeasure = false;
+
+        while (!ct.IsCancellationRequested)
+        {
+            double elapsed = Stopwatch.GetElapsedTime(startTs).TotalSeconds;
+            if (!inMeasure && elapsed >= settleSec)
+            {
+                inMeasure = true;
+                measuredCandidates = 0;
+            }
+
+            if (elapsed >= totalWindowSec)
+            {
+                break;
+            }
+
+            double nowSec = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+            if (directive.Mode == RateMode.Capped && nowSec < readyTimeSec)
+            {
+                int sleepMs = (int)Math.Clamp((readyTimeSec - nowSec) * 1000.0, 1.0, 20.0);
+                Thread.Sleep(sleepMs);
+                continue;
+            }
+
+            if (w.Cursor >= w.End)
+            {
+                w.RotateKeys();
+            }
+
+            uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, directive, w.End - w.Cursor);
+            long before = Stopwatch.GetTimestamp();
+            SearchBatchResult res = w.Device.ScanBatch(w.PubKeys, w.Cursor, stamps, pattern, capacity: 1, resultMode: SearchResultMode.FindOne);
+            double wallMs = res.DispatchWallMilliseconds ?? Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+            if (!res.HashRangeFullyProcessed || !res.ResultsComplete)
+            {
+                throw new InvalidOperationException($"GPU returned incomplete batch on {w.Device.Info.Name}.");
+            }
+
+            uint completedStamps = (uint)Math.Clamp(res.UniqueCandidatesCompleted / Math.Max(1, w.Device.KeysPerBatch), 0, stamps);
+            w.Sizer.Observe(Math.Max(1u, completedStamps), wallMs);
+
+            long cands = res.UniqueCandidatesCompleted;
+            if (inMeasure)
+            {
+                measuredCandidates += cands;
+            }
+
+            AdvanceOrRotate(w, stamps, pattern, res);
+
+            if (directive.Mode == RateMode.Capped)
+            {
+                double afterSec = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+                readyTimeSec = Math.Max(afterSec, readyTimeSec + (cands / (double)directive.TargetHashesPerSecond));
+            }
+        }
+    }
+
+    private static void RunFullSpeedContinuous(
+        WorkerState w,
+        KeyIdPattern pattern,
+        long[] counters,
+        int index,
+        CancellationToken ct)
+    {
+        var fullDirective = new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel);
+        while (!ct.IsCancellationRequested)
+        {
+            if (w.Cursor >= w.End)
+            {
+                w.RotateKeys();
+            }
+
+            uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, fullDirective, w.End - w.Cursor);
+            long before = Stopwatch.GetTimestamp();
+            SearchBatchResult res = w.Device.ScanBatch(w.PubKeys, w.Cursor, stamps, pattern, capacity: 1, resultMode: SearchResultMode.FindOne);
+            double wallMs = res.DispatchWallMilliseconds ?? Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+            if (!res.HashRangeFullyProcessed || !res.ResultsComplete)
+            {
+                throw new InvalidOperationException($"GPU returned incomplete batch on {w.Device.Info.Name}.");
+            }
+
+            uint completedStamps = (uint)Math.Clamp(res.UniqueCandidatesCompleted / Math.Max(1, w.Device.KeysPerBatch), 0, stamps);
+            w.Sizer.Observe(Math.Max(1u, completedStamps), wallMs);
+            Interlocked.Add(ref counters[index], res.UniqueCandidatesCompleted);
+
+            AdvanceOrRotate(w, stamps, pattern, res);
+        }
+    }
+
+    private static void AdvanceOrRotate(WorkerState w, uint stamps, KeyIdPattern pattern, SearchBatchResult res)
+    {
+        for (int lane = 0; lane < w.Keys.Length && lane < res.Hits.Length; lane++)
+        {
+            if (res.Hits[lane].Count == 0)
+            {
+                continue;
+            }
+
+            uint ts = res.Hits[lane][0];
+            ulong kid = OpenPgpV4Packet.ComputeKeyIdUInt64(w.Keys[lane].PublicKey, ts);
+            if (!pattern.Matches(kid))
+            {
+                throw new InvalidOperationException("GPU hit verification failed CPU SHA-1 oracle.");
+            }
+
+            w.RotateKeys();
+            return;
+        }
+
+        ulong next = (ulong)w.Cursor + stamps;
+        if (next >= w.End) w.RotateKeys();
+        else w.Cursor = (uint)next;
+    }
+
+    private static long SumInterlocked(long[] arr)
+    {
+        long sum = 0;
+        for (int i = 0; i < arr.Length; i++)
+        {
+            sum += Interlocked.Read(ref arr[i]);
+        }
+
+        return sum;
+    }
+
+    private static double Median(IReadOnlyList<double> values)
+    {
+        if (values.Count == 0) return 0.0;
+        double[] copy = values.ToArray();
+        Array.Sort(copy);
+        int mid = copy.Length / 2;
+        return copy.Length % 2 == 1 ? copy[mid] : 0.5 * (copy[mid - 1] + copy[mid]);
+    }
+
+    private static double StdDev(IReadOnlyList<double> values, double mean)
+    {
+        if (values.Count <= 1) return 0.0;
+        double sumSq = 0.0;
+        foreach (double v in values)
+        {
+            double d = v - mean;
+            sumSq += d * d;
+        }
+
+        return Math.Sqrt(sumSq / values.Count);
+    }
+
+    public void Dispose()
+    {
+        if (_ownsContention) _contention.Dispose();
+        if (_ownsNvml) _nvml.Dispose();
+        if (_ownsSensor) _sensor.Dispose();
+    }
+
+    private readonly record struct AggregatedTick(
+        double PowerWatts,
+        double GpuUtilPct,
+        double? GrClockMhz,
+        double? MemClockMhz,
+        double? TempC,
+        uint? PState,
+        ulong ThrottleMask,
+        bool IsThermalThrottled,
+        bool IsPowerCapped);
+
+    private sealed class WorkerState : IDisposable
+    {
+        public IGpuSearchDevice Device { get; }
+        public AdaptiveBatchSizer Sizer { get; }
+        public Ed25519KeyPair[] Keys { get; private set; } = Array.Empty<Ed25519KeyPair>();
+        public byte[][] PubKeys { get; private set; } = Array.Empty<byte[]>();
+        public uint Cursor { get; set; }
+        public uint End { get; private set; }
+
+        public WorkerState(IGpuSearchDevice device, KeyIdPattern pattern)
+        {
+            Device = device;
+            Sizer = AdaptiveBatchSizer.ForPattern(device.MaxCandidatesPerBatch, device.KeysPerBatch, pattern.HitProbabilityPerCandidate);
+            RotateKeys();
+        }
+
+        public void RotateKeys()
+        {
+            foreach (Ed25519KeyPair k in Keys)
+            {
+                CryptographicOperations.ZeroMemory(k.PrivateSeed);
+            }
+
+            int n = Math.Max(1, Device.KeysPerBatch);
+            Keys = new Ed25519KeyPair[n];
+            PubKeys = new byte[n][];
+            for (int i = 0; i < n; i++)
+            {
+                Keys[i] = Ed25519KeyGenerator.Generate();
+                PubKeys[i] = Keys[i].PublicKey;
+            }
+
+            uint now = (uint)Math.Max(1_000_000_000L, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            Cursor = now > 86_400_000u ? now - 86_400_000u : 1u;
+            End = now;
+        }
+
+        public void Dispose()
+        {
+            foreach (Ed25519KeyPair k in Keys)
+            {
+                CryptographicOperations.ZeroMemory(k.PrivateSeed);
+            }
+        }
+    }
+}

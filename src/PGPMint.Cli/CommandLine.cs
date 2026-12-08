@@ -21,7 +21,7 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
             "devices" => ["json", "backend"],
             "verify" => ["backend", "device", "workgroup"],
             "benchmark" => ["backend", "device", "workgroup", "seconds", "rounds", "pattern", "anywhere", "structure", "mode", "timestamps"],
-            "curve" => ["backend", "device", "workgroup", "pattern", "anywhere", "structure", "settle-seconds", "measure-seconds", "out-csv", "out-json", "data-dir", "password-stdin"],
+            "curve" => ["backend", "device", "workgroup", "pattern", "anywhere", "structure", "settle-seconds", "measure-seconds", "stability-seconds", "cooldown-seconds", "cooldown-temp", "no-cooldown", "out", "out-csv", "out-json", "upload", "no-upload", "data-dir", "password-stdin"],
             "diag" => ["backend", "device", "workgroup", "pattern", "anywhere", "structure", "ladder", "use-desktop-config", "cooldown-seconds", "cooldown-temp", "no-cooldown", "calibration-seconds", "run-seconds", "ab-seconds", "skip-ab", "out-dir"],
             "search" => ["backend", "device", "pattern", "anywhere", "structure", "ladder", "data-dir", "seconds", "password-stdin", "tier", "max-temp", "keep-running", "status-interval", "json", "on-hit-exec", "since", "until"],
             "export" => ["key", "name", "email", "output", "data-dir", "password-stdin", "no-encrypt-subkey", "expires"],
@@ -36,7 +36,7 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
             string name = args[i][2..];
             if (!allowed.Contains(name)) throw new ArgumentException($"Unsupported option --{name}.");
             string value = "true";
-            if (name is not ("json" or "password-stdin" or "keep-running" or "progress-only" or "windows-dpapi" or "no-encrypt-subkey" or "anywhere" or "ladder" or "use-desktop-config" or "no-cooldown" or "skip-ab"))
+            if (name is not ("json" or "password-stdin" or "keep-running" or "progress-only" or "windows-dpapi" or "no-encrypt-subkey" or "anywhere" or "ladder" or "use-desktop-config" or "no-cooldown" or "skip-ab" or "no-upload"))
             {
                 if (++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal))
                     throw new ArgumentException($"Missing value for --{name}.");
@@ -51,7 +51,7 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
                 throw new ArgumentException($"Duplicate option --{name}.");
             }
         }
-        foreach (string name in new[] { "seconds", "rounds", "timestamps", "workgroup", "status-interval", "settle-seconds", "measure-seconds", "cooldown-seconds", "calibration-seconds", "run-seconds", "ab-seconds" })
+        foreach (string name in new[] { "seconds", "rounds", "timestamps", "workgroup", "status-interval", "settle-seconds", "measure-seconds", "stability-seconds", "cooldown-seconds", "calibration-seconds", "run-seconds", "ab-seconds" })
             if (options.TryGetValue(name, out string? value) &&
                 (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) || number <= 0))
                 throw new ArgumentException($"--{name} requires a positive integer.");
@@ -88,6 +88,10 @@ internal sealed record CommandLine(string Command, IReadOnlyDictionary<string, s
             throw new ArgumentException("Backend must be auto, vulkan, opencl or metal.");
         if (options.TryGetValue("workgroup", out string? group) && group is not ("64" or "128" or "256"))
             throw new ArgumentException("Workgroup must be 64, 128 or 256.");
+        if (options.TryGetValue("upload", out string? uploadMode) && uploadMode is not ("github" or "anonymous"))
+            throw new ArgumentException("--upload must be github or anonymous.");
+        if (options.ContainsKey("upload") && options.ContainsKey("no-upload"))
+            throw new ArgumentException("--upload cannot be combined with --no-upload.");
         if (options.TryGetValue("mode", out string? mode) && mode is not ("find-one" or "enumerate-all"))
             throw new ArgumentException("Mode must be find-one or enumerate-all.");
         if (options.TryGetValue("structure", out string? structure) && ParseStructureMode(structure) is null)

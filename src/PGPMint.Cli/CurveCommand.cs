@@ -1,413 +1,331 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using PGPMint.Core.Crypto;
 using PGPMint.Core.Search;
-using PGPMint.Core.Storage;
+using PGPMint.Core.Submission;
 
 namespace PGPMint.Cli;
 
 internal static class CurveCommand
 {
-    private sealed record DeviceSensorSample(double PowerWatts, double GpuUtilPercent, double TempC, bool HasTemp, bool IsThermalThrottled);
-
     internal static async Task<int> RunAsync(IGpuBackend backend, IReadOnlyList<GpuDeviceInfo> infos, CommandLine options)
     {
-        KeyIdPattern pattern = options.ParsePattern("1145141919810114");
+        IReadOnlyList<GpuDeviceInfo> selected = SelectTargetDevices(
+            infos,
+            explicitDeviceOption: options.Get("device"),
+            isInteractive: !Console.IsInputRedirected,
+            input: Console.In,
+            output: Console.Out);
+
+        KeyIdPattern pattern = options.ParsePattern(CurveSubmissionDocument.CanonicalPatternMask);
+        bool isStandardWorkload = !pattern.MatchAnywhereInKeyId &&
+            string.Equals(pattern.CanonicalMask, CurveSubmissionDocument.CanonicalPatternMask, StringComparison.Ordinal);
+
         int settleSec = options.Number("settle-seconds", 3);
         int measureSec = options.Number("measure-seconds", 5);
+        int stabilitySec = options.Number("stability-seconds", 60);
+        int cooldownSec = options.Has("no-cooldown") ? 0 : options.Number("cooldown-seconds", 30);
+        int cooldownTempC = options.Number("cooldown-temp", 55);
+        string? explicitOut = options.Get("out") ?? options.Get("out-json");
         string? outCsv = options.Get("out-csv");
-        string? outJson = options.Get("out-json");
-        bool useVault = options.Has("data-dir");
 
-        (backend as IWorkloadGpuBackend)?.SetWorkload(pattern);
-
-        VaultSession? lease = null;
-        PasswordSeedProtector? protector = null;
-        AppStateStore? stateStore = null;
-        VaultStore? vaultStore = null;
-
-        if (useVault)
+        using var cts = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancelHandler = (_, e) =>
         {
-            string dataDir = Program.DataDirectory(options);
-            lease = new VaultSession(dataDir);
-            protector = Program.OpenVaultProtector(lease, options);
-            stateStore = new AppStateStore(dataDir);
-            vaultStore = new VaultStore(dataDir, protector);
-        }
+            e.Cancel = true;
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        };
+        Console.CancelKeyPress += cancelHandler;
 
-        using IGpuTelemetrySensor sensor = MultiGpuCoordinator.CreateDefaultTelemetrySensor();
-        var openDevices = new List<IGpuSearchDevice>(infos.Count);
         try
         {
-            foreach (GpuDeviceInfo info in infos)
+            string gpuSummary = selected.Count == 1
+                ? $"{selected[0].Name} ({selected[0].BackendName})"
+                : $"{selected.Count} GPUs combined ({selected[0].Name}, {selected[0].BackendName})";
+
+            Console.WriteLine($"PGPMint Efficiency Curve Benchmark");
+            Console.WriteLine($"  Target GPU : {gpuSummary}");
+            Console.WriteLine($"  Workload   : {pattern.CanonicalMask} (sliding={pattern.MatchAnywhereInKeyId})");
+            Console.WriteLine($"  Phases     : Pre-flight contention check + Cooldown -> 21-point curve (0%, 100%..5%) -> {stabilitySec}s full-load stability");
+            Console.WriteLine($"  Notice     : Estimated duration ~4 minutes. Do not interact with the PC or run other GPU apps during measurement.");
+            Console.WriteLine();
+
+            var runOptions = new CurveBenchmarkOptions
             {
-                openDevices.Add(backend.CreateDevice(info));
-            }
+                Pattern = pattern,
+                CooldownMaxSeconds = cooldownSec,
+                CooldownTargetTempC = cooldownTempC,
+                SettleSeconds = settleSec,
+                MeasureSeconds = measureSec,
+                StabilitySeconds = stabilitySec,
+                UiIsolated = true
+            };
 
-            Console.WriteLine($"Curve sweep: devices={openDevices.Count}; pattern={pattern.CanonicalMask}; settle={settleSec}s; measure={measureSec}s; zero-waste={useVault}");
-
-            var rows = new List<CliCurveRow>(21);
-
-            // 0% idle baseline
-            await Task.Delay(TimeSpan.FromSeconds(settleSec));
-            var idleSamples = await SampleAggregateAsync(sensor, openDevices, TimeSpan.FromSeconds(measureSec));
-            rows.Add(BuildRow(0, 0.0, 0L, idleSamples));
-            Console.WriteLine($"    0% | 0.000 GH/s | {rows[^1].PowerMedianWatts,6:F2} W |       - | temp={(rows[^1].TempMaxCelsius?.ToString("F0", CultureInfo.InvariantCulture) ?? "-")}C");
-
-            // Anchor full speed first for sub-100% duty-cycle pacing
-            var workers = new CurveWorkerState[openDevices.Count];
-            for (int i = 0; i < openDevices.Count; i++)
+            string? lastLoggedStatus = null;
+            var progress = new Progress<CurveBenchmarkProgress>(p =>
             {
-                workers[i] = new CurveWorkerState(openDevices[i]);
-            }
-
-            try
-            {
-                double fullSpeedBaselineHps = 0.0;
-                var curveSamples = new List<EfficiencyCurveSample>(20);
-                double fullLoadWatts = 0.0;
-                double fullLoadUtil = 0.0;
-
-                for (int pct = 100; pct >= 5; pct -= 5)
+                if (string.Equals(lastLoggedStatus, p.StatusMessage, StringComparison.Ordinal))
                 {
-                    double frac = pct / 100.0;
-                    bool isFull = pct == 100;
-                    long stepTargetTotalHps = !isFull && fullSpeedBaselineHps > 0.0
-                        ? Math.Max(1L, (long)Math.Round(fullSpeedBaselineHps * frac, MidpointRounding.AwayFromZero))
-                        : RateControl.FullSpeedSentinel;
-
-                    var aggSamples = new List<DeviceSensorSample>(64);
-                    long[] perDevCands = new long[workers.Length];
-                    long stepTotalCands = 0;
-                    using var stepCts = new CancellationTokenSource();
-
-                    Task[] tasks = new Task[workers.Length];
-                    long stepStart = Stopwatch.GetTimestamp();
-                    for (int i = 0; i < workers.Length; i++)
-                    {
-                        int idx = i;
-                        long perWorkerTarget = isFull
-                            ? RateControl.FullSpeedSentinel
-                            : Math.Max(1L, (long)Math.Round(stepTargetTotalHps / (double)workers.Length, MidpointRounding.AwayFromZero));
-                        RateDirective dir = isFull
-                            ? new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel)
-                            : new RateDirective(RateMode.Capped, perWorkerTarget);
-
-                        tasks[idx] = Task.Run(() =>
-                        {
-                            long total, measured;
-                            RunWorkerStep(workers[idx], pattern, dir, settleSec, measureSec, vaultStore, stepCts.Token, out total, out measured);
-                            perDevCands[idx] = measured;
-                            Interlocked.Add(ref stepTotalCands, total);
-                        }, CancellationToken.None);
-                    }
-
-                    // Poll NVML/D3D telemetry during the measurement window [settleSec .. settleSec+measureSec]
-                    await Task.Delay(TimeSpan.FromSeconds(settleSec));
-                    long measureWallStartTs = Stopwatch.GetTimestamp();
-                    var pollWatch = Stopwatch.StartNew();
-                    while (pollWatch.Elapsed.TotalSeconds < measureSec)
-                    {
-                        aggSamples.Add(SampleOnce(sensor, openDevices));
-                        await Task.Delay(100);
-                    }
-
-                    await Task.WhenAll(tasks);
-                    double elapsedMeasureSec = Math.Max(0.001, Stopwatch.GetElapsedTime(measureWallStartTs).TotalSeconds);
-                    double actualHps = perDevCands.Sum() / elapsedMeasureSec;
-                    long totalForStep = Interlocked.Read(ref stepTotalCands);
-
-                    if (useVault && stateStore is not null && totalForStep > 0)
-                    {
-                        stateStore.Update(s =>
-                        {
-                            s.LastPatternMask = pattern.CanonicalMask;
-                            s.TotalCheckedCandidates += (ulong)totalForStep;
-                        });
-                    }
-
-                    CliCurveRow row = BuildRow(pct, actualHps / 1e9, totalForStep, aggSamples);
-                    rows.Add(row);
-
-                    if (isFull)
-                    {
-                        fullSpeedBaselineHps = actualHps;
-                        fullLoadWatts = row.PowerMedianWatts;
-                        fullLoadUtil = row.GpuUtilMedianPercent;
-                    }
-                    else if (frac <= EfficiencyCurveSelector.RampStartFraction + 0.031)
-                    {
-                        curveSamples.Add(new EfficiencyCurveSample(frac, actualHps, row.PowerMedianWatts, row.GpuUtilMedianPercent));
-                    }
-
-                    string tempStr = row.TempMaxCelsius is { } tc ? $"{tc:F0}C" : "-";
-                    string thrStr = row.IsThermalThrottled ? " THERMAL" : string.Empty;
-                    Console.WriteLine($"  {pct,3}% | {row.ActualGhps,6:F3} GH/s | {row.PowerMedianWatts,6:F2} W | {row.Mhpw,6:F2} MH/W | util={row.GpuUtilMedianPercent,3:F0}% | temp={tempStr}{thrStr}");
+                    return;
                 }
 
-                EfficiencyProfile profile = EfficiencyCurveSelector.Select(fullSpeedBaselineHps, fullLoadWatts, fullLoadUtil, curveSamples);
-                Console.WriteLine($"Profile: IsHighIdlePowerFloor={profile.IsHighIdlePowerFloor}");
-                Console.WriteLine($"  Eco        : {profile.Eco.RateFraction:P1} ({profile.Eco.MeasuredHps / 1e9:F3} GH/s @ {profile.Eco.EstimatedWatts:F1} W, mode={profile.Eco.SelectionMode})");
-                Console.WriteLine($"  Balanced   : {profile.Balanced.RateFraction:P1} ({profile.Balanced.MeasuredHps / 1e9:F3} GH/s @ {profile.Balanced.EstimatedWatts:F1} W, mode={profile.Balanced.SelectionMode})");
-                Console.WriteLine($"  Efficiency : {profile.Efficiency.RateFraction:P1} ({profile.Efficiency.MeasuredHps / 1e9:F3} GH/s @ {profile.Efficiency.EstimatedWatts:F1} W, mode={profile.Efficiency.SelectionMode})");
+                lastLoggedStatus = p.StatusMessage;
+                int pct = (int)Math.Round(p.OverallFraction * 100.0);
+                Console.WriteLine($"  [{pct,3}%] {p.StatusMessage}");
+            });
 
-                if (!string.IsNullOrWhiteSpace(outCsv))
-                {
-                    await WriteCsvAsync(Path.GetFullPath(outCsv), rows);
-                    Console.WriteLine($"Wrote CSV: {Path.GetFullPath(outCsv)}");
-                }
+            using var runner = new EfficiencyCurveRunner(backend);
+            CurveBenchmarkRunResult result = await runner.RunAsync(
+                selected,
+                runOptions,
+                outputJsonPath: null,
+                progress: progress,
+                cancellationToken: cts.Token);
 
-                if (!string.IsNullOrWhiteSpace(outJson))
-                {
-                    var report = new CliCurveReport(
-                        DateTimeOffset.UtcNow.ToString("O"),
-                        pattern.CanonicalMask,
-                        settleSec,
-                        measureSec,
-                        openDevices.Select(d => d.Info.Name).ToArray(),
-                        rows,
-                        profile);
-                    string jsonPath = Path.GetFullPath(outJson);
-                    Directory.CreateDirectory(Path.GetDirectoryName(jsonPath)!);
-                    await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(report, CliJsonContext.Default.CliCurveReport));
-                    Console.WriteLine($"Wrote JSON: {jsonPath}");
-                }
-            }
-            finally
+            // Always save sanitized minimal JSON locally by default
+            string jsonPath = Path.GetFullPath(
+                string.IsNullOrWhiteSpace(explicitOut)
+                    ? Path.Combine(Environment.CurrentDirectory, result.Document.BuildDefaultFileName())
+                    : explicitOut);
+            string? jsonDir = Path.GetDirectoryName(jsonPath);
+            if (!string.IsNullOrEmpty(jsonDir))
             {
-                foreach (CurveWorkerState w in workers)
+                Directory.CreateDirectory(jsonDir);
+            }
+
+            string tmpPath = jsonPath + ".tmp";
+            await File.WriteAllTextAsync(tmpPath, result.Document.ToJson(), CancellationToken.None);
+            File.Move(tmpPath, jsonPath, overwrite: true);
+
+            if (!string.IsNullOrWhiteSpace(outCsv))
+            {
+                await WriteCsvAsync(Path.GetFullPath(outCsv), result.Document.Curve);
+                Console.WriteLine($"  Saved CSV  : {Path.GetFullPath(outCsv)}");
+            }
+
+            PrintSummary(result.Document, jsonPath);
+
+            // Optional upload flow
+            if (!options.Has("no-upload"))
+            {
+                if (!isStandardWorkload)
                 {
-                    w.Dispose();
+                    Console.WriteLine("Upload skipped: custom --pattern/--anywhere was used; only canonical single non-sliding curves are accepted.");
+                }
+                else
+                {
+                    await HandleUploadAsync(result.Document, options, cts.Token);
                 }
             }
+
+            return 0;
+        }
+        catch (GpuContentionAbortedException ex)
+        {
+            Console.Error.WriteLine();
+            Console.Error.WriteLine($"BLOCKED / ABORTED: {ex.Message}");
+            if (ex.Report.Offenders.Count > 0)
+            {
+                Console.Error.WriteLine("Detected GPU-using processes:");
+                foreach (GpuContendingProcess p in ex.Report.Offenders)
+                {
+                    Console.Error.WriteLine($"  - {p.ProcessName} (PID {p.Pid}, {p.EngineKind}, {p.EngineUtilPercent:F1}% util, {p.VramMiB} MiB VRAM)");
+                }
+            }
+
+            return 2;
+        }
+        catch (OperationCanceledException)
+        {
+            Console.Error.WriteLine("Measurement cancelled by user.");
+            return 130;
         }
         finally
         {
-            foreach (IGpuSearchDevice d in openDevices)
-            {
-                d.Dispose();
-            }
-
-            protector?.Dispose();
-            lease?.Dispose();
+            Console.CancelKeyPress -= cancelHandler;
         }
-
-        return 0;
     }
 
-    private static void RunWorkerStep(
-        CurveWorkerState w,
-        KeyIdPattern pattern,
-        RateDirective directive,
-        int settleSec,
-        int measureSec,
-        VaultStore? vaultStore,
-        CancellationToken ct,
-        out long totalCandidates,
-        out long measureCandidates)
+    internal static IReadOnlyList<GpuDeviceInfo> SelectTargetDevices(
+        IReadOnlyList<GpuDeviceInfo> available,
+        string? explicitDeviceOption,
+        bool isInteractive,
+        TextReader input,
+        TextWriter output)
     {
-        totalCandidates = 0;
-        measureCandidates = 0;
-        long startTs = Stopwatch.GetTimestamp();
-        double totalWindowSec = settleSec + measureSec;
-        double readyTimeSec = startTs / (double)Stopwatch.Frequency;
-        bool inMeasure = false;
-
-        while (!ct.IsCancellationRequested)
+        ArgumentNullException.ThrowIfNull(available);
+        if (available.Count == 0)
         {
-            double elapsed = Stopwatch.GetElapsedTime(startTs).TotalSeconds;
-            if (!inMeasure && elapsed >= settleSec)
-            {
-                inMeasure = true;
-                measureCandidates = 0;
-            }
-
-            if (elapsed >= totalWindowSec)
-            {
-                break;
-            }
-
-            double nowSec = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-            if (directive.Mode == RateMode.Capped && nowSec < readyTimeSec)
-            {
-                int sleepMs = (int)Math.Clamp((readyTimeSec - nowSec) * 1000.0, 1.0, 20.0);
-                Thread.Sleep(sleepMs);
-                continue;
-            }
-
-            if (w.Cursor >= w.End)
-            {
-                w.RotateKeys();
-            }
-
-            uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, directive, w.End - w.Cursor);
-            long before = Stopwatch.GetTimestamp();
-            SearchBatchResult res = w.Device.ScanBatch(w.PubKeys, w.Cursor, stamps, pattern, capacity: 1, resultMode: SearchResultMode.FindOne);
-            double wallMs = res.DispatchWallMilliseconds ?? Stopwatch.GetElapsedTime(before).TotalMilliseconds;
-            if (!res.HashRangeFullyProcessed || !res.ResultsComplete)
-            {
-                throw new InvalidOperationException($"GPU returned incomplete batch on {w.Device.Info.Name}.");
-            }
-
-            uint completedStamps = (uint)Math.Clamp(res.UniqueCandidatesCompleted / Math.Max(1, w.Device.KeysPerBatch), 0, stamps);
-            w.Sizer.Observe(Math.Max(1u, completedStamps), wallMs);
-
-            long cands = res.UniqueCandidatesCompleted;
-            totalCandidates += cands;
-            if (inMeasure)
-            {
-                measureCandidates += cands;
-            }
-
-            bool rotated = false;
-            for (int lane = 0; lane < w.Keys.Length && lane < res.Hits.Length; lane++)
-            {
-                if (res.Hits[lane].Count == 0) continue;
-                uint ts = res.Hits[lane][0];
-                string fp = OpenPgpV4Packet.ComputeFingerprint(w.Keys[lane].PublicKey, ts);
-                ulong kid = OpenPgpV4Packet.ComputeKeyIdUInt64(w.Keys[lane].PublicKey, ts);
-                if (!pattern.Matches(kid))
-                {
-                    throw new InvalidOperationException("GPU hit verification failed CPU SHA-1 oracle.");
-                }
-
-                if (vaultStore is not null)
-                {
-                    string matchedMask = pattern.FindMatchingRule(kid)?.CanonicalMask ?? pattern.CanonicalMask;
-                    vaultStore.SaveMatch(w.Keys[lane].PrivateSeed, w.Keys[lane].PublicKey, ts, fp, matchedMask, w.Device.Info.Name, out _);
-                }
-
-                w.RotateKeys();
-                rotated = true;
-                break;
-            }
-
-            if (!rotated)
-            {
-                ulong next = (ulong)w.Cursor + stamps;
-                if (next >= w.End) w.RotateKeys();
-                else w.Cursor = (uint)next;
-            }
-
-            if (directive.Mode == RateMode.Capped)
-            {
-                double afterSec = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-                readyTimeSec = Math.Max(afterSec, readyTimeSec + (cands / (double)directive.TargetHashesPerSecond));
-            }
+            throw new InvalidOperationException("No hardware compute GPU detected.");
         }
-    }
 
-    private static async Task<List<DeviceSensorSample>> SampleAggregateAsync(IGpuTelemetrySensor sensor, List<IGpuSearchDevice> devices, TimeSpan duration)
-    {
-        var list = new List<DeviceSensorSample>((int)(duration.TotalMilliseconds / 100) + 4);
-        var sw = Stopwatch.StartNew();
-        while (sw.Elapsed < duration)
+        if (available.Count == 1)
         {
-            list.Add(SampleOnce(sensor, devices));
-            await Task.Delay(100);
+            return available;
         }
-        return list;
-    }
 
-    private static DeviceSensorSample SampleOnce(IGpuTelemetrySensor sensor, List<IGpuSearchDevice> devices)
-    {
-        double watts = 0.0;
-        double utilSum = 0.0;
-        int utilCount = 0;
-        double maxTemp = 0.0;
-        bool hasTemp = false;
-        bool thermal = false;
-
-        foreach (IGpuSearchDevice dev in devices)
+        if (!string.IsNullOrWhiteSpace(explicitDeviceOption))
         {
-            GpuSensorSample s = sensor.Sample(dev.Info);
-            if (s.HasPowerWatts && s.PowerWatts > 0.0) watts += s.PowerWatts;
-            if (s.HasGpuUtil) { utilSum += s.TotalGpuUtil; utilCount++; }
-            if (s.HasTemperature && s.TemperatureCelsius > 0.0)
+            if (string.Equals(explicitDeviceOption, "all", StringComparison.OrdinalIgnoreCase))
             {
-                hasTemp = true;
-                if (s.TemperatureCelsius > maxTemp) maxTemp = s.TemperatureCelsius;
+                return available;
             }
-            if (s.IsThermalThrottled) thermal = true;
+
+            GpuDeviceInfo[] matched = available
+                .Where(d => string.Equals(d.DeviceKey, explicitDeviceOption, StringComparison.Ordinal))
+                .ToArray();
+            if (matched.Length == 0)
+            {
+                throw new InvalidOperationException($"No GPU matched --device {explicitDeviceOption}.");
+            }
+
+            return matched;
         }
 
-        return new DeviceSensorSample(watts, utilCount > 0 ? utilSum / utilCount : 0.0, maxTemp, hasTemp, thermal);
-    }
-
-    private static CliCurveRow BuildRow(int pct, double ghps, long stepCands, List<DeviceSensorSample> samples)
-    {
-        double pMed = ComputeMedian(samples.Where(s => s.PowerWatts > 0.0).Select(s => s.PowerWatts));
-        double utilMed = ComputeMedian(samples.Select(s => s.GpuUtilPercent));
-        double? maxTemp = samples.Any(s => s.HasTemp) ? samples.Where(s => s.HasTemp).Max(s => s.TempC) : null;
-        double mhpw = pMed > 0.0 ? ghps * 1000.0 / pMed : 0.0;
-        return new CliCurveRow(pct, ghps, pMed, mhpw, utilMed, maxTemp, samples.Any(s => s.IsThermalThrottled), stepCands);
-    }
-
-    private static double ComputeMedian(IEnumerable<double> source)
-    {
-        var sorted = source.Where(double.IsFinite).OrderBy(x => x).ToList();
-        if (sorted.Count == 0) return 0.0;
-        int mid = sorted.Count / 2;
-        return sorted.Count % 2 == 1 ? sorted[mid] : 0.5 * (sorted[mid - 1] + sorted[mid]);
-    }
-
-    private static async Task WriteCsvAsync(string path, List<CliCurveRow> rows)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var sb = new StringBuilder("target_pct,actual_ghps,power_median_w,mhpw,gpu_util_median_pct,temp_max_c,thermal_throttled,step_candidates\n");
-        foreach (CliCurveRow r in rows)
+        if (!isInteractive)
         {
-            string tc = r.TempMaxCelsius?.ToString("F0", CultureInfo.InvariantCulture) ?? string.Empty;
-            sb.AppendLine(FormattableString.Invariant($"{r.TargetPercent},{r.ActualGhps:F6},{r.PowerMedianWatts:F3},{r.Mhpw:F3},{r.GpuUtilMedianPercent:F2},{tc},{r.IsThermalThrottled},{r.StepCandidates}"));
+            throw new ArgumentException("Multiple GPUs detected in non-interactive mode. Specify --device <DEVICE_KEY> or --device all.");
         }
+
+        output.WriteLine("Multiple GPUs detected. Select which GPU to measure:");
+        for (int i = 0; i < available.Count; i++)
+        {
+            GpuDeviceInfo d = available[i];
+            output.WriteLine($"  [{i + 1}] {d.Name} ({d.BackendName}, driver {d.DriverVersion})");
+        }
+
+        output.WriteLine($"  [A] All GPUs combined ({available.Count} GPUs)");
+        while (true)
+        {
+            output.Write($"Select [1-{available.Count}, A]: ");
+            string? line = input.ReadLine();
+            if (line is null)
+            {
+                throw new OperationCanceledException();
+            }
+
+            string trimmed = line.Trim();
+            if (string.Equals(trimmed, "a", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                return available;
+            }
+
+            if (int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out int choice) &&
+                choice >= 1 && choice <= available.Count)
+            {
+                return [available[choice - 1]];
+            }
+
+            output.WriteLine($"Invalid selection '{trimmed}'. Enter a number 1-{available.Count} or A.");
+        }
+    }
+
+    private static void PrintSummary(CurveSubmissionDocument doc, string jsonPath)
+    {
+        CurveDataPoint full = doc.Curve.FirstOrDefault(p => p.TargetPct == 100) ?? doc.Curve[^1];
+        Console.WriteLine();
+        Console.WriteLine("=== Efficiency Curve Summary ===");
+        Console.WriteLine($"  GPU          : {doc.Gpu.Model} (x{doc.Gpu.Count}, {doc.Gpu.Backend}, {doc.Gpu.PowerCapBucket})");
+        Console.WriteLine($"  100% Settled : {full.ActualGhps:F3} GH/s @ {full.PowerMedianW:F2} W ({full.Mhpw:F2} MH/W)");
+        Console.WriteLine($"  60s Steady   : {doc.Stability60s.MeanGhps:F3} GH/s mean (median {doc.Stability60s.MedianGhps:F3} GH/s, CV {doc.Stability60s.CvPercent:F2}%), thermal throttles {doc.Stability60s.ThermalThrottleSamples}/{doc.Stability60s.DurationSeconds}");
+        Console.WriteLine($"  Eco          : {doc.RecommendedTiers.Eco.RateFraction:P0} -> {doc.RecommendedTiers.Eco.Ghps:F3} GH/s @ {doc.RecommendedTiers.Eco.Watts:F1} W ({doc.RecommendedTiers.Eco.Mhpw:F1} MH/W)");
+        Console.WriteLine($"  Balanced     : {doc.RecommendedTiers.Balanced.RateFraction:P0} -> {doc.RecommendedTiers.Balanced.Ghps:F3} GH/s @ {doc.RecommendedTiers.Balanced.Watts:F1} W ({doc.RecommendedTiers.Balanced.Mhpw:F1} MH/W)");
+        Console.WriteLine($"  Efficiency   : {doc.RecommendedTiers.Efficiency.RateFraction:P0} -> {doc.RecommendedTiers.Efficiency.Ghps:F3} GH/s @ {doc.RecommendedTiers.Efficiency.Watts:F1} W ({doc.RecommendedTiers.Efficiency.Mhpw:F1} MH/W)");
+        Console.WriteLine($"  Max          : 100% -> {doc.RecommendedTiers.Max.Ghps:F3} GH/s @ {doc.RecommendedTiers.Max.Watts:F1} W ({doc.RecommendedTiers.Max.Mhpw:F1} MH/W)");
+        Console.WriteLine($"  Saved JSON   : {jsonPath}");
+        Console.WriteLine($"  Content Hash : {doc.ContentSha256}");
+        Console.WriteLine();
+    }
+
+    private static async Task HandleUploadAsync(CurveSubmissionDocument doc, CommandLine options, CancellationToken ct)
+    {
+        string? explicitMode = options.Get("upload");
+        CurveSubmissionTrack? chosen = explicitMode?.ToLowerInvariant() switch
+        {
+            "github" => CurveSubmissionTrack.GitHubDeviceFlow,
+            "anonymous" => CurveSubmissionTrack.CloudflareWorkerAnonymous,
+            _ => null
+        };
+
+        if (chosen is null)
+        {
+            if (Console.IsInputRedirected)
+            {
+                return;
+            }
+
+            Console.WriteLine("Upload sanitized curve to PGPMint official benchmark database?");
+            Console.WriteLine("  [1] Sign in with GitHub (auto-opens PR under your GitHub account)");
+            Console.WriteLine("  [2] One-click anonymous submit (signed PR via PGPMint relay, no GitHub account required)");
+            Console.WriteLine("  [N] Keep local file only (default)");
+            Console.Write("Choice [1/2/N]: ");
+            string? answer = Console.ReadLine()?.Trim();
+            if (answer == "1") chosen = CurveSubmissionTrack.GitHubDeviceFlow;
+            else if (answer == "2") chosen = CurveSubmissionTrack.CloudflareWorkerAnonymous;
+            else return;
+        }
+
+        using var client = new CurveSubmissionClient();
+        CurveSubmissionResult uploadResult;
+        if (chosen == CurveSubmissionTrack.GitHubDeviceFlow)
+        {
+            DeviceFlowPrompt prompt = await client.StartGitHubDeviceFlowAsync(ct);
+            Console.WriteLine();
+            Console.WriteLine($"Open this URL in your browser: {prompt.VerificationUri}");
+            Console.WriteLine($"Enter one-time code         : {prompt.UserCode}");
+            TryOpenBrowser(prompt.VerificationUri);
+            Console.WriteLine("Waiting for GitHub authorization...");
+            string token = await client.PollGitHubAccessTokenAsync(prompt, ct);
+            Console.WriteLine("Authorized. Creating fork and submitting Pull Request...");
+            uploadResult = await client.SubmitViaGitHubTokenAsync(doc, token, ct);
+        }
+        else
+        {
+            Console.WriteLine($"Submitting sanitized curve via {client.WorkerSubmitEndpoint}...");
+            uploadResult = await client.SubmitAnonymouslyViaWorkerAsync(doc, ct);
+        }
+
+        Console.WriteLine($"Submitted! Pull Request: {uploadResult.PullRequestUrl}");
+        if (!string.IsNullOrWhiteSpace(uploadResult.SignedCommitSha))
+        {
+            Console.WriteLine($"Signed Commit SHA      : {uploadResult.SignedCommitSha}");
+        }
+    }
+
+    private static void TryOpenBrowser(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore headless or restricted shell environments
+        }
+    }
+
+    private static async Task WriteCsvAsync(string path, IReadOnlyList<CurveDataPoint> rows)
+    {
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var sb = new StringBuilder("target_pct,actual_ghps,power_median_w,power_min_w,power_max_w,mhpw,gpu_util_pct,gr_clock_mhz,mem_clock_mhz,temp_c,pstate,throttle_flags\n");
+        foreach (CurveDataPoint r in rows)
+        {
+            sb.AppendLine(FormattableString.Invariant(
+                $"{r.TargetPct},{r.ActualGhps:F3},{r.PowerMedianW:F2},{r.PowerMinW:F2},{r.PowerMaxW:F2},{r.Mhpw:F2},{r.GpuUtilPct:F1},{r.GrClockMhz},{r.MemClockMhz},{r.TempC},{r.PState},{r.ThrottleFlags}"));
+        }
+
         await File.WriteAllTextAsync(path, sb.ToString());
-    }
-
-    private sealed class CurveWorkerState : IDisposable
-    {
-        public IGpuSearchDevice Device { get; }
-        public AdaptiveBatchSizer Sizer { get; }
-        public Ed25519KeyPair[] Keys { get; private set; }
-        public byte[][] PubKeys { get; private set; }
-        public uint Cursor { get; set; }
-        public uint End { get; private set; }
-
-        public CurveWorkerState(IGpuSearchDevice device)
-        {
-            Device = device;
-            Sizer = new AdaptiveBatchSizer(device.MaxCandidatesPerBatch, device.KeysPerBatch, 16);
-            Keys = [];
-            PubKeys = [];
-            RotateKeys();
-        }
-
-        public void RotateKeys()
-        {
-            ZeroKeys();
-            var arr = new Ed25519KeyPair[Device.KeysPerBatch];
-            for (int i = 0; i < arr.Length; i++) arr[i] = Ed25519KeyGenerator.Generate();
-            Keys = arr;
-            PubKeys = arr.Select(k => k.PublicKey).ToArray();
-            End = (uint)Math.Clamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 120, MultiGpuCoordinator.MinimumCreationTimestamp, uint.MaxValue);
-            Cursor = MultiGpuCoordinator.MinimumCreationTimestamp;
-        }
-
-        private void ZeroKeys()
-        {
-            foreach (Ed25519KeyPair k in Keys)
-            {
-                if (k.PrivateSeed is { } seed) CryptographicOperations.ZeroMemory(seed);
-            }
-        }
-
-        public void Dispose()
-        {
-            ZeroKeys();
-            Keys = [];
-            PubKeys = [];
-        }
     }
 }

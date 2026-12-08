@@ -40,7 +40,8 @@ public static class Program
                 }
                 return 0;
             }
-            if (options.Get("device") is { } key) devices = devices.Where(x => x.DeviceKey == key).ToArray();
+            if (options.Get("device") is { } key && !string.Equals(key, "all", StringComparison.OrdinalIgnoreCase))
+                devices = devices.Where(x => x.DeviceKey == key).ToArray();
             if (devices.Count == 0) throw new InvalidOperationException("No matching hardware compute GPU is available. No CPU search fallback is enabled.");
             if (options.Command == "verify")
             {
@@ -101,10 +102,9 @@ public static class Program
         pgpmint benchmark [--backend NAME] [--device KEY] [--workgroup 64|128|256]
                           [--seconds 60] [--rounds 3] [--pattern HEX[,HEX...]] [--anywhere]
                           [--structure none|twin|pal] [--mode find-one|enumerate-all] [--timestamps COUNT]
-        pgpmint curve [--backend NAME] [--device KEY] [--workgroup 64|128|256]
-                      [--pattern HEX[,HEX...]] [--anywhere] [--structure none|twin|pal]
-                      [--settle-seconds 3] [--measure-seconds 5]
-                      [--out-csv PATH] [--out-json PATH] [--data-dir PATH] [--password-stdin]
+        pgpmint curve [--device KEY|all] [--out PATH] [--upload github|anonymous | --no-upload]
+                      [--backend NAME] [--workgroup 64|128|256] [--out-csv PATH]
+                      [--no-cooldown] [--settle-seconds 3] [--measure-seconds 5] [--stability-seconds 60]
         pgpmint diag [--backend NAME] [--device KEY] [--workgroup 64|128|256]
                      [--pattern HEX[,HEX...]] [--anywhere] [--structure none|twin|pal]
                      [--ladder] [--use-desktop-config]

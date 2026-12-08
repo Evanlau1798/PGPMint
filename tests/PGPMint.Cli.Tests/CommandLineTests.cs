@@ -349,4 +349,50 @@ public sealed class CommandLineTests
             try { Directory.Delete(root, recursive: true); } catch { }
         }
     }
+
+    [Theory]
+    [InlineData("curve --upload invalid")]
+    [InlineData("curve --upload github --no-upload")]
+    [InlineData("curve --stability-seconds 0")]
+    public void InvalidSimplifiedCurveOptionsAreRejected(string args) =>
+        Assert.Throws<ArgumentException>(() => CommandLine.Parse(args.Split(' ')));
+
+    [Fact]
+    public void SimplifiedCurveOptionsAndMultiGpuSelectorWork()
+    {
+        var bare = CommandLine.Parse(["curve"]);
+        Assert.Equal("curve", bare.Command);
+        Assert.False(bare.Has("no-upload"));
+
+        var custom = CommandLine.Parse(["curve", "--device", "all", "--out", "r.json", "--upload", "anonymous", "--stability-seconds", "30"]);
+        Assert.Equal("all", custom.Get("device"));
+        Assert.Equal("r.json", custom.Get("out"));
+        Assert.Equal("anonymous", custom.Get("upload"));
+        Assert.Equal(30, custom.Number("stability-seconds", 60));
+
+        var gpu1 = new PGPMint.Core.Search.GpuDeviceInfo("gpu-1", 1, "RTX 3090 #1", 0x10DE, 0x2204, 0, 0, 24UL << 30, "595", true, "Vulkan");
+        var gpu2 = new PGPMint.Core.Search.GpuDeviceInfo("gpu-2", 2, "RTX 3090 #2", 0x10DE, 0x2204, 0, 0, 24UL << 30, "595", true, "Vulkan");
+
+        // Single GPU auto-selects without prompting
+        var single = CurveCommand.SelectTargetDevices([gpu1], null, isInteractive: false, new StringReader(""), new StringWriter());
+        Assert.Single(single);
+        Assert.Equal("gpu-1", single[0].DeviceKey);
+
+        // Multi-GPU non-interactive without --device fails
+        Assert.Throws<ArgumentException>(() =>
+            CurveCommand.SelectTargetDevices([gpu1, gpu2], null, isInteractive: false, new StringReader(""), new StringWriter()));
+
+        // Multi-GPU interactive choice 2 selects gpu2
+        var pick2 = CurveCommand.SelectTargetDevices([gpu1, gpu2], null, isInteractive: true, new StringReader("2\n"), new StringWriter());
+        Assert.Single(pick2);
+        Assert.Equal("gpu-2", pick2[0].DeviceKey);
+
+        // Multi-GPU interactive choice A selects all
+        var pickAll = CurveCommand.SelectTargetDevices([gpu1, gpu2], null, isInteractive: true, new StringReader("A\n"), new StringWriter());
+        Assert.Equal(2, pickAll.Count);
+
+        // Explicit --device all works non-interactively
+        var explicitAll = CurveCommand.SelectTargetDevices([gpu1, gpu2], "all", isInteractive: false, new StringReader(""), new StringWriter());
+        Assert.Equal(2, explicitAll.Count);
+    }
 }
