@@ -21,10 +21,11 @@ internal static unsafe class VulkanPipelineCache
         VulkanAdapterDescriptor adapter,
         int workgroupSize,
         ulong pipelineLayout,
-        string cacheDirectory)
+        string cacheDirectory,
+        bool enableNvidiaImadOffload = false)
     {
-        byte[] singleSpirv = VulkanSpirvSource.BuildFourKeySingleRuleSpirv(workgroupSize);
-        byte[] multiSpirv = VulkanSpirvSource.BuildFourKeySpirv(workgroupSize);
+        byte[] singleSpirv = VulkanSpirvSource.BuildFourKeySingleRuleSpirv(workgroupSize, enableNvidiaImadOffload);
+        byte[] multiSpirv = VulkanSpirvSource.BuildFourKeySpirv(workgroupSize, enableNvidiaImadOffload);
         string cachePath = CachePath(cacheDirectory, info, adapter, workgroupSize, singleSpirv, multiSpirv);
 
         ulong singleModule = CreateModule(device, singleSpirv);
@@ -76,9 +77,10 @@ internal static unsafe class VulkanPipelineCache
         ulong pipelineCache,
         ulong pipelineLayout,
         int workgroupSize,
-        PatternPlan plan)
+        PatternPlan plan,
+        bool enableNvidiaImadOffload = false)
     {
-        byte[] spirv = VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(workgroupSize, plan);
+        byte[] spirv = VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(workgroupSize, plan, enableNvidiaImadOffload);
         ulong shaderModule = 0;
         fixed (byte* pSpv = spirv)
         {

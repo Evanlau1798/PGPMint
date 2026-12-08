@@ -8,12 +8,15 @@ internal static class PortableGpuProbe
 {
     private const uint InitialCount = 65536;
     private const uint MaxTimedCount = 1u << 25;
+    private const uint PairMaxTimedCount = 1u << 26;
     private const double TargetDispatchSeconds = 0.002;
+    private const double PairTargetDispatchSeconds = 0.012;
     private const int WarmupDispatches = 16;
     private const int MinSteadyWarmups = 4;
+    private const int PairSteadyWarmups = 3;
     private const int TimedDispatches = 31;
-    private const int SymmetricBlocks = 4;
-    private const int SymmetricRunsPerLeg = 4;
+    private const int SymmetricBlocks = 2;
+    private const int SymmetricRunsPerLeg = 3;
 
     internal static void VerifyOracle(IGpuSearchDevice device, KeyIdPattern pattern)
     {
@@ -79,11 +82,13 @@ internal static class PortableGpuProbe
         byte[][] keys = CreateDeterministicProbeKeys();
         uint maxCount = pattern.MinFixedHexLength <= 4
             ? InitialCount
-            : (uint)Math.Min(sharedMaxCandidates / 4L, MaxTimedCount);
+            : (uint)Math.Min(sharedMaxCandidates / 4L, PairMaxTimedCount);
 
-        // Interleaved warmup brings GPU boost clocks up equally for both backends and selects one
-        // shared compute-bound batch size for fair apples-to-apples comparison.
+        // Interleaved warmup brings GPU boost clocks up equally for both backends and scales up to
+        // a realistic compute-bound batch (~12 ms) so small-dispatch OS wait overhead cannot skew
+        // backend selection against low-CPU kernel-wait backends.
         uint count = InitialCount;
+        int steadyWarmups = 0;
         for (int i = 0; i < WarmupDispatches; i++)
         {
             long tFirst = Stopwatch.GetTimestamp();
@@ -94,15 +99,18 @@ internal static class PortableGpuProbe
             DispatchProbeBatch(second, keys, pattern, count);
             double secondSec = Stopwatch.GetElapsedTime(tSecond).TotalSeconds;
 
-            if (i < WarmupDispatches - MinSteadyWarmups &&
-                count < maxCount &&
-                Math.Max(firstSec, secondSec) < TargetDispatchSeconds)
+            if (count < maxCount && Math.Min(firstSec, secondSec) < PairTargetDispatchSeconds)
             {
                 count = (uint)Math.Min((ulong)maxCount, (ulong)count * 2UL);
+                steadyWarmups = 0;
+            }
+            else if (++steadyWarmups >= PairSteadyWarmups)
+            {
+                break;
             }
         }
 
-        int totalSamples = SymmetricBlocks * SymmetricRunsPerLeg * 2; // 32 per backend
+        int totalSamples = SymmetricBlocks * SymmetricRunsPerLeg * 2; // 12 per backend
         var firstSamples = new double[totalSamples];
         var secondSamples = new double[totalSamples];
         int firstIdx = 0;

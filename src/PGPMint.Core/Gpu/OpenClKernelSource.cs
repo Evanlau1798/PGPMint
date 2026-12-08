@@ -7,7 +7,7 @@ namespace PGPMint.Core.Gpu;
 
 public static class OpenClKernelSource
 {
-    public const string KernelVersion = "opencl-sha1-four-v9";
+    public const string KernelVersion = "opencl-sha1-four-v10";
 
     private static readonly string[] PhaseMixExpressions =
     {
@@ -17,13 +17,16 @@ public static class OpenClKernelSource
         "b ^ c ^ d"
     };
 
-    public static string BuildFourKeyOpenCl(bool useByValueSchedule = true)
+    public static string BuildFourKeyOpenCl(bool useByValueSchedule = true, bool enableNvidiaImadOffload = false)
     {
         uint[] templateFixed = Sha1ScheduleHelper.TemplateFixedSchedule;
         uint[] masks = Sha1ScheduleHelper.TimestampMasks;
         TimestampXorPlan xorPlan = Sha1ScheduleHelper.SharedXorPlan;
         string schedAccessor = useByValueSchedule ? "sched." : "sched->";
         string schedParamDecl = useByValueSchedule ? "const ScheduleParam sched" : "__constant ScheduleParam *sched";
+        string stepNextExpr = enableNvidiaImadOffload
+            ? "((s).e + (mix) + rotate((s).a, 5u)) * one + (word)"
+            : "((s).e + (mix) + rotate((s).a, 5u)) + (word)";
 
         var sb = new StringBuilder(40_960);
         sb.AppendLine($"typedef struct {{ uint w[{Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; }} ScheduleParam;");
@@ -47,7 +50,7 @@ public static class OpenClKernelSource
         sb.AppendLine("}");
         sb.AppendLine("#define STEP(s, word, mix) do { \\");
         sb.AppendLine("    const uint b = (s).b, c = (s).c, d = (s).d; \\");
-        sb.AppendLine("    const uint next = ((s).e + (mix) + rotate((s).a, 5u)) + (word); \\");
+        sb.AppendLine($"    const uint next = {stepNextExpr}; \\");
         sb.AppendLine("    (s).e = d; (s).d = c; (s).c = rotate(b, 30u); \\");
         sb.AppendLine("    (s).b = (s).a; (s).a = next; \\");
         sb.AppendLine("} while (0)");
@@ -56,6 +59,10 @@ public static class OpenClKernelSource
         sb.AppendLine("                     uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode,");
         sb.AppendLine("                     __constant RuleParam *ruleTable) {");
         sb.AppendLine("    const uint stride = get_global_size(0);");
+        if (enableNvidiaImadOffload)
+        {
+            sb.AppendLine("    const uint one = (resultMode == 0xffffffffu) ? first : 1u;");
+        }
         sb.AppendLine("    const uint targetLowNoK3 = rotate(targetLow - 0xc3d2e1f0u, 2u) - 0xca62c1d6u;");
         sb.AppendLine("    const uint targetHighNoK3 = rotate(targetHigh - 0x10325476u, 2u) - 0xca62c1d6u;");
         sb.AppendLine("    const uint ruleCount = ruleTable->header[0];");
@@ -77,7 +84,7 @@ public static class OpenClKernelSource
         return sb.ToString();
     }
 
-    internal static string BuildFourKeySingleRuleKernelOnly(bool useByValueSchedule = true)
+    internal static string BuildFourKeySingleRuleKernelOnly(bool useByValueSchedule = true, bool enableNvidiaImadOffload = false)
     {
         uint[] templateFixed = Sha1ScheduleHelper.TemplateFixedSchedule;
         uint[] masks = Sha1ScheduleHelper.TimestampMasks;
@@ -89,6 +96,10 @@ public static class OpenClKernelSource
         sb.AppendLine($"__kernel void search_single({schedParamDecl}, __global uint *matches,");
         sb.AppendLine("                            uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode) {");
         sb.AppendLine("    const uint stride = get_global_size(0);");
+        if (enableNvidiaImadOffload)
+        {
+            sb.AppendLine("    const uint one = (resultMode == 0xffffffffu) ? first : 1u;");
+        }
         sb.AppendLine("    const uint targetLowNoK3 = rotate(targetLow - 0xc3d2e1f0u, 2u) - 0xca62c1d6u;");
         sb.AppendLine("    const uint targetHighNoK3 = rotate(targetHigh - 0x10325476u, 2u) - 0xca62c1d6u;");
         sb.AppendLine("    #pragma unroll 1");
@@ -336,11 +347,11 @@ public static class OpenClKernelSource
         }
     }
 
-    internal static string BuildSpecializedMultiRuleKernelOnly(PatternPlan plan, bool useByValueSchedule = true)
+    internal static string BuildSpecializedMultiRuleKernelOnly(PatternPlan plan, bool useByValueSchedule = true, bool enableNvidiaImadOffload = false)
     {
         if (plan.HasExtendedPredicates)
         {
-            return BuildExtendedSpecializedKernelOnly(plan, useByValueSchedule);
+            return BuildExtendedSpecializedKernelOnly(plan, useByValueSchedule, enableNvidiaImadOffload);
         }
 
         uint[] templateFixed = Sha1ScheduleHelper.TemplateFixedSchedule;
@@ -365,6 +376,10 @@ public static class OpenClKernelSource
         sb.AppendLine($"__kernel void search_jit({schedParamDecl}, __global uint *matches,");
         sb.AppendLine("                         uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode) {");
         sb.AppendLine("    const uint stride = get_global_size(0);");
+        if (enableNvidiaImadOffload)
+        {
+            sb.AppendLine("    const uint one = (resultMode == 0xffffffffu) ? first : 1u;");
+        }
         sb.AppendLine("    #pragma unroll 1");
         sb.AppendLine("    for (uint offset = get_global_id(0); offset < count; offset += stride) {");
         sb.AppendLine("        const uint ts = first + offset;");
@@ -572,7 +587,7 @@ public static class OpenClKernelSource
         return sb.ToString();
     }
 
-    private static string BuildExtendedSpecializedKernelOnly(PatternPlan plan, bool useByValueSchedule)
+    private static string BuildExtendedSpecializedKernelOnly(PatternPlan plan, bool useByValueSchedule, bool enableNvidiaImadOffload = false)
     {
         uint[] templateFixed = Sha1ScheduleHelper.TemplateFixedSchedule;
         uint[] masks = Sha1ScheduleHelper.TimestampMasks;
@@ -641,6 +656,10 @@ public static class OpenClKernelSource
         sb.AppendLine($"__kernel void search_jit({schedParamDecl}, __global uint *matches,");
         sb.AppendLine("                         uint first, uint count, uint maskLow, uint targetLow, uint maskHigh, uint targetHigh, uint capacity, uint resultMode) {");
         sb.AppendLine("    const uint stride = get_global_size(0);");
+        if (enableNvidiaImadOffload)
+        {
+            sb.AppendLine("    const uint one = (resultMode == 0xffffffffu) ? first : 1u;");
+        }
         sb.AppendLine("    #pragma unroll 1");
         sb.AppendLine("    for (uint offset = get_global_id(0); offset < count; offset += stride) {");
         sb.AppendLine("        const uint ts = first + offset;");

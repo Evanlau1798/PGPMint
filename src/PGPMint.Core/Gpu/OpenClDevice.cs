@@ -15,6 +15,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
     private readonly nint _deviceId;
     private readonly bool _supportsFillBuffer;
     private readonly bool _useByValueSchedule;
+    private readonly bool _enableNvidiaImadOffload;
     private readonly string _effectiveCacheDirectory;
     private readonly nint _context;
     private readonly nint _queue;
@@ -74,12 +75,14 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         bool supportsFillBuffer,
         string programCacheDirectory,
         nuint maxParameterSize = ScheduleParamBytes,
-        int workgroupSize = 128)
+        int workgroupSize = 128,
+        bool? enableNvidiaImadOffload = null)
     {
         GpuDeviceIdentity.ValidateWorkgroup(workgroupSize);
         _deviceId = deviceId;
         _supportsFillBuffer = supportsFillBuffer;
         _useByValueSchedule = maxParameterSize >= ScheduleParamBytes;
+        _enableNvidiaImadOffload = enableNvidiaImadOffload ?? ShouldUseNvidiaImadOffload(deviceId, info);
 
         Array.Copy(Sha1ScheduleHelper.PhaseConstants, 0, _scheduleParamHost, FourKeyCount * Sha1ScheduleHelper.ScheduleRounds, 4);
 
@@ -119,7 +122,8 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
             (_program, _kernel, _singleKernel, LoadedProgramBinary) = OpenClProgramCache.Create(
                 _context, deviceId, normalizedInfo,
                 _effectiveCacheDirectory,
-                _useByValueSchedule);
+                _useByValueSchedule,
+                _enableNvidiaImadOffload);
 
             nuint kernelMaxGroup = DefaultWorkgroupSize;
             nuint singleMaxGroup = DefaultWorkgroupSize;
@@ -336,9 +340,10 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
         uint[] readback = _resultsHost!;
         uint* readPtr = (uint*)_resultsHostPin.AddrOfPinnedObject();
+        bool overslept = false;
         try
         {
-            WaitForKernelEventLowCpu(kernelEvent, dispatchStart, timestampCount);
+            overslept = WaitForKernelEventLowCpu(kernelEvent, dispatchStart, timestampCount);
             CheckCl(OpenClNative.clEnqueueReadBuffer(_queue, _resultsBuffer, 1, 0, totalBytes, readPtr, 0, null, null), "clEnqueueReadBuffer");
         }
         finally
@@ -354,10 +359,19 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
             double elapsedMs = Stopwatch.GetElapsedTime(dispatchStart).TotalMilliseconds;
             if (double.IsFinite(elapsedMs) && elapsedMs > 0.0)
             {
-                double msPerStamp = elapsedMs / timestampCount;
-                _emaMsPerTimestamp = _emaMsPerTimestamp <= 0.0
-                    ? msPerStamp
-                    : (_emaMsPerTimestamp * 0.8 + msPerStamp * 0.2);
+                if (overslept)
+                {
+                    _emaMsPerTimestamp = _emaMsPerTimestamp > 0.0
+                        ? Math.Min(_emaMsPerTimestamp * 0.65, (elapsedMs / timestampCount) * 0.65)
+                        : 0.0;
+                }
+                else if (elapsedMs >= 4.0)
+                {
+                    double msPerStamp = elapsedMs / timestampCount;
+                    _emaMsPerTimestamp = _emaMsPerTimestamp <= 0.0
+                        ? msPerStamp
+                        : (_emaMsPerTimestamp * 0.8 + msPerStamp * 0.2);
+                }
             }
         }
 
@@ -365,36 +379,44 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         return readback;
     }
 
-    private void WaitForKernelEventLowCpu(nint kernelEvent, long dispatchStart, uint timestampCount)
+    private bool WaitForKernelEventLowCpu(nint kernelEvent, long dispatchStart, uint timestampCount)
     {
         if (kernelEvent == 0)
         {
-            return;
+            return false;
         }
 
         double predictedMs = _emaMsPerTimestamp > 0.0 ? _emaMsPerTimestamp * timestampCount : 0.0;
-        bool shouldWaitLowCpu = predictedMs >= 3.0 || (_emaMsPerTimestamp <= 0.0 && timestampCount >= 1_048_576u);
+        bool shouldWaitLowCpu = predictedMs >= 4.0 || (_emaMsPerTimestamp <= 0.0 && timestampCount >= 4_194_304u);
         if (!shouldWaitLowCpu)
         {
-            return;
+            return false;
         }
 
         if (OpenClNative.clFlush(_queue) != OpenClNative.ClSuccess)
         {
-            return;
+            return false;
         }
 
         int status = 3;
         if (OpenClNative.clGetEventInfo(kernelEvent, OpenClNative.ClEventCommandExecutionStatus, sizeof(int), &status, null) != OpenClNative.ClSuccess ||
             status <= OpenClNative.ClComplete)
         {
-            return;
+            return false;
         }
 
-        if (predictedMs >= 4.0)
+        if (predictedMs >= 5.0)
         {
-            int preSleepMs = (int)Math.Clamp(predictedMs * 0.78, 1.0, 24.0);
+            int preSleepMs = (int)Math.Clamp(predictedMs * 0.72, 1.0, 16.0);
             Thread.Sleep(preSleepMs);
+            if (OpenClNative.clGetEventInfo(kernelEvent, OpenClNative.ClEventCommandExecutionStatus, sizeof(int), &status, null) != OpenClNative.ClSuccess)
+            {
+                return false;
+            }
+            if (status <= OpenClNative.ClComplete)
+            {
+                return true;
+            }
         }
 
         while (true)
@@ -402,11 +424,11 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
             if (OpenClNative.clGetEventInfo(kernelEvent, OpenClNative.ClEventCommandExecutionStatus, sizeof(int), &status, null) != OpenClNative.ClSuccess ||
                 status <= OpenClNative.ClComplete)
             {
-                return;
+                return false;
             }
 
             double elapsedMs = Stopwatch.GetElapsedTime(dispatchStart).TotalMilliseconds;
-            if (predictedMs >= 4.0 && elapsedMs >= predictedMs - 1.2 && elapsedMs <= predictedMs + 0.8)
+            if (predictedMs >= 5.0 && elapsedMs >= predictedMs - 1.5 && elapsedMs <= predictedMs + 0.8)
             {
                 Thread.Yield();
             }
@@ -493,7 +515,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         _cachedJitMultiMask = null;
 
         (nint jitProg, nint jitKern) = OpenClProgramCache.TryCreateSpecializedMultiKernel(
-            _context, _deviceId, Info, _effectiveCacheDirectory, plan, _useByValueSchedule);
+            _context, _deviceId, Info, _effectiveCacheDirectory, plan, _useByValueSchedule, _enableNvidiaImadOffload);
 
         if (jitKern != 0)
         {
@@ -610,6 +632,25 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         _resultsHost = null;
         _allocatedCapacity = 0;
         _hasLastScalarArgs = false;
+    }
+
+    private static bool ShouldUseNvidiaImadOffload(nint deviceId, GpuDeviceInfo info)
+    {
+        if (info.VendorId != 0x10DEu)
+        {
+            return false;
+        }
+
+        // Ampere (sm_8x) and Ada (sm_89) route IMAD to the FMA pipe separately from the 64-wide INT32 ALU pipe.
+        // Query cl_nv_device_attribute_query when available; default to enabled on NVIDIA sm_8x (and refine after sm_120 verification).
+        uint major = 0;
+        if (OpenClNative.clGetDeviceInfo(deviceId, OpenClNative.ClDeviceComputeCapabilityMajorNv, sizeof(uint), &major, null) == OpenClNative.ClSuccess &&
+            major > 0u)
+        {
+            return major == 8u;
+        }
+
+        return true;
     }
 
     private static void CheckCl(int err, string operation)

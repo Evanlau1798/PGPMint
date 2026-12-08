@@ -77,12 +77,12 @@ public sealed class PortableGpuProbeTests
 
         Assert.True(firstRate > 0);
         Assert.True(secondRate > 0);
-        // 16 interleaved warmups + 32 symmetric ABBA timed dispatches per device
-        Assert.Equal(48, first.TimedSizeCalls);
-        Assert.Equal(48, second.TimedSizeCalls);
+        // 8 ramp warmups (2^16 -> 2^24) + 3 steady warmups + 12 symmetric ABBA timed dispatches per device
+        Assert.Equal(23, first.TimedSizeCalls);
+        Assert.Equal(23, second.TimedSizeCalls);
         Assert.Equal(first.DispatchedCounts, second.DispatchedCounts);
         // Shared ceiling clamped to min(2^30, 2^26) / 4 = 2^24
-        Assert.All(first.DispatchedCounts.Skip(16), count => Assert.Equal(1u << 24, count));
+        Assert.All(first.DispatchedCounts.Skip(11), count => Assert.Equal(1u << 24, count));
     }
 
     private sealed class CpuDevice : IGpuSearchDevice

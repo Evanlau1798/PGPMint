@@ -84,16 +84,18 @@ public class OpenPgpVectorTests
     [Fact]
     public void GpuKernelSourcesAdvertiseAndEmitV8Contracts()
     {
-        Assert.Equal("opencl-sha1-four-v9", OpenClKernelSource.KernelVersion);
+        Assert.Equal("opencl-sha1-four-v10", OpenClKernelSource.KernelVersion);
         Assert.Equal("d3d11-sha1-four-v8", DirectComputeShaderSource.KernelVersion);
         Assert.Equal("metal-sha1-four-v5", MetalKernelSource.KernelVersion);
 
         string openCl = OpenClKernelSource.BuildFourKeyOpenCl();
+        string openClImad = OpenClKernelSource.BuildFourKeyOpenCl(useByValueSchedule: true, enableNvidiaImadOffload: true);
         Assert.Contains("ScheduleParam", openCl, StringComparison.Ordinal);
         Assert.Contains("RuleParam", openCl, StringComparison.Ordinal);
         Assert.Contains("targetLowNoK3", openCl, StringComparison.Ordinal);
         Assert.Contains("0xc3d2e1f0u", openCl, StringComparison.Ordinal);
         Assert.Contains("rev_nibbles", openCl, StringComparison.Ordinal);
+        Assert.Contains("* one + (word)", openClImad, StringComparison.Ordinal);
 
         string openClJit = OpenClKernelSource.BuildSpecializedMultiRuleKernelOnly(
             PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("~CAFE1234,~BEEF5678")),
@@ -112,7 +114,7 @@ public class OpenPgpVectorTests
         Assert.Contains("RuleParam", metal, StringComparison.Ordinal);
         Assert.Contains("rev_nibbles", metal, StringComparison.Ordinal);
 
-        Assert.Equal("vulkan-sha1-four-v9", VulkanSpirvSource.KernelVersion);
+        Assert.Equal("vulkan-sha1-four-v10", VulkanSpirvSource.KernelVersion);
         byte[] spirv = VulkanSpirvSource.BuildFourKeySpirv();
         byte[] singleSpirv = VulkanSpirvSource.BuildFourKeySingleRuleSpirv();
         byte[] jitSpirv = VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(
@@ -131,7 +133,17 @@ public class OpenPgpVectorTests
             "pal:[0-9]{16}",
             "[0-9]{16},twin:CAFE,pal:[01]{8}"
         ];
-        var mods = new List<byte[]> { spirv, singleSpirv, jitSpirv, sliding13Spirv };
+        var mods = new List<byte[]>
+        {
+            spirv,
+            singleSpirv,
+            jitSpirv,
+            sliding13Spirv,
+            VulkanSpirvSource.BuildFourKeySingleRuleSpirv(128, enableNvidiaImadOffload: true),
+            VulkanSpirvSource.BuildFourKeySpirv(128, enableNvidiaImadOffload: true),
+            VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(128, PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("~1145141919810")), enableNvidiaImadOffload: true),
+            VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(128, PGPMint.Core.Search.PatternPlan.From(PGPMint.Core.Search.KeyIdPattern.Parse("[0-9]{16}")), enableNvidiaImadOffload: true)
+        };
         foreach (string inp in extInputs)
         {
             mods.Add(VulkanSpirvSource.BuildSpecializedMultiRuleSpirv(

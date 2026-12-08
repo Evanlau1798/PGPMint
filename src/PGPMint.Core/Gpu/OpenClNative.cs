@@ -25,6 +25,8 @@ internal static unsafe class OpenClNative
     public const uint ClDeviceExtensions = 0x1030;
     public const uint ClDeviceLuidKhr = 0x106D;
     public const uint ClDeviceLuidValidKhr = 0x106C;
+    public const uint ClDeviceComputeCapabilityMajorNv = 0x4000;
+    public const uint ClDeviceComputeCapabilityMinorNv = 0x4001;
 
     public const uint ClProgramBinarySizes = 0x1165;
     public const uint ClProgramBinaries = 0x1166;

@@ -21,6 +21,7 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
     private readonly uint _workgroupSize;
     private readonly ulong _candidatesPerGroup;
     private readonly uint _maxDispatchGroupsX;
+    private readonly bool _enableNvidiaImadOffload;
 
     private readonly ulong _descriptorSetLayout;
     private readonly ulong _pipelineLayout;
@@ -67,10 +68,11 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
     internal static GpuKernelConfiguration ConfigurationFor(uint maxWorkgroupSize, int workgroupSize = 128) =>
         new(FourKeyCount, (int)Math.Clamp(maxWorkgroupSize, 1, (uint)workgroupSize), 1, "ubo-spirv-v4");
 
-    internal VulkanDevice(VulkanAdapterDescriptor adapter, GpuDeviceInfo info, string cacheDirectory, int workgroupSize = 128)
+    internal VulkanDevice(VulkanAdapterDescriptor adapter, GpuDeviceInfo info, string cacheDirectory, int workgroupSize = 128, bool? enableNvidiaImadOffload = null)
     {
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         ArgumentNullException.ThrowIfNull(info);
+        _enableNvidiaImadOffload = enableNvidiaImadOffload ?? (info.VendorId == 0x10DEu);
 
         Array.Copy(Sha1ScheduleHelper.PhaseConstants, 0, _uboStaging, Sha1ScheduleHelper.ScheduleRounds * FourKeyCount, 4);
 
@@ -163,7 +165,7 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
             _pipelineLayout = pl;
 
             (_singleShaderModule, _multiShaderModule, _pipelineCache, _singlePipeline, _multiPipeline, LoadedPipelineCache) = VulkanPipelineCache.CreateComputePipelines(
-                _device, Info, adapter, (int)_workgroupSize, _pipelineLayout, cacheDirectory);
+                _device, Info, adapter, (int)_workgroupSize, _pipelineLayout, cacheDirectory, _enableNvidiaImadOffload);
 
             var poolSizes = stackalloc VulkanNative.VkDescriptorPoolSize[2];
             poolSizes[0] = new VulkanNative.VkDescriptorPoolSize { Type = VulkanNative.VkDescriptorTypeUniformBuffer, DescriptorCount = 1 };

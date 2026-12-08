@@ -7,7 +7,7 @@ namespace PGPMint.Core.Gpu;
 
 public static class VulkanSpirvSource
 {
-    public const string KernelVersion = "vulkan-sha1-four-v9";
+    public const string KernelVersion = "vulkan-sha1-four-v10";
     public const int DefaultWorkgroupSize = 128;
 
     private const uint SpirvMagic = 0x07230203u;
@@ -82,17 +82,17 @@ public static class VulkanSpirvSource
     private const uint ExecutionModelGlCompute = 5;
     private const uint CapabilityShader = 1;
 
-    public static byte[] BuildFourKeySpirv(int workgroupSize = DefaultWorkgroupSize) =>
-        BuildSpirvCore(workgroupSize, includeMultiRule: true);
+    public static byte[] BuildFourKeySpirv(int workgroupSize = DefaultWorkgroupSize, bool enableNvidiaImadOffload = false) =>
+        BuildSpirvCore(workgroupSize, includeMultiRule: true, enableNvidiaImadOffload);
 
-    internal static byte[] BuildFourKeySingleRuleSpirv(int workgroupSize = DefaultWorkgroupSize) =>
-        BuildSpirvCore(workgroupSize, includeMultiRule: false);
+    internal static byte[] BuildFourKeySingleRuleSpirv(int workgroupSize = DefaultWorkgroupSize, bool enableNvidiaImadOffload = false) =>
+        BuildSpirvCore(workgroupSize, includeMultiRule: false, enableNvidiaImadOffload);
 
-    internal static byte[] BuildSpecializedMultiRuleSpirv(int workgroupSize, PatternPlan plan)
+    internal static byte[] BuildSpecializedMultiRuleSpirv(int workgroupSize, PatternPlan plan, bool enableNvidiaImadOffload = false)
     {
         if (plan.HasExtendedPredicates)
         {
-            return BuildExtendedSpecializedSpirv(workgroupSize, plan);
+            return BuildExtendedSpecializedSpirv(workgroupSize, plan, enableNvidiaImadOffload);
         }
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workgroupSize);
@@ -128,6 +128,7 @@ public static class VulkanSpirvSource
 
         // Pre-register all constants up front so SPIR-V type/constant section stays strictly ordered.
         for (uint i = 0; i <= 80u; i++) Cu(i);
+        Cu(0xFFFFFFFFu);
         Cu(0x67452301u); Cu(0xEFCDAB89u); Cu(0x98BADCFEu); Cu(0x10325476u); Cu(0xC3D2E1F0u);
         foreach (uint k in constants) Cu(k);
         foreach (uint tf in templateFixed) Cu(tf);
@@ -226,6 +227,13 @@ public static class VulkanSpirvSource
             pc[i] = pv;
         }
         uint pFirst = pc[0], pCount = pc[1], pCap = pc[6], pStride = pc[7], pMode = pc[8];
+        uint vOne = c1;
+        if (enableNvidiaImadOffload)
+        {
+            uint isImpossible = IEq(pMode, Cu(0xFFFFFFFFu));
+            vOne = b.NewId();
+            b.EmitFunc(OpSelect, tU32, vOne, isImpossible, pFirst, c1);
+        }
 
         var wVecs = new uint[Sha1ScheduleHelper.ScheduleRounds][];
         for (int t = 5; t < Sha1ScheduleHelper.ScheduleRounds; t++)
@@ -490,9 +498,14 @@ public static class VulkanSpirvSource
 
             for (int lane = 0; lane < 4; lane++)
             {
-                uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
+                uint mixVal = MixOp(phase, lb[lane], lc[lane], ld[lane]);
+                uint em = enableNvidiaImadOffload ? IAdd(IMul(le[lane], vOne), mixVal) : IAdd(le[lane], mixVal);
+                uint t1 = IAdd(em, Rotl(la[lane], 5));
                 uint bw = t is 14 or 15 ? Cu(templateFixed[t]) : wVecs[t][lane];
-                uint nx = mask == 0u ? IAdd(t1, bw) : IAdd(t1, IAdd(BXor(bw, tw), kv));
+                uint wordVal = mask == 0u
+                    ? bw
+                    : (enableNvidiaImadOffload ? IAdd(IMul(BXor(bw, tw), vOne), kv) : IAdd(BXor(bw, tw), kv));
+                uint nx = enableNvidiaImadOffload ? IAdd(IMul(t1, vOne), wordVal) : IAdd(t1, wordVal);
                 le[lane] = ld[lane]; ld[lane] = lc[lane]; lc[lane] = Rotl(lb[lane], 30); lb[lane] = la[lane]; la[lane] = nx;
             }
         }
@@ -509,7 +522,7 @@ public static class VulkanSpirvSource
         return b.Assemble(fnMain, workgroupSize, vGid);
     }
 
-    private static byte[] BuildSpirvCore(int workgroupSize, bool includeMultiRule)
+    private static byte[] BuildSpirvCore(int workgroupSize, bool includeMultiRule, bool enableNvidiaImadOffload = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workgroupSize);
 
@@ -733,6 +746,13 @@ public static class VulkanSpirvSource
 
         uint pFirst = pc[0], pCount = pc[1], pMaskLow = pc[2], pTargetLow = pc[3];
         uint pMaskHigh = pc[4], pTargetHigh = pc[5], pCap = pc[6], pStride = pc[7], pMode = pc[8];
+        uint vOne = c1;
+        if (enableNvidiaImadOffload)
+        {
+            uint isImpossible = BinOp(OpIEqual, tBool, pMode, cAllOnes);
+            vOne = b.NewId();
+            b.EmitFunc(OpSelect, tU32, vOne, isImpossible, pFirst, c1);
+        }
         uint tLowNoK3 = IAdd(Rotl(IAdd(pTargetLow, Cu(unchecked(0u - 0xC3D2E1F0u))), 2), cNegK3);
         uint tHighNoK3 = IAdd(Rotl(IAdd(pTargetHigh, Cu(unchecked(0u - 0x10325476u))), 2), cNegK3);
         uint isFullLow = BinOp(OpIEqual, tBool, pMaskLow, cAllOnes);
@@ -1446,11 +1466,14 @@ public static class VulkanSpirvSource
 
             for (int lane = 0; lane < 4; lane++)
             {
-                uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
+                uint mixVal = MixOp(phase, lb[lane], lc[lane], ld[lane]);
+                uint em = enableNvidiaImadOffload ? IAdd(IMul(le[lane], vOne), mixVal) : IAdd(le[lane], mixVal);
+                uint t1 = IAdd(em, Rotl(la[lane], 5));
                 uint bw = t is 14 or 15 ? Cu(templateFixed[t]) : wVecs[t][lane];
-                uint nx = mask == 0u
-                    ? IAdd(t1, bw)
-                    : IAdd(t1, IAdd(BXor(bw, tw), kv));
+                uint wordVal = mask == 0u
+                    ? bw
+                    : (enableNvidiaImadOffload ? IAdd(IMul(BXor(bw, tw), vOne), kv) : IAdd(BXor(bw, tw), kv));
+                uint nx = enableNvidiaImadOffload ? IAdd(IMul(t1, vOne), wordVal) : IAdd(t1, wordVal);
 
                 le[lane] = ld[lane];
                 ld[lane] = lc[lane];
@@ -1473,7 +1496,7 @@ public static class VulkanSpirvSource
         return b.Assemble(fnMain, workgroupSize, vGid);
     }
 
-    private static byte[] BuildExtendedSpecializedSpirv(int workgroupSize, PatternPlan plan)
+    private static byte[] BuildExtendedSpecializedSpirv(int workgroupSize, PatternPlan plan, bool enableNvidiaImadOffload = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workgroupSize);
 
@@ -1614,6 +1637,13 @@ public static class VulkanSpirvSource
             pc[i] = pv;
         }
         uint pFirst = pc[0], pCount = pc[1], pCap = pc[6], pStride = pc[7], pMode = pc[8];
+        uint vOne = c1;
+        if (enableNvidiaImadOffload)
+        {
+            uint isImpossible = IEq(pMode, Cu(0xFFFFFFFFu));
+            vOne = b.NewId();
+            b.EmitFunc(OpSelect, tU32, vOne, isImpossible, pFirst, c1);
+        }
 
         var wVecs = new uint[Sha1ScheduleHelper.ScheduleRounds][];
         for (int t = 5; t < Sha1ScheduleHelper.ScheduleRounds; t++)
@@ -1883,11 +1913,14 @@ public static class VulkanSpirvSource
 
             for (int lane = 0; lane < 4; lane++)
             {
-                uint t1 = IAdd(IAdd(le[lane], MixOp(phase, lb[lane], lc[lane], ld[lane])), Rotl(la[lane], 5));
+                uint mixVal = MixOp(phase, lb[lane], lc[lane], ld[lane]);
+                uint em = enableNvidiaImadOffload ? IAdd(IMul(le[lane], vOne), mixVal) : IAdd(le[lane], mixVal);
+                uint t1 = IAdd(em, Rotl(la[lane], 5));
                 uint bw = t is 14 or 15 ? Cu(templateFixed[t]) : wVecs[t][lane];
-                uint nx = mask == 0u
-                    ? IAdd(t1, bw)
-                    : IAdd(t1, IAdd(BXor(bw, tw), kv));
+                uint wordVal = mask == 0u
+                    ? bw
+                    : (enableNvidiaImadOffload ? IAdd(IMul(BXor(bw, tw), vOne), kv) : IAdd(BXor(bw, tw), kv));
+                uint nx = enableNvidiaImadOffload ? IAdd(IMul(t1, vOne), wordVal) : IAdd(t1, wordVal);
 
                 le[lane] = ld[lane]; ld[lane] = lc[lane]; lc[lane] = Rotl(lb[lane], 30); lb[lane] = la[lane]; la[lane] = nx;
             }

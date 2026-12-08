@@ -294,7 +294,7 @@ public sealed unsafe partial class VulkanDevice
 
         _cachedJitMultiMask = null;
         (_jitMultiShaderModule, _jitMultiPipeline) = VulkanPipelineCache.CreateSpecializedMultiPipeline(
-            _device, _pipelineCache, _pipelineLayout, (int)_workgroupSize, plan);
+            _device, _pipelineCache, _pipelineLayout, (int)_workgroupSize, plan, _enableNvidiaImadOffload);
         _cachedJitMultiMask = canonicalMask;
     }
 

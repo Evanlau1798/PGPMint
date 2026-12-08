@@ -13,11 +13,11 @@ internal static unsafe class OpenClProgramCache
     private const int MaxCacheCharacters = DigestHexCharacters + 1 + 4 * ((MaxBinaryBytes + 2) / 3);
 
     internal static (nint Program, nint MultiKernel, nint SingleKernel, bool Cached) Create(
-        nint context, nint device, GpuDeviceInfo info, string cacheDirectory, bool useByValueSchedule = true)
+        nint context, nint device, GpuDeviceInfo info, string cacheDirectory, bool useByValueSchedule = true, bool enableNvidiaImadOffload = false)
     {
-        string combinedSource = OpenClKernelSource.BuildFourKeyOpenCl(useByValueSchedule)
+        string combinedSource = OpenClKernelSource.BuildFourKeyOpenCl(useByValueSchedule, enableNvidiaImadOffload)
             + "\n"
-            + OpenClKernelSource.BuildFourKeySingleRuleKernelOnly(useByValueSchedule);
+            + OpenClKernelSource.BuildFourKeySingleRuleKernelOnly(useByValueSchedule, enableNvidiaImadOffload);
         byte[] source = Encoding.ASCII.GetBytes(combinedSource);
         string path = CachePath(cacheDirectory, info, source);
         byte[]? binary = ReadBinary(path);
@@ -80,8 +80,12 @@ internal static unsafe class OpenClProgramCache
         GpuDeviceInfo info,
         string cacheDirectory,
         PatternPlan plan,
-        bool useByValueSchedule)
+        bool useByValueSchedule,
+        bool enableNvidiaImadOffload = false)
     {
+        string stepNextExpr = enableNvidiaImadOffload
+            ? "((s).e + (mix) + rotate((s).a, 5u)) * one + (word)"
+            : "((s).e + (mix) + rotate((s).a, 5u)) + (word)";
         string header =
             $"typedef struct {{ uint w[{PGPMint.Core.Crypto.Sha1ScheduleHelper.ScheduleRounds * 4}]; uint k[4]; }} ScheduleParam;\n" +
             "typedef struct { uint a, b, c, d, e; } Sha1State;\n" +
@@ -91,11 +95,11 @@ internal static unsafe class OpenClProgramCache
             "#define MIX3(b, c, d) ((b) ^ (c) ^ (d))\n" +
             "#define STEP(s, word, mix) do { \\\n" +
             "    const uint b = (s).b, c = (s).c, d = (s).d; \\\n" +
-            "    const uint next = ((s).e + (mix) + rotate((s).a, 5u)) + (word); \\\n" +
+            $"    const uint next = {stepNextExpr}; \\\n" +
             "    (s).e = d; (s).d = c; (s).c = rotate(b, 30u); \\\n" +
             "    (s).b = (s).a; (s).a = next; \\\n" +
             "} while (0)\n\n";
-        byte[] source = Encoding.ASCII.GetBytes(header + OpenClKernelSource.BuildSpecializedMultiRuleKernelOnly(plan, useByValueSchedule));
+        byte[] source = Encoding.ASCII.GetBytes(header + OpenClKernelSource.BuildSpecializedMultiRuleKernelOnly(plan, useByValueSchedule, enableNvidiaImadOffload));
         string jitPath = Path.ChangeExtension(CachePath(cacheDirectory, info, source), ".cljit");
 
         byte[]? binary = ReadBinary(jitPath);
