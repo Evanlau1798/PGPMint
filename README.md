@@ -72,10 +72,10 @@ End-to-end sustained `Max`-tier throughput across physical GPUs (RTX 5090 / 3090
 
 | Device / OS | Backend | Sustained Speed (`Max`) | Power / Efficiency | Notes |
 |---|---|---|---|---|
-| **RTX 5090 (Linux x64, 450 W Cap)** | **OpenCL** (`4x128`) | **76.18–77.67 GH/s** | `450.0 W` (**`172.61 MH/W`**) | `83.93 GH/s` micro peak (`wg=64`); `74.70 GH/s` 180s steady |
-| **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`4x128`) | **49.43–50.41 GH/s** | `598.8 W` (`82.54 MH/W`) | Dual `300 W` cap (`2.03x` scaling); `46.42 GH/s` 60s steady |
-| **RTX 3090 (Linux x64)** | **OpenCL** (`4x128`) | **25.51–25.93 GH/s** | `298.7 W` (**`85.42 MH/W`**) | `300 W` cap; `25.10 GH/s @ 66–70 C` (`0/60` thermal throttle) |
-| **RTX 3080 (Windows 11 x64)** | **Vulkan** (`4x128`) | **22.51–23.23 GH/s** | `346.6 W` (`64.95 MH/W`) | OpenCL `23.19 GH/s`, D3D11 `14.38 GH/s` fallback |
+| **RTX 5090 (Linux x64, 450 W Cap)** | **OpenCL** (`v10`, `4x128`) | **78.32–79.48 GH/s** | `450.0 W` (**`174.05 MH/W`**) | `87.76 GH/s` micro (`84.58 GH/s` sliding); 60s steady `76.28 GH/s` (`CV 0.82%`) |
+| **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`v4` ref, `4x128`) | **49.43–50.41 GH/s** | `598.8 W` (`82.54 MH/W`) | Dual `300 W` cap (`2.03x` scaling); `46.42 GH/s` 60s steady (`v1.2.1` ref) |
+| **RTX 3090 (Linux x64)** | **OpenCL** (`v10` IMAD, `4x128`) | **28.16–28.54 GH/s** | `299.4 W` (**`94.05 MH/W`**) | `300 W` cap; `29.82 GH/s` micro (`+18.5%` IMAD); 60s `28.07 GH/s` (`CV 0.78%`) |
+| **RTX 3080 (Windows 11 x64)** | **Vulkan** (`v10` IMAD, `4x128`) | **22.82–23.05 GH/s** | `345.5 W` (`66.06 MH/W`) | `23.41 GH/s` micro; P3 `Balanced` `52.17 MH/W` (`109 W`); 60s `22.86 GH/s` |
 | **Apple M3 (macOS 15.6.1)** | **MoltenVK** | **~2.25 GH/s** | — | Native SwiftUI sidecar on Apple Silicon |
 | **Intel Alder Lake UHD (Rocky 9.8)** | **Vulkan** | **566.99 MH/s** peak | — | `561.90 MH/s` median calibrated (Mesa 25.2.7) |
 
