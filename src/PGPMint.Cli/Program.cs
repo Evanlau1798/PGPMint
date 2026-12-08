@@ -54,6 +54,7 @@ public static class Program
             }
             if (options.Command == "benchmark") return await BenchmarkCommand.RunAsync(backend, devices, options);
             if (options.Command == "curve") return await CurveCommand.RunAsync(backend, devices, options);
+            if (options.Command == "diag") return await DiagCommand.RunAsync(backend, devices, options);
             return await SearchCommand.RunAsync(backend, devices, options);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or InvalidDataException or CryptographicException or NotSupportedException or JsonException
@@ -104,6 +105,12 @@ public static class Program
                       [--pattern HEX[,HEX...]] [--anywhere] [--structure none|twin|pal]
                       [--settle-seconds 3] [--measure-seconds 5]
                       [--out-csv PATH] [--out-json PATH] [--data-dir PATH] [--password-stdin]
+        pgpmint diag [--backend NAME] [--device KEY] [--workgroup 64|128|256]
+                     [--pattern HEX[,HEX...]] [--anywhere] [--structure none|twin|pal]
+                     [--ladder] [--use-desktop-config]
+                     [--cooldown-seconds 30] [--cooldown-temp 55] [--no-cooldown]
+                     [--calibration-seconds 30] [--run-seconds 60]
+                     [--ab-seconds 7] [--skip-ab] [--out-dir PATH]
         pgpmint search --pattern HEX_OR_MASK [--pattern ...] [--anywhere] [--structure none|twin|pal]
                        [--ladder] [--backend NAME] [--device KEY]
                        [--data-dir PATH] [--since DATE_OR_UNIX] [--until DATE_OR_UNIX]
@@ -120,6 +127,6 @@ public static class Program
         for export (empty permits an unprotected OpenPGP export). Keychain vaults only
         read the export-passphrase line and require an unlocked desktop login session.
         Passwords must never be passed as command-line arguments. Ctrl+C saves progress.
-        Benchmark uses isolated disposable data; it does not open the user's vault.
+        Benchmark and diag use isolated disposable data; they do not open the user's vault.
         """;
 }

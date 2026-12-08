@@ -283,4 +283,70 @@ public sealed class CommandLineTests
         Assert.Empty(parsed.Options);
         Assert.True(PGPMint.Core.AppVersion.TryParseSemVer(PGPMint.Core.AppVersion.Current, out _));
     }
+
+    [Theory]
+    [InlineData("diag --cooldown-seconds 0")]
+    [InlineData("diag --cooldown-temp 24")]
+    [InlineData("diag --cooldown-temp 96")]
+    [InlineData("diag --calibration-seconds 0")]
+    [InlineData("diag --run-seconds 0")]
+    [InlineData("diag --ab-seconds 0")]
+    [InlineData("diag --password secret")]
+    public void InvalidDiagOptionsAreRejected(string args) =>
+        Assert.Throws<ArgumentException>(() => CommandLine.Parse(args.Split(' ')));
+
+    [Fact]
+    public void DiagOptionsParseAndResolveDesktopConfigReadOnly()
+    {
+        var parsed = CommandLine.Parse([
+            "diag", "--use-desktop-config", "--cooldown-seconds", "20", "--cooldown-temp", "52",
+            "--calibration-seconds", "15", "--run-seconds", "45", "--ab-seconds", "5",
+            "--skip-ab", "--out-dir", "./diag-out"
+        ]);
+        Assert.Equal("diag", parsed.Command);
+        Assert.True(parsed.Has("use-desktop-config"));
+        Assert.True(parsed.Has("skip-ab"));
+        Assert.Equal(20, parsed.Number("cooldown-seconds", 30));
+        Assert.Equal(52, parsed.Number("cooldown-temp", 55));
+        Assert.Equal(15, parsed.Number("calibration-seconds", 30));
+        Assert.Equal(45, parsed.Number("run-seconds", 60));
+        Assert.Equal(5, parsed.Number("ab-seconds", 7));
+        Assert.Equal("./diag-out", parsed.Get("out-dir"));
+
+        string root = Path.Combine(Path.GetTempPath(), "PGPMint-CliDiagCfg-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new PGPMint.Core.Storage.AppStateStore(root);
+            store.Update(s =>
+            {
+                s.TargetInput = "~1145141919810";
+                s.EnableProgressiveLadder = true;
+                s.MaxGpuTemperatureCelsius = 82;
+            });
+            DateTime beforeWrite = File.GetLastWriteTimeUtc(store.StateFilePath);
+
+            DiagConfigSnapshot cfg = DiagCommand.ResolveConfig(parsed, root);
+            Assert.True(cfg.LoadedFromDisk);
+            Assert.True(cfg.Pattern.MatchAnywhereInKeyId);
+            Assert.Equal(4, cfg.Pattern.EffectiveRuleCount);
+            Assert.True(cfg.EnableLadder);
+            Assert.Equal(82, cfg.MaxGpuTemperatureCelsius);
+            Assert.Equal(beforeWrite, File.GetLastWriteTimeUtc(store.StateFilePath));
+
+            var overridden = CommandLine.Parse(["diag", "--use-desktop-config", "--pattern", "DEADBEEF"]);
+            DiagConfigSnapshot cfgOverride = DiagCommand.ResolveConfig(overridden, root);
+            Assert.False(cfgOverride.Pattern.MatchAnywhereInKeyId);
+            Assert.Equal("********DEADBEEF", cfgOverride.Pattern.CanonicalMask);
+            Assert.Equal(82, cfgOverride.MaxGpuTemperatureCelsius);
+
+            Assert.Equal("None", NvmlDiagProbe.FormatThrottleFlags(0UL));
+            Assert.Equal("SwPowerCap|SwThermal", NvmlDiagProbe.FormatThrottleFlags(0x4UL | 0x20UL));
+            Assert.Equal(3.0, DiagCommand.ComputeMedian([5.0, 1.0, 3.0]));
+            Assert.Equal(95.0, DiagCommand.ComputePercentile(Enumerable.Range(1, 100).Select(x => (double)x).ToArray(), 0.95));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
 }

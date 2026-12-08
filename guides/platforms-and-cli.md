@@ -61,6 +61,9 @@ On Windows, run `PGPMint-cli-win-x64.exe` (or `PGPMint-cli-win-arm64.exe`). On m
 # Sweep 21-point power efficiency curve (0%-100%)
 ./pgpmint curve --backend opencl --pattern BEEF
 
+# Run startup peak & throughput diagnostics (cold calibration -> steady Max + sensor/batch/IMAD A/B; disposable data)
+./pgpmint diag --use-desktop-config --out-dir ./diag-results
+
 # Search with multi-target patterns, character classes, sliding match, thermal guard, and hit hook
 ./pgpmint search --pattern "[0-9]{4}CAFE,DEAD*BEEF" --anywhere --tier efficiency --max-temp 80 \
   --keep-running --status-interval 5 --json --on-hit-exec ./notify.sh
@@ -86,4 +89,4 @@ On Windows, run `PGPMint-cli-win-x64.exe` (or `PGPMint-cli-win-arm64.exe`). On m
 - **Interactive & Automated Passwords**: Interactive prompts suppress terminal echo. For automation, pass `--password-stdin`: `search`, `sync`, and password-vault commands read the vault password on line 1; `export` reads the vault password on line 1 and the OpenPGP key passphrase on line 2 (for macOS keychain vaults, `export` consumes line 1 directly as the OpenPGP passphrase). Never pass passwords as CLI arguments or print them into logs.
 - **macOS Keychain Headless Note**: Unlocking an existing macOS keychain vault requires an unlocked desktop login session for the owning user and may trigger a system authorization prompt.
 - **Stop & Save Behavior**: `search` stops after its first saved match by default unless `--keep-running` is specified. Pressing `Ctrl+C` stops gracefully after the active batch and persists progress.
-- **Diagnostic Scope**: `devices` reports hardware discovery only and does not verify correctness; `verify` checks GPU outputs against CPU SHA-1; `benchmark` reports microbenchmarks separately from `MultiGpuCoordinator` runs and never touches your user vault. Standard CI runs verify compilation and CPU unit tests, not physical GPU throughput.
+- **Diagnostic Scope**: `devices` reports hardware discovery only and does not verify correctness; `verify` checks GPU outputs against CPU SHA-1; `benchmark` and `diag` report isolated measurements separately and never open or modify your user vault (`diag --use-desktop-config` reads only non-secret search settings from `state.json`). Standard CI runs verify compilation and CPU unit tests, not physical GPU throughput.
