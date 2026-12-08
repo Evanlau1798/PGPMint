@@ -43,6 +43,7 @@ public sealed class TrayIconService : IDisposable
     private const uint CmdTierBalanced = 1011;
     private const uint CmdTierEfficiency = 1012;
     private const uint CmdTierMax = 1013;
+    private const uint CmdCancelCurve = 1020;
 
     private readonly string _className = "PGPMintTrayHost_" + Guid.NewGuid().ToString("N")[..8];
     private readonly WndProcDelegate _wndProc;
@@ -68,12 +69,31 @@ public sealed class TrayIconService : IDisposable
     private string _miniHudLabel = "Floating HUD";
     private bool _miniHudChecked = true;
     private string _quitLabel = "Quit";
+    private bool _curveMeasurementActive;
+    private string _curveStatusLine = string.Empty;
+    private string _curveCancelLabel = "Cancel Curve Measurement";
 
     public event EventHandler? OpenRequested;
     public event EventHandler? ToggleSearchRequested;
     public event EventHandler<PowerTier>? PowerTierRequested;
     public event EventHandler? ToggleMiniHudRequested;
+    public event EventHandler? CancelCurveRequested;
     public event EventHandler? QuitRequested;
+
+    public void SetCurveMeasurementOverlay(bool active, string? statusLine, string? cancelLabel = null)
+    {
+        _curveMeasurementActive = active;
+        _curveStatusLine = statusLine ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(cancelLabel))
+        {
+            _curveCancelLabel = cancelLabel;
+        }
+
+        if (active && !string.IsNullOrWhiteSpace(_curveStatusLine))
+        {
+            UpdateTooltip(_curveStatusLine);
+        }
+    }
 
     public IntPtr AppIconHandle => _hIcon;
 
@@ -273,6 +293,9 @@ public sealed class TrayIconService : IDisposable
                 case CmdToggleMiniHud:
                     ToggleMiniHudRequested?.Invoke(this, EventArgs.Empty);
                     break;
+                case CmdCancelCurve:
+                    CancelCurveRequested?.Invoke(this, EventArgs.Empty);
+                    break;
                 case CmdQuit:
                     QuitRequested?.Invoke(this, EventArgs.Empty);
                     break;
@@ -299,35 +322,50 @@ public sealed class TrayIconService : IDisposable
         _isMenuOpen = true;
         try
         {
-            bool hasHeader = false;
-            if (!string.IsNullOrWhiteSpace(_summaryLine1))
+            if (_curveMeasurementActive)
             {
-                AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, _summaryLine1);
-                hasHeader = true;
-            }
-            if (!string.IsNullOrWhiteSpace(_summaryLine2))
-            {
-                AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, _summaryLine2);
-                hasHeader = true;
-            }
-            if (hasHeader)
-            {
-                AppendMenuW(menu, MfSeparator, 0, null);
-            }
+                if (!string.IsNullOrWhiteSpace(_curveStatusLine))
+                {
+                    AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, _curveStatusLine);
+                    AppendMenuW(menu, MfSeparator, 0, null);
+                }
 
-            AppendMenuW(menu, MfString, CmdOpen, _openLabel);
-            AppendMenuW(menu, MfString | (_canToggleSearch ? 0u : (MfGrayed | MfDisabled)), CmdToggle, _toggleLabel);
-            AppendMenuW(menu, MfSeparator, 0, null);
-            uint tierDisabled = _canSelectTier ? 0u : (MfGrayed | MfDisabled);
-            AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Eco ? MfChecked : 0u), CmdTierEco, _tierEcoLabel);
-            AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Balanced ? MfChecked : 0u), CmdTierBalanced, _tierBalancedLabel);
-            AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Efficiency ? MfChecked : 0u), CmdTierEfficiency, _tierEfficiencyLabel);
-            AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Max ? MfChecked : 0u), CmdTierMax, _tierMaxLabel);
-            AppendMenuW(menu, MfSeparator, 0, null);
-            AppendMenuW(menu, MfString | (_miniHudChecked ? MfChecked : 0u), CmdToggleMiniHud, _miniHudLabel);
-            AppendMenuW(menu, MfSeparator, 0, null);
-            AppendMenuW(menu, MfString, CmdQuit, _quitLabel);
-            SetMenuDefaultItem(menu, CmdOpen, 0);
+                AppendMenuW(menu, MfString, CmdCancelCurve, _curveCancelLabel);
+                AppendMenuW(menu, MfSeparator, 0, null);
+                AppendMenuW(menu, MfString, CmdQuit, _quitLabel);
+            }
+            else
+            {
+                bool hasHeader = false;
+                if (!string.IsNullOrWhiteSpace(_summaryLine1))
+                {
+                    AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, _summaryLine1);
+                    hasHeader = true;
+                }
+                if (!string.IsNullOrWhiteSpace(_summaryLine2))
+                {
+                    AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, _summaryLine2);
+                    hasHeader = true;
+                }
+                if (hasHeader)
+                {
+                    AppendMenuW(menu, MfSeparator, 0, null);
+                }
+
+                AppendMenuW(menu, MfString, CmdOpen, _openLabel);
+                AppendMenuW(menu, MfString | (_canToggleSearch ? 0u : (MfGrayed | MfDisabled)), CmdToggle, _toggleLabel);
+                AppendMenuW(menu, MfSeparator, 0, null);
+                uint tierDisabled = _canSelectTier ? 0u : (MfGrayed | MfDisabled);
+                AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Eco ? MfChecked : 0u), CmdTierEco, _tierEcoLabel);
+                AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Balanced ? MfChecked : 0u), CmdTierBalanced, _tierBalancedLabel);
+                AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Efficiency ? MfChecked : 0u), CmdTierEfficiency, _tierEfficiencyLabel);
+                AppendMenuW(menu, MfString | tierDisabled | (_activeTier == PowerTier.Max ? MfChecked : 0u), CmdTierMax, _tierMaxLabel);
+                AppendMenuW(menu, MfSeparator, 0, null);
+                AppendMenuW(menu, MfString | (_miniHudChecked ? MfChecked : 0u), CmdToggleMiniHud, _miniHudLabel);
+                AppendMenuW(menu, MfSeparator, 0, null);
+                AppendMenuW(menu, MfString, CmdQuit, _quitLabel);
+                SetMenuDefaultItem(menu, CmdOpen, 0);
+            }
 
             GetCursorPos(out POINT pt);
             SetForegroundWindow(_hwnd);

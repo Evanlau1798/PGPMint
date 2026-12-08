@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% conservador: {0}",
     "EtaTooltipP99Format": "Límite 99%: {0}",
     "EtaTooltipEffectiveRateFormat": "Velocidad efectiva: {0}",
-    "EtaTooltipMemorylessNote": "Cada hash es un intento aleatorio independiente (sin memoria)."
+    "EtaTooltipMemorylessNote": "Cada hash es un intento aleatorio independiente (sin memoria).",
+    "MeasureCurveButton": "Medir curva",
+    "MeasureCurveTitle": "Medir curva de eficiencia GPU",
+    "MeasureCurveNotice": "Ejecuta enfriamiento, curva completa de 21 puntos (0% y 100%-5%) y estabilidad de 60s (~4 min) con objetivo unico fijo. Las ventanas de PGPMint se ocultaran. No uses el equipo ni apps con GPU.",
+    "MeasureCurveMacNotice": "Nota macOS: cierra otras ventanas y fondos animados. En macOS 26 con Liquid Glass, activa Reducir transparencia para evitar carga de WindowServer.",
+    "MeasureCurveSelectGpuLabel": "Seleccionar GPU para medir",
+    "MeasureCurveAllGpusOption": "Todas las GPU combinadas ({0})",
+    "MeasureCurveStartButton": "Comprobar e iniciar",
+    "MeasureCurveRetryCheckButton": "Volver a comprobar",
+    "MeasureCurveBlockedTitle": "No se puede iniciar: GPU en uso",
+    "MeasureCurveBlockedBody": "Estas aplicaciones estan usando la GPU. Cierralas y vuelve a intentar:\n{0}",
+    "MeasureCurveAbortedTitle": "Medicion cancelada",
+    "MeasureCurveAbortedBody": "Se detecto actividad GPU externa ({0}). La medicion se cancelo para evitar datos contaminados.",
+    "MeasureCurveRunningTray": "Midiendo curva ({0}%) - No usar el PC",
+    "MeasureCurveCancelButton": "Cancelar medicion de curva",
+    "MeasureCurveCompleteTitle": "Medicion completada",
+    "MeasureCurveSummaryFormat": "GPU: {0}\n100% estable: {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\nEstabilidad 60s: {4:F3} GH/s (CV {5:F2}%)\nArchivo local: {6}\n\nSubir este resultado anonimizado a la base oficial de PGPMint?",
+    "MeasureCurveUploadGitHub": "Subir mediante GitHub PR",
+    "MeasureCurveUploadAnonymous": "Envio anonimo en un clic",
+    "MeasureCurveKeepLocal": "Guardar solo localmente",
+    "MeasureCurveDeviceCodeFormat": "Abre {0} en tu navegador e introduce el codigo: {1}\nTras autorizar, PGPMint creara el Fork y PR automaticamente...",
+    "MeasureCurveUploadedFormat": "Subido correctamente! Pull Request:\n{0}"
   }
 }

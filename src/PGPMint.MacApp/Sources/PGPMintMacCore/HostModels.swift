@@ -526,9 +526,64 @@ public struct HostError: Error, Equatable, Sendable {
     }
 }
 
+public struct CurveOffenderDto: Codable, Equatable, Sendable {
+    public let pid: Int
+    public let processName: String
+    public let engineUtilPercent: Double
+    public let vramMiB: UInt64
+    public let engineKind: String
+}
+
+public struct CurveContentionDto: Codable, Equatable, Sendable {
+    public let isContended: Bool
+    public let otherGpuUtilPercent: Double
+    public let offenders: [CurveOffenderDto]
+    public let warnings: [String]
+}
+
+public struct CurveProgressDto: Codable, Equatable, Sendable {
+    public let phase: String
+    public let stepIndex: Int
+    public let totalSteps: Int
+    public let overallFraction: Double
+    public let statusMessage: String
+}
+
+public struct CurveCompletedDto: Codable, Equatable, Sendable {
+    public let succeeded: Bool
+    public let cancelled: Bool
+    public let abortedByContention: Bool
+    public let offenderSummary: String?
+    public let errorMessage: String?
+    public let savedJsonPath: String?
+    public let gpuModel: String?
+    public let gpuCount: Int
+    public let fullGhps: Double
+    public let fullPowerW: Double
+    public let fullMhpw: Double
+    public let stabilityMeanGhps: Double
+    public let stabilityCvPercent: Double
+    public let contentSha256: String?
+}
+
+public struct CurveDeviceAuthDto: Codable, Equatable, Sendable {
+    public let userCode: String
+    public let verificationUri: String
+    public let deviceCode: String
+    public let expiresInSeconds: Int
+    public let intervalSeconds: Int
+}
+
+public struct CurveSubmitResultDto: Codable, Equatable, Sendable {
+    public let pullRequestUrl: String
+    public let submissionPath: String
+    public let signedCommitSha: String?
+}
+
 public enum HostEventMessage: Sendable {
     case telemetry(HostTelemetryDto)
     case matchFound(HostMatchDto)
     case milestoneFound(HostMilestoneDto)
+    case curveProgress(CurveProgressDto)
     case terminated(Int32, String)
 }

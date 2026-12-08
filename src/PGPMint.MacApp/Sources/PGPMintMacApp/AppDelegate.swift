@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var mainWindow: NSWindow?
     private var mainHostingController: NSHostingController<RootContentView>?
     private var settingsWindow: NSWindow?
+    private var curveWorkspaceObserver: NSObjectProtocol?
     private var terminating = false
     private var lastMeasuredHeight: CGFloat = 0
     private var hasPresentedInitialWindow = false
@@ -35,6 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         model.onMenuBarStateChanged = { [weak self] in
             self?.menuBar?.refresh()
+        }
+
+        model.onCurveWindowIsolationChanged = { [weak self] isolated in
+            self?.setCurveWindowIsolation(isolated)
         }
 
         createMainWindowOffscreen()
@@ -124,6 +129,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func hideMainWindow() {
         mainWindow?.orderOut(nil)
+        menuBar?.refresh()
+    }
+
+    func setCurveWindowIsolation(_ isolated: Bool) {
+        if isolated {
+            // Order out all PGPMint windows to stop SwiftUI/AppKit compositing and macOS Liquid Glass backdrop rendering.
+            settingsWindow?.makeFirstResponder(nil)
+            settingsWindow?.orderOut(nil)
+            mainWindow?.makeFirstResponder(nil)
+            mainWindow?.orderOut(nil)
+
+            if curveWorkspaceObserver == nil {
+                let ownPid = ProcessInfo.processInfo.processIdentifier
+                curveWorkspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                    forName: NSWorkspace.didActivateApplicationNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] note in
+                    guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                          app.processIdentifier != ownPid else {
+                        return
+                    }
+                    Task { @MainActor [weak self] in
+                        guard let self, self.model.isMeasuringCurve else { return }
+                        await self.model.cancelCurveBenchmark()
+                    }
+                }
+            }
+        } else {
+            if let obs = curveWorkspaceObserver {
+                NSWorkspace.shared.notificationCenter.removeObserver(obs)
+                curveWorkspaceObserver = nil
+            }
+            showMainWindow()
+            if settingsWindow != nil {
+                openSettingsWindow()
+            }
+        }
         menuBar?.refresh()
     }
 

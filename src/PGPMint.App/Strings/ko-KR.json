@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% 보수적 추정: {0}",
     "EtaTooltipP99Format": "99% 상한 추정: {0}",
     "EtaTooltipEffectiveRateFormat": "기준 유효 속도: {0}",
-    "EtaTooltipMemorylessNote": "각 해시는 독립적인 무작위 시행(무기억성)입니다."
+    "EtaTooltipMemorylessNote": "각 해시는 독립적인 무작위 시행(무기억성)입니다.",
+    "MeasureCurveButton": "효율 곡선 측정",
+    "MeasureCurveTitle": "GPU 전력 효율 곡선 측정",
+    "MeasureCurveNotice": "냉각, 21포인트 전체 곡선(0% 및 100%-5%), 60초 풀로드 안정성을 고정 단일 타깃으로 측정합니다(약 4분 소요). 측정 중 PGPMint 창이 숨겨지며 PC 조작 및 GPU 앱 실행을 중단해 주세요.",
+    "MeasureCurveMacNotice": "macOS 안내: 다른 창과 라이브 배경화면을 닫아 주세요. macOS 26 Liquid Glass 등 반투명 효과가 활성화된 경우 투명도 줄이기 설정을 권장합니다.",
+    "MeasureCurveSelectGpuLabel": "측정할 GPU 선택",
+    "MeasureCurveAllGpusOption": "모든 GPU 합산 ({0}개)",
+    "MeasureCurveStartButton": "확인 및 시작",
+    "MeasureCurveRetryCheckButton": "다시 확인",
+    "MeasureCurveBlockedTitle": "시작 불가: GPU 사용 중",
+    "MeasureCurveBlockedBody": "다음 앱이 GPU를 사용 중입니다. 종료 후 다시 시도하세요:\n{0}",
+    "MeasureCurveAbortedTitle": "측정 중단됨",
+    "MeasureCurveAbortedBody": "측정 중 외부 GPU 부하({0})가 감지되어 오염 방지를 위해 자동 중단되었습니다. 앱을 닫고 다시 시도하세요.",
+    "MeasureCurveRunningTray": "효율 곡선 측정 중 ({0}%) - PC 조작 금지",
+    "MeasureCurveCancelButton": "효율 곡선 측정 취소",
+    "MeasureCurveCompleteTitle": "효율 곡선 측정 완료",
+    "MeasureCurveSummaryFormat": "GPU: {0}\n100% 정착: {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\n60초 안정성: {4:F3} GH/s (CV {5:F2}%)\n로컬 파일: {6}\n\n비식별화된 결과를 PGPMint 공식 데이터베이스에 업로드하시겠습니까?",
+    "MeasureCurveUploadGitHub": "GitHub PR로 업로드",
+    "MeasureCurveUploadAnonymous": "계정 없이 원클릭 업로드",
+    "MeasureCurveKeepLocal": "로컬에만 저장",
+    "MeasureCurveDeviceCodeFormat": "브라우저에서 {0}을(를) 열고 코드를 입력하세요: {1}\n승인 후 자동으로 Fork 및 PR을 생성합니다...",
+    "MeasureCurveUploadedFormat": "업로드 완료! Pull Request:\n{0}"
   }
 }

@@ -100,9 +100,12 @@ public final class AppModel {
     public var transientNotice = ""
     public var sleepProtected = false
     public var menuBarTitle = ""
+    public var isMeasuringCurve = false
+    public var curveProgressPercent = 0
 
     public var onMenuBarStateChanged: (() -> Void)?
     public var onMatchNotification: ((String) -> Void)?
+    public var onCurveWindowIsolationChanged: ((Bool) -> Void)?
 
     public init(
         transport: HostTransport? = nil,
@@ -144,6 +147,9 @@ public final class AppModel {
         let normalized = url.standardized.absoluteString
         if normalized == repositoryUrlString && host == "github.com" { return true }
         if normalized == authorXUrlString && host == "x.com" { return true }
+        if host == "github.com" && (normalized == "https://github.com/login/device" || normalized.hasPrefix("https://github.com/Evanlau1798/PGPMint/pull/")) {
+            return true
+        }
         return host == "github.com" && normalized.hasPrefix(allowedReleasePrefix)
     }
 
@@ -172,7 +178,11 @@ public final class AppModel {
     }
 
     public var canRecalibrate: Bool {
-        hasHardwareGpu && hasEnabledGpu && canEditTarget && !isBusy && !activeTargetSuffix.isEmpty
+        hasHardwareGpu && hasEnabledGpu && canEditTarget && !isBusy && !isMeasuringCurve && !activeTargetSuffix.isEmpty
+    }
+
+    public var canMeasureCurve: Bool {
+        hasHardwareGpu && canEditTarget && !isBusy && !isMeasuringCurve
     }
 
     public var activeTargetFound: Bool {

@@ -54,6 +54,7 @@ public sealed partial class MultiGpuCoordinator : IDisposable
     private Task? _activeOpTask;
     private bool _disposed;
 
+    public IGpuBackend Backend => _backend;
     public IReadOnlyList<GpuDeviceInfo> Devices => _devices;
     public CoordinatorState CurrentState => _state;
     public PowerTier SelectedTier => (PowerTier)Volatile.Read(ref _selectedTier);

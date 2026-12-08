@@ -16,9 +16,23 @@ public sealed class PlatformServices : IAsyncDisposable
     private bool _disposed, _trayPresent;
     private DateTimeOffset _lastAttempt, _lastTrayCheck;
     private string _menuSignature = string.Empty;
+    private bool _curveMeasurementActive;
+    private string _curveStatusLine = string.Empty;
+    private Action? _cancelCurveCallback;
 
     public bool Searching { get; private set; }
     public bool SleepProtected => _inhibitor.IsHeld;
+
+    internal void SetCurveMeasurementOverlay(bool active, string? statusLine, Action? onCancel = null)
+    {
+        _curveMeasurementActive = active;
+        _curveStatusLine = statusLine ?? string.Empty;
+        _cancelCurveCallback = active ? onCancel : null;
+        _tray.ToolTipText = active && !string.IsNullOrWhiteSpace(_curveStatusLine)
+            ? _curveStatusLine
+            : "PGPMint";
+        UpdateMenu();
+    }
 
     public PlatformServices(MainWindow window, DesktopSession session, LocalizationService strings)
     {
@@ -42,6 +56,7 @@ public sealed class PlatformServices : IAsyncDisposable
 
     private string ComputeMenuSignature()
     {
+        if (_curveMeasurementActive) return $"curve|{_strings.ActiveCode}|{_curveStatusLine}";
         var c = _session.Coordinator;
         if (c is null) return $"locked|{_strings.ActiveCode}";
         CoordinatorTelemetry t = c.LatestTelemetry;
@@ -67,6 +82,21 @@ public sealed class PlatformServices : IAsyncDisposable
                 catch { _window.ShowWindow(); }
             };
             menu.Items.Add(item);
+        }
+
+        if (_curveMeasurementActive)
+        {
+            if (!string.IsNullOrWhiteSpace(_curveStatusLine))
+            {
+                menu.Items.Add(new NativeMenuItem(_curveStatusLine) { IsEnabled = false });
+                menu.Items.Add(new NativeMenuItemSeparator());
+            }
+
+            AddAction(_strings["MeasureCurveCancelButton"], () => { _cancelCurveCallback?.Invoke(); return Task.CompletedTask; });
+            menu.Items.Add(new NativeMenuItemSeparator());
+            AddAction(_strings["Quit"], _window.QuitAsync);
+            _tray.Menu = menu;
+            return;
         }
 
         AddAction(_strings["Open"], () => { _window.ShowWindow(); return Task.CompletedTask; });

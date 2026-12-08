@@ -85,6 +85,7 @@ public partial class App : Application
         });
         _trayIcon.ToggleMiniHudRequested += (_, _) => dispatcher.TryEnqueue(() => _viewModel?.ToggleMiniHudInTray());
         _trayIcon.PowerTierRequested += (_, tier) => dispatcher.TryEnqueue(() => _viewModel?.SelectPowerTier(tier));
+        _trayIcon.CancelCurveRequested += (_, _) => dispatcher.TryEnqueue(() => _viewModel?.CancelCurveMeasurement());
         _trayIcon.QuitRequested += (_, _) => dispatcher.TryEnqueue(async () => await RequestQuitAsync());
 
         _miniHud.OpenRequested += (_, _) => dispatcher.TryEnqueue(() => _mainWindow?.ShowAndActivate());
@@ -119,7 +120,20 @@ public partial class App : Application
             return;
         }
 
-        var win = new SettingsWindow(_viewModel, _trayIcon);
+        var win = new SettingsWindow(
+            _viewModel,
+            _trayIcon,
+            hideAllWindowsForBenchmark: () =>
+            {
+                _miniHud?.SetSetupActive(true);
+                _mainWindow?.HideToTray();
+            },
+            restoreWindowsAfterBenchmark: () =>
+            {
+                _miniHud?.SetSetupActive(_viewModel?.ShowSetupWizard ?? false);
+                _mainWindow?.ShowAndActivate();
+                _settingsWindow?.FocusWindow();
+            });
         win.Closed += (_, _) =>
         {
             if (ReferenceEquals(_settingsWindow, win))

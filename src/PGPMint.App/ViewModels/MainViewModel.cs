@@ -361,7 +361,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private PowerTier _selectedTier = PowerTier.Max;
     [ObservableProperty] private PowerTier _displayTier = PowerTier.Max;
     [ObservableProperty] private bool _isTierSelectorEnabled;
-    [ObservableProperty] private bool _canRecalibrate;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanMeasureCurve))]
+    private bool _canRecalibrate;
     [ObservableProperty] private string _traySpeedupHintText = string.Empty;
 
     [ObservableProperty] private double _progressPercent;

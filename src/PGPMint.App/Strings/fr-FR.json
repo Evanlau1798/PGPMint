@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% prudent : {0}",
     "EtaTooltipP99Format": "Borne 99% : {0}",
     "EtaTooltipEffectiveRateFormat": "Vitesse effective : {0}",
-    "EtaTooltipMemorylessNote": "Chaque hachage est un essai aléatoire indépendant (sans mémoire)."
+    "EtaTooltipMemorylessNote": "Chaque hachage est un essai aléatoire indépendant (sans mémoire).",
+    "MeasureCurveButton": "Mesurer la courbe",
+    "MeasureCurveTitle": "Mesurer la courbe d efficacite GPU",
+    "MeasureCurveNotice": "Execute refroidissement, courbe complete 21 points (0% et 100%-5%) et stabilite 60s (~4 min) sur cible fixe unique. Les fenetres PGPMint seront masquees. N utilisez pas le PC ni d apps GPU.",
+    "MeasureCurveMacNotice": "Note macOS : fermez les autres fenetres et fonds animes. Sous macOS 26 (Liquid Glass), reduisez la transparence pour limiter WindowServer.",
+    "MeasureCurveSelectGpuLabel": "Selectionner le GPU a mesurer",
+    "MeasureCurveAllGpusOption": "Tous les GPU combines ({0})",
+    "MeasureCurveStartButton": "Verifier et lancer",
+    "MeasureCurveRetryCheckButton": "Reverifier",
+    "MeasureCurveBlockedTitle": "Impossible de demarrer : GPU occupe",
+    "MeasureCurveBlockedBody": "Ces applications utilisent actuellement le GPU. Fermez-les et reessayez :\n{0}",
+    "MeasureCurveAbortedTitle": "Mesure interrompue",
+    "MeasureCurveAbortedBody": "Une activite GPU externe a ete detectee ({0}). Mesure annulee pour eviter des donnees faussees.",
+    "MeasureCurveRunningTray": "Mesure en cours ({0}%) - Ne pas utiliser le PC",
+    "MeasureCurveCancelButton": "Annuler la mesure de courbe",
+    "MeasureCurveCompleteTitle": "Mesure terminee",
+    "MeasureCurveSummaryFormat": "GPU : {0}\n100% stable : {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\nStabilite 60s : {4:F3} GH/s (CV {5:F2}%)\nFichier local : {6}\n\nEnvoyer ce resultat anonymise vers la base officielle PGPMint ?",
+    "MeasureCurveUploadGitHub": "Envoyer via GitHub PR",
+    "MeasureCurveUploadAnonymous": "Envoi anonyme en un clic",
+    "MeasureCurveKeepLocal": "Garder en local uniquement",
+    "MeasureCurveDeviceCodeFormat": "Ouvrez {0} dans votre navigateur et saisissez le code : {1}\nApres autorisation, le PR sera ouvert automatiquement...",
+    "MeasureCurveUploadedFormat": "Envoi reussi ! Pull Request :\n{0}"
   }
 }

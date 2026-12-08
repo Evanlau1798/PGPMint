@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% 保守估计：{0}",
     "EtaTooltipP99Format": "99% 极端估计：{0}",
     "EtaTooltipEffectiveRateFormat": "预估依据算力：{0}",
-    "EtaTooltipMemorylessNote": "每次哈希均为独立随机试验（无记忆性）。"
+    "EtaTooltipMemorylessNote": "每次哈希均为独立随机试验（无记忆性）。",
+    "MeasureCurveButton": "测量能效曲线",
+    "MeasureCurveTitle": "测量显卡能效曲线",
+    "MeasureCurveNotice": "将依次执行冷却、21 点完整曲线（0% 及 100%-5%）与 60 秒满载稳定度，采用固定单目标不滑动基准，总耗时约 4 分钟。测试期间将隐藏 PGPMint 窗口，请勿操作电脑或运行任何占用显卡的软件。",
+    "MeasureCurveMacNotice": "macOS 提示：请关闭其他窗口与动态壁纸；若使用 macOS 26 液态玻璃等半透明特效，请避免移动光标或暂时启用“降低透明度”，以免 WindowServer 占用显卡。",
+    "MeasureCurveSelectGpuLabel": "选择要测量的显卡",
+    "MeasureCurveAllGpusOption": "全部显卡合并测量 ({0} 张)",
+    "MeasureCurveStartButton": "检测并开始测量",
+    "MeasureCurveRetryCheckButton": "重新检测",
+    "MeasureCurveBlockedTitle": "无法开始测量：检测到显卡占用",
+    "MeasureCurveBlockedBody": "检测到以下软件正在使用显卡资源，请先关闭后重试：\n{0}",
+    "MeasureCurveAbortedTitle": "能效曲线测量已中止",
+    "MeasureCurveAbortedBody": "测量过程中检测到外部显卡占用（{0}），为避免产生受干扰的曲线已自动中止。请关闭相关软件后重测。",
+    "MeasureCurveRunningTray": "正在测量能效曲线 ({0}%) - 请勿操作电脑",
+    "MeasureCurveCancelButton": "中止能效曲线测量",
+    "MeasureCurveCompleteTitle": "能效曲线测量完成",
+    "MeasureCurveSummaryFormat": "显卡：{0}\n100% 满载：{1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\n60 秒稳定度：{4:F3} GH/s (CV {5:F2}%)\n本地文件：{6}\n\n是否将这份脱敏结果上传至 PGPMint 官方数据库？",
+    "MeasureCurveUploadGitHub": "使用 GitHub 账号发 PR",
+    "MeasureCurveUploadAnonymous": "免账号一键上传",
+    "MeasureCurveKeepLocal": "仅保留本地文件",
+    "MeasureCurveDeviceCodeFormat": "请在浏览器打开 {0} 并输入验证码：{1}\n授权完成后将自动创建 Fork 并发送 PR...",
+    "MeasureCurveUploadedFormat": "上传成功！Pull Request 已创建：\n{0}"
   }
 }

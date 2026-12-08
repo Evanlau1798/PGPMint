@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% 保守估計：{0}",
     "EtaTooltipP99Format": "99% 極端估計：{0}",
     "EtaTooltipEffectiveRateFormat": "預估依據算力：{0}",
-    "EtaTooltipMemorylessNote": "每次雜湊皆為獨立隨機試驗（無記憶性）。"
+    "EtaTooltipMemorylessNote": "每次雜湊皆為獨立隨機試驗（無記憶性）。",
+    "MeasureCurveButton": "測量能效曲線",
+    "MeasureCurveTitle": "測量顯示卡能效曲線",
+    "MeasureCurveNotice": "將依序執行冷卻、21 點完整曲線（0% 及 100%–5%）與 60 秒滿載穩定度，採固定單目標不滑動基準，總耗時約 4 分鐘。測試期間將隱藏 PGPMint 視窗，請勿操作電腦或開啟任何會使用顯示卡資源的軟體。",
+    "MeasureCurveMacNotice": "macOS 提醒：請關閉其他視窗與動態桌布；若系統啟用 macOS 26 液態玻璃等半透明特效，請避免移動游標或暫時開啟「減少透明度」，避免 WindowServer 占用顯示卡。",
+    "MeasureCurveSelectGpuLabel": "選擇要測量的顯示卡",
+    "MeasureCurveAllGpusOption": "全部顯示卡合併測量 ({0} 張)",
+    "MeasureCurveStartButton": "偵測並開始測量",
+    "MeasureCurveRetryCheckButton": "重新偵測",
+    "MeasureCurveBlockedTitle": "無法開始測量：偵測到顯示卡占用",
+    "MeasureCurveBlockedBody": "偵測到以下軟體正在使用顯示卡資源，請先關閉後再重試：\n{0}",
+    "MeasureCurveAbortedTitle": "能效曲線測量已中止",
+    "MeasureCurveAbortedBody": "測量過程中偵測到外部顯示卡占用（{0}），為避免產出受干擾的曲線已自動中止。請關閉相關軟體後重測。",
+    "MeasureCurveRunningTray": "正在測量能效曲線 ({0}%) - 請勿操作電腦",
+    "MeasureCurveCancelButton": "中止能效曲線測量",
+    "MeasureCurveCompleteTitle": "能效曲線測量完成",
+    "MeasureCurveSummaryFormat": "顯示卡：{0}\n100% 滿載：{1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\n60 秒穩定度：{4:F3} GH/s (CV {5:F2}%)\n本機檔案：{6}\n\n是否要將這份去敏結果上傳至 PGPMint 官方資料庫？",
+    "MeasureCurveUploadGitHub": "使用 GitHub 帳號發 PR",
+    "MeasureCurveUploadAnonymous": "免帳號一鍵上傳",
+    "MeasureCurveKeepLocal": "僅保留本機檔案",
+    "MeasureCurveDeviceCodeFormat": "請在瀏覽器開啟 {0} 並輸入驗證碼：{1}\n授權完成後將自動建立 Fork 並發送 PR...",
+    "MeasureCurveUploadedFormat": "上傳成功！Pull Request 已建立：\n{0}"
   }
 }

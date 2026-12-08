@@ -173,10 +173,17 @@ struct SettingsView: View {
 
                     SurfaceCard {
                         VStack(alignment: .leading, spacing: 10) {
-                            HStack {
+                            HStack(spacing: 8) {
                                 Text(model.loc.text("SectionGpus"))
                                     .font(.system(size: 13, weight: .semibold))
                                 Spacer()
+                                Button(model.loc.text("MeasureCurveButton")) {
+                                    Task { await startMeasureCurve() }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(!model.canMeasureCurve)
+
                                 Button(model.loc.text("Recalibrate")) {
                                     Task { await model.recalibrate() }
                                 }
@@ -349,6 +356,193 @@ struct SettingsView: View {
     private func openApprovedUrl(_ raw: String) {
         guard AppModel.isSafeExternalUrl(raw), let url = URL(string: raw) else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    private func detectVisibleThirdPartyWindowApps() -> [String] {
+        let ownPid = ProcessInfo.processInfo.processIdentifier
+        let ignored: Set<String> = [
+            "WindowServer", "Dock", "Control Center", "SystemUIServer",
+            "NotificationCenter", "Spotlight", "Finder", "loginwindow",
+            "Wallpaper", "TextInputMenuAgent", "AirPlayUIAgent"
+        ]
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return []
+        }
+        var found: [String] = []
+        var seen: Set<String> = []
+        for entry in list {
+            let layer = (entry[kCGWindowLayer as String] as? Int) ?? 0
+            if layer != 0 { continue }
+            let pid = (entry[kCGWindowOwnerPID as String] as? Int32) ?? 0
+            if pid == ownPid { continue }
+            guard let owner = entry[kCGWindowOwnerName as String] as? String,
+                  !owner.isEmpty,
+                  !ignored.contains(owner),
+                  !seen.contains(owner) else {
+                continue
+            }
+            if let bounds = entry[kCGWindowBounds as String] as? [String: Any],
+               let w = bounds["Width"] as? Double,
+               let h = bounds["Height"] as? Double,
+               w < 40 || h < 40 {
+                continue
+            }
+            seen.insert(owner)
+            found.append(owner)
+        }
+        return found.sorted()
+    }
+
+    private func startMeasureCurve() async {
+        guard !model.devices.isEmpty else { return }
+
+        let alert = NSAlert()
+        alert.messageText = model.loc.text("MeasureCurveTitle")
+        var notice = "\(model.loc.text("MeasureCurveNotice"))\n\n\(model.loc.text("MeasureCurveMacNotice"))"
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            notice += "\n(Reduce Transparency is currently OFF)"
+        }
+        alert.informativeText = notice
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: model.loc.text("MeasureCurveStartButton"))
+        alert.addButton(withTitle: model.loc.text("Cancel"))
+
+        var gpuPopup: NSPopUpButton?
+        if model.devices.count > 1 {
+            let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 320, height: 26), pullsDown: false)
+            for dev in model.devices {
+                popup.addItem(withTitle: "\(dev.name) (\(dev.backendName))")
+            }
+            popup.addItem(withTitle: model.loc.format("MeasureCurveAllGpusOption", "\(model.devices.count)"))
+            alert.accessoryView = popup
+            gpuPopup = popup
+        }
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let selectedKeys: [String]?
+        if model.devices.count == 1 {
+            selectedKeys = [model.devices[0].deviceKey]
+        } else if let popup = gpuPopup {
+            let idx = popup.indexOfSelectedItem
+            if idx >= 0 && idx < model.devices.count {
+                selectedKeys = [model.devices[idx].deviceKey]
+            } else {
+                selectedKeys = model.devices.map(\.deviceKey)
+            }
+        } else {
+            selectedKeys = nil
+        }
+
+        while true {
+            var offenders: [String] = []
+            do {
+                let hostCheck = try await model.checkCurveContention(deviceKeys: selectedKeys)
+                if hostCheck.isContended {
+                    for off in hostCheck.offenders {
+                        offenders.append("- \(off.processName) (\(String(format: "%.1f", off.engineUtilPercent))% \(off.engineKind))")
+                    }
+                    if offenders.isEmpty {
+                        offenders.append("- GPU idle load \(String(format: "%.1f", hostCheck.otherGpuUtilPercent))%")
+                    }
+                }
+            } catch {
+                model.errorText = error.localizedDescription
+                return
+            }
+
+            let visibleApps = detectVisibleThirdPartyWindowApps()
+            for appName in visibleApps {
+                offenders.append("- \(appName) (Visible macOS Window / WindowServer)")
+            }
+
+            if offenders.isEmpty { break }
+
+            let blocked = NSAlert()
+            blocked.messageText = model.loc.text("MeasureCurveBlockedTitle")
+            blocked.informativeText = model.loc.format("MeasureCurveBlockedBody", offenders.joined(separator: "\n"))
+            blocked.alertStyle = .warning
+            blocked.addButton(withTitle: model.loc.text("MeasureCurveRetryCheckButton"))
+            blocked.addButton(withTitle: model.loc.text("Cancel"))
+            if blocked.runModal() != .alertFirstButtonReturn {
+                return
+            }
+        }
+
+        do {
+            let result = try await model.runCurveBenchmark(deviceKeys: selectedKeys)
+            if result.cancelled { return }
+            if result.abortedByContention {
+                let abortAlert = NSAlert()
+                abortAlert.messageText = model.loc.text("MeasureCurveAbortedTitle")
+                abortAlert.informativeText = model.loc.format(
+                    "MeasureCurveAbortedBody",
+                    result.offenderSummary ?? result.errorMessage ?? "External GPU"
+                )
+                abortAlert.alertStyle = .warning
+                abortAlert.runModal()
+                return
+            }
+            guard result.succeeded, let savedPath = result.savedJsonPath else {
+                if let err = result.errorMessage, !err.isEmpty { model.errorText = err }
+                return
+            }
+
+            let gpuLabel = result.gpuCount > 1
+                ? "\(result.gpuModel ?? "GPU") x\(result.gpuCount)"
+                : (result.gpuModel ?? "GPU")
+            let summary = String(
+                format: model.loc.text("MeasureCurveSummaryFormat")
+                    .replacingOccurrences(of: "{0}", with: "%@")
+                    .replacingOccurrences(of: "{1:F3}", with: "%.3f")
+                    .replacingOccurrences(of: "{2:F1}", with: "%.1f")
+                    .replacingOccurrences(of: "{3:F1}", with: "%.1f")
+                    .replacingOccurrences(of: "{4:F3}", with: "%.3f")
+                    .replacingOccurrences(of: "{5:F2}", with: "%.2f")
+                    .replacingOccurrences(of: "{6}", with: "%@"),
+                gpuLabel,
+                result.fullGhps,
+                result.fullPowerW,
+                result.fullMhpw,
+                result.stabilityMeanGhps,
+                result.stabilityCvPercent,
+                savedPath
+            )
+
+            let done = NSAlert()
+            done.messageText = model.loc.text("MeasureCurveCompleteTitle")
+            done.informativeText = summary
+            done.addButton(withTitle: model.loc.text("MeasureCurveUploadGitHub"))
+            done.addButton(withTitle: model.loc.text("MeasureCurveUploadAnonymous"))
+            done.addButton(withTitle: model.loc.text("MeasureCurveKeepLocal"))
+
+            let choice = done.runModal()
+            if choice == .alertFirstButtonReturn {
+                let auth = try await model.startCurveGitHubAuth()
+                openApprovedUrl(auth.verificationUri)
+                let codeAlert = NSAlert()
+                codeAlert.messageText = model.loc.text("MeasureCurveUploadGitHub")
+                codeAlert.informativeText = model.loc.format("MeasureCurveDeviceCodeFormat", auth.verificationUri, auth.userCode)
+                codeAlert.addButton(withTitle: model.loc.text("Apply"))
+                codeAlert.addButton(withTitle: model.loc.text("Cancel"))
+                guard codeAlert.runModal() == .alertFirstButtonReturn else { return }
+                let uploaded = try await model.submitCurveBenchmark(savedJsonPath: savedPath, track: "github", auth: auth)
+                openApprovedUrl(uploaded.pullRequestUrl)
+                let ok = NSAlert()
+                ok.messageText = model.loc.text("MeasureCurveCompleteTitle")
+                ok.informativeText = model.loc.format("MeasureCurveUploadedFormat", uploaded.pullRequestUrl)
+                ok.runModal()
+            } else if choice == .alertSecondButtonReturn {
+                let uploaded = try await model.submitCurveBenchmark(savedJsonPath: savedPath, track: "anonymous")
+                openApprovedUrl(uploaded.pullRequestUrl)
+                let ok = NSAlert()
+                ok.messageText = model.loc.text("MeasureCurveCompleteTitle")
+                ok.informativeText = model.loc.format("MeasureCurveUploadedFormat", uploaded.pullRequestUrl)
+                ok.runModal()
+            }
+        } catch {
+            model.errorText = error.localizedDescription
+        }
     }
 
     private func startExportSync() {

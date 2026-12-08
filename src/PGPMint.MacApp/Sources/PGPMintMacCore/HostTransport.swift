@@ -45,6 +45,10 @@ private struct MilestoneEventEnvelope: Decodable {
     let payload: HostMilestoneDto
 }
 
+private struct CurveProgressEventEnvelope: Decodable {
+    let payload: CurveProgressDto
+}
+
 public final class ProcessHostTransport: HostTransport, @unchecked Sendable {
     public let events: AsyncStream<HostEventMessage>
     private let eventContinuation: AsyncStream<HostEventMessage>.Continuation
@@ -334,6 +338,10 @@ public final class ProcessHostTransport: HostTransport, @unchecked Sendable {
             case "milestoneFound":
                 if let env = try? decoder.decode(MilestoneEventEnvelope.self, from: data) {
                     eventContinuation.yield(.milestoneFound(env.payload))
+                }
+            case "curveProgress":
+                if let env = try? decoder.decode(CurveProgressEventEnvelope.self, from: data) {
+                    eventContinuation.yield(.curveProgress(env.payload))
                 }
             default:
                 break

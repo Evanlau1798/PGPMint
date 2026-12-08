@@ -68,6 +68,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private func rebuildMenu() {
         menu.removeAllItems()
 
+        if model.isMeasuringCurve {
+            let statusTitle = model.loc.format("MeasureCurveRunningTray", "\(model.curveProgressPercent)")
+            let statusItem = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
+            statusItem.isEnabled = false
+            menu.addItem(statusItem)
+            menu.addItem(.separator())
+            addItem(title: model.loc.text("MeasureCurveCancelButton"), action: #selector(handleCancelCurve))
+            menu.addItem(.separator())
+            addItem(title: model.loc.text("Quit"), action: #selector(handleQuit), keyEquivalent: "q")
+            return
+        }
+
         addItem(title: model.loc.text("Open"), action: #selector(handleShow))
 
         if model.isUnlocked && !model.showSetupWizard {
@@ -141,6 +153,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleShow() { onShowWindow() }
     @objc private func handleSettings() { onOpenSettings() }
+    @objc private func handleCancelCurve() {
+        Task { await model.cancelCurveBenchmark() }
+    }
+
     @objc private func handleQuit() { onQuit() }
     @objc private func handlePrimaryToggle() { Task { await model.primaryAction() } }
     @objc private func handleSelectTier(_ sender: NSMenuItem) {

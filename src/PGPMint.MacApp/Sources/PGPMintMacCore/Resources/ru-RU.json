@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% консервативно: {0}",
     "EtaTooltipP99Format": "99% верхняя граница: {0}",
     "EtaTooltipEffectiveRateFormat": "Эффективная скорость: {0}",
-    "EtaTooltipMemorylessNote": "Каждый хэш — независимое случайное испытание (без памяти)."
+    "EtaTooltipMemorylessNote": "Каждый хэш — независимое случайное испытание (без памяти).",
+    "MeasureCurveButton": "Измерить кривую",
+    "MeasureCurveTitle": "Измерение кривой энергоэффективности GPU",
+    "MeasureCurveNotice": "Выполняет охлаждение, полную кривую из 21 точки (0% и 100%-5%) и тест стабильности 60с (~4 мин) с фиксированной целью. Окна PGPMint будут скрыты. Не используйте ПК и программы с нагрузкой на GPU.",
+    "MeasureCurveMacNotice": "macOS: закройте другие окна и живые обои. В macOS 26 (Liquid Glass) рекомендуется включить «Уменьшить прозрачность».",
+    "MeasureCurveSelectGpuLabel": "Выберите GPU для измерения",
+    "MeasureCurveAllGpusOption": "Все GPU вместе ({0})",
+    "MeasureCurveStartButton": "Проверить и начать",
+    "MeasureCurveRetryCheckButton": "Проверить снова",
+    "MeasureCurveBlockedTitle": "Запуск невозможен: GPU занят",
+    "MeasureCurveBlockedBody": "Обнаружены приложения, использующие GPU. Закройте их и повторите:\n{0}",
+    "MeasureCurveAbortedTitle": "Измерение прервано",
+    "MeasureCurveAbortedBody": "Во время измерения обнаружена внешняя нагрузка GPU ({0}). Тест прерван для сохранения точности данных.",
+    "MeasureCurveRunningTray": "Измерение кривой ({0}%) - Не используйте ПК",
+    "MeasureCurveCancelButton": "Отменить измерение кривой",
+    "MeasureCurveCompleteTitle": "Измерение кривой завершено",
+    "MeasureCurveSummaryFormat": "GPU: {0}\n100% стабильно: {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\nСтабильность 60с: {4:F3} GH/s (CV {5:F2}%)\nЛокальный файл: {6}\n\nЗагрузить обезличенный результат в официальную базу PGPMint?",
+    "MeasureCurveUploadGitHub": "Загрузить через GitHub PR",
+    "MeasureCurveUploadAnonymous": "Отправить анонимно в один клик",
+    "MeasureCurveKeepLocal": "Оставить только локально",
+    "MeasureCurveDeviceCodeFormat": "Откройте {0} в браузере и введите код: {1}\nПосле авторизации Fork и PR будут созданы автоматически...",
+    "MeasureCurveUploadedFormat": "Успешно загружено! Pull Request:\n{0}"
   }
 }

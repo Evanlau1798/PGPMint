@@ -468,4 +468,26 @@ public sealed class LocalizationService : ObservableObject
     public string UpdateDismissTooltip => Get("UpdateDismissTooltip");
     public string FormatVersion(string version) => SafeFormat("VersionFormat", version);
     public string FormatUpdateAvailable(string version) => SafeFormat("UpdateAvailableFormat", version);
+
+    public string MeasureCurveButton => Get("MeasureCurveButton");
+    public string MeasureCurveTitle => Get("MeasureCurveTitle");
+    public string MeasureCurveNotice => Get("MeasureCurveNotice");
+    public string MeasureCurveSelectGpuLabel => Get("MeasureCurveSelectGpuLabel");
+    public string MeasureCurveStartButton => Get("MeasureCurveStartButton");
+    public string MeasureCurveRetryCheckButton => Get("MeasureCurveRetryCheckButton");
+    public string MeasureCurveBlockedTitle => Get("MeasureCurveBlockedTitle");
+    public string MeasureCurveAbortedTitle => Get("MeasureCurveAbortedTitle");
+    public string MeasureCurveCancelButton => Get("MeasureCurveCancelButton");
+    public string MeasureCurveCompleteTitle => Get("MeasureCurveCompleteTitle");
+    public string MeasureCurveUploadGitHub => Get("MeasureCurveUploadGitHub");
+    public string MeasureCurveUploadAnonymous => Get("MeasureCurveUploadAnonymous");
+    public string MeasureCurveKeepLocal => Get("MeasureCurveKeepLocal");
+    public string FormatMeasureCurveAllGpus(int count) => SafeFormat("MeasureCurveAllGpusOption", count);
+    public string FormatMeasureCurveBlockedBody(string offenders) => SafeFormat("MeasureCurveBlockedBody", offenders);
+    public string FormatMeasureCurveAbortedBody(string offenders) => SafeFormat("MeasureCurveAbortedBody", offenders);
+    public string FormatMeasureCurveRunningTray(int percent) => SafeFormat("MeasureCurveRunningTray", percent);
+    public string FormatMeasureCurveSummary(string gpu, double ghps100, double watts100, double mhpw100, double steadyGhps, double cvPct, string localPath) =>
+        SafeFormat("MeasureCurveSummaryFormat", gpu, ghps100, watts100, mhpw100, steadyGhps, cvPct, localPath);
+    public string FormatMeasureCurveDeviceCode(string url, string code) => SafeFormat("MeasureCurveDeviceCodeFormat", url, code);
+    public string FormatMeasureCurveUploaded(string prUrl) => SafeFormat("MeasureCurveUploadedFormat", prUrl);
 }

@@ -18,6 +18,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
         session.TelemetryEmitted += OnTelemetry;
         session.MatchFoundEmitted += OnMatchFound;
         session.MilestoneFoundEmitted += OnMilestoneFound;
+        session.CurveProgressEmitted += OnCurveProgress;
         try
         {
             while (!cancellationToken.IsCancellationRequested && !_shutdownRequested)
@@ -51,6 +52,7 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             session.TelemetryEmitted -= OnTelemetry;
             session.MatchFoundEmitted -= OnMatchFound;
             session.MilestoneFoundEmitted -= OnMilestoneFound;
+            session.CurveProgressEmitted -= OnCurveProgress;
             await session.DisposeAsync().ConfigureAwait(false);
         }
     }
@@ -73,10 +75,22 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
             return;
         }
 
-        // Dispatch checkForUpdates off the sequential stdin loop so slow/blocked networks never stall interactive RPC or shutdown.
+        // Dispatch long-running operations off the sequential stdin loop so cancellation or interactive RPC never stalls.
         if (string.Equals(request.Method, "checkForUpdates", StringComparison.Ordinal))
         {
             _ = HandleCheckForUpdatesAsync(request, serverToken);
+            return;
+        }
+
+        if (string.Equals(request.Method, "startCurveBenchmark", StringComparison.Ordinal))
+        {
+            _ = HandleStartCurveBenchmarkAsync(request, serverToken);
+            return;
+        }
+
+        if (string.Equals(request.Method, "submitCurveBenchmark", StringComparison.Ordinal))
+        {
+            _ = HandleSubmitCurveBenchmarkAsync(request, serverToken);
             return;
         }
 
@@ -225,6 +239,21 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
                 return session.ImportSyncBundle(p);
             }
 
+            case "checkCurveContention":
+            {
+                CurveTargetParams? p = request.Params.HasValue && request.Params.Value.ValueKind != JsonValueKind.Null
+                    ? DeserializeParams(request.Params, HostJsonContext.Default.CurveTargetParams)
+                    : null;
+                return await session.CheckCurveContentionAsync(p?.DeviceKeys).ConfigureAwait(false);
+            }
+
+            case "cancelCurveBenchmark":
+                session.CancelCurveBenchmark();
+                return session.GetStatus();
+
+            case "startCurveGitHubAuth":
+                return await session.StartCurveGitHubAuthAsync().ConfigureAwait(false);
+
             case "shutdown":
             {
                 _shutdownRequested = true;
@@ -275,6 +304,47 @@ public sealed class HostServer(HostSession session, TextReader input, TextWriter
 
     private void OnMilestoneFound(HostMilestoneDto milestone) =>
         WriteEvent(new HostEvent("event", "milestoneFound", milestone));
+
+    private void OnCurveProgress(CurveProgressDto progress) =>
+        WriteEvent(new HostEvent("event", "curveProgress", progress));
+
+    private async Task HandleStartCurveBenchmarkAsync(HostRequest request, CancellationToken serverToken)
+    {
+        try
+        {
+            CurveTargetParams? p = request.Params.HasValue && request.Params.Value.ValueKind != JsonValueKind.Null
+                ? DeserializeParams(request.Params, HostJsonContext.Default.CurveTargetParams)
+                : null;
+            CurveCompletedDto result = await session.RunCurveBenchmarkAsync(p?.DeviceKeys, p?.UiIsolated ?? true, serverToken).ConfigureAwait(false);
+            WriteResponse(new HostResponse("response", request.Id, true, Result: result));
+        }
+        catch (OperationCanceledException) when (serverToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            string code = ClassifyError(ex, request.Method);
+            WriteResponse(new HostResponse("response", request.Id, false, ErrorCode: code, Error: ex.Message));
+        }
+    }
+
+    private async Task HandleSubmitCurveBenchmarkAsync(HostRequest request, CancellationToken serverToken)
+    {
+        try
+        {
+            SubmitCurveParams p = DeserializeParams(request.Params, HostJsonContext.Default.SubmitCurveParams);
+            CurveSubmitResultDto result = await session.SubmitCurveBenchmarkAsync(p, serverToken).ConfigureAwait(false);
+            WriteResponse(new HostResponse("response", request.Id, true, Result: result));
+        }
+        catch (OperationCanceledException) when (serverToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            string code = ClassifyError(ex, request.Method);
+            WriteResponse(new HostResponse("response", request.Id, false, ErrorCode: code, Error: ex.Message));
+        }
+    }
 
     private void WriteResponse(HostResponse response)
     {

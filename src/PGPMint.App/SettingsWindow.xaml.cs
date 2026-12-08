@@ -8,6 +8,7 @@ using PGPMint.App.Services;
 using PGPMint.App.ViewModels;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Submission;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using Windows.UI;
@@ -28,6 +29,8 @@ public sealed partial class SettingsWindow : Window
     private readonly IntPtr _hwnd;
     private readonly TrayIconService _trayIcon;
     private readonly WindowMinSizeHelper _minSizeHelper;
+    private readonly Action? _hideAllWindowsForBenchmark;
+    private readonly Action? _restoreWindowsAfterBenchmark;
     private bool _isClosed;
     private bool _syncingLangCombo;
     private bool _syncingMaxTempCombo;
@@ -40,10 +43,16 @@ public sealed partial class SettingsWindow : Window
 
     public MainViewModel ViewModel { get; }
 
-    public SettingsWindow(MainViewModel viewModel, TrayIconService trayIcon)
+    public SettingsWindow(
+        MainViewModel viewModel,
+        TrayIconService trayIcon,
+        Action? hideAllWindowsForBenchmark = null,
+        Action? restoreWindowsAfterBenchmark = null)
     {
         ViewModel = viewModel;
         _trayIcon = trayIcon;
+        _hideAllWindowsForBenchmark = hideAllWindowsForBenchmark;
+        _restoreWindowsAfterBenchmark = restoreWindowsAfterBenchmark;
 
         InitializeComponent();
 
@@ -465,6 +474,285 @@ public sealed partial class SettingsWindow : Window
             {
                 ViewModel.ReportError(ex.Message);
             }
+        }
+    }
+
+    private async void OnMeasureCurveClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            IReadOnlyList<GpuDeviceInfo> allGpus = ViewModel.AvailableGpuDevices;
+            if (allGpus.Count == 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<GpuDeviceInfo>? selectedGpus = await PromptCurveSetupAndCheckContentionAsync(allGpus);
+            if (selectedGpus is null || selectedGpus.Count == 0)
+            {
+                return;
+            }
+
+            // Hide all PGPMint windows completely during measurement to eliminate UI GPU load
+            AppWindow.Hide();
+            _hideAllWindowsForBenchmark?.Invoke();
+
+            CurveBenchmarkRunResult? runResult = null;
+            GpuContentionAbortedException? contentionAbort = null;
+            Exception? unexpectedError = null;
+            bool cancelled = false;
+
+            try
+            {
+                runResult = await ViewModel.RunCurveMeasurementAsync(selectedGpus, _ => { });
+            }
+            catch (GpuContentionAbortedException ex)
+            {
+                contentionAbort = ex;
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+            }
+            catch (Exception ex)
+            {
+                unexpectedError = ex;
+            }
+            finally
+            {
+                if (!_isClosed)
+                {
+                    AppWindow.Show();
+                    FocusWindow();
+                }
+
+                _restoreWindowsAfterBenchmark?.Invoke();
+            }
+
+            if (_isClosed || cancelled)
+            {
+                return;
+            }
+
+            if (contentionAbort is not null)
+            {
+                string offenders = contentionAbort.Report.FormatOffenderSummary();
+                var abortDlg = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot,
+                    Title = ViewModel.Loc.MeasureCurveAbortedTitle,
+                    Content = new TextBlock
+                    {
+                        Text = ViewModel.Loc.FormatMeasureCurveAbortedBody(string.IsNullOrWhiteSpace(offenders) ? contentionAbort.Message : offenders),
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    CloseButtonText = ViewModel.Loc.Cancel
+                };
+                await abortDlg.ShowAsync();
+                return;
+            }
+
+            if (unexpectedError is not null)
+            {
+                ViewModel.ReportError(unexpectedError.Message);
+                return;
+            }
+
+            if (runResult is not null)
+            {
+                await ShowCurveResultAndUploadPromptAsync(runResult);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosed)
+            {
+                ViewModel.ReportError(ex.Message);
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<GpuDeviceInfo>?> PromptCurveSetupAndCheckContentionAsync(IReadOnlyList<GpuDeviceInfo> allGpus)
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = ViewModel.Loc.MeasureCurveNotice,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        ComboBox? gpuCombo = null;
+        if (allGpus.Count > 1)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = ViewModel.Loc.MeasureCurveSelectGpuLabel,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+
+            gpuCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+            foreach (GpuDeviceInfo dev in allGpus)
+            {
+                gpuCombo.Items.Add($"{dev.Name} ({dev.BackendName})");
+            }
+
+            gpuCombo.Items.Add(ViewModel.Loc.FormatMeasureCurveAllGpus(allGpus.Count));
+            gpuCombo.SelectedIndex = 0;
+            panel.Children.Add(gpuCombo);
+        }
+
+        var confirmDlg = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = ViewModel.Loc.MeasureCurveTitle,
+            Content = panel,
+            PrimaryButtonText = ViewModel.Loc.MeasureCurveStartButton,
+            CloseButtonText = ViewModel.Loc.Cancel,
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        if (await confirmDlg.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return null;
+        }
+
+        IReadOnlyList<GpuDeviceInfo> selected = allGpus.Count == 1
+            ? allGpus
+            : (gpuCombo!.SelectedIndex >= allGpus.Count ? allGpus : [allGpus[gpuCombo.SelectedIndex]]);
+
+        while (true)
+        {
+            GpuContentionReport report = await ViewModel.CheckCurveContentionAsync(selected);
+            if (!report.IsContended)
+            {
+                return selected;
+            }
+
+            string offenderLines = report.Offenders.Count > 0
+                ? string.Join("\n", report.Offenders.Select(o => $"- {o.ProcessName} ({o.EngineUtilPercent:F1}% {o.EngineKind})"))
+                : report.FormatOffenderSummary();
+
+            var blockedDlg = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = ViewModel.Loc.MeasureCurveBlockedTitle,
+                Content = new TextBlock
+                {
+                    Text = ViewModel.Loc.FormatMeasureCurveBlockedBody(offenderLines),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = ViewModel.Loc.MeasureCurveRetryCheckButton,
+                CloseButtonText = ViewModel.Loc.Cancel,
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            if (await blockedDlg.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return null;
+            }
+        }
+    }
+
+    private async Task ShowCurveResultAndUploadPromptAsync(CurveBenchmarkRunResult result)
+    {
+        CurveSubmissionDocument doc = result.Document;
+        CurveDataPoint full = doc.Curve.FirstOrDefault(p => p.TargetPct == 100) ?? doc.Curve[^1];
+        string gpuLabel = doc.Gpu.Count > 1 ? $"{doc.Gpu.Model} x{doc.Gpu.Count}" : doc.Gpu.Model;
+        string summary = ViewModel.Loc.FormatMeasureCurveSummary(
+            gpuLabel,
+            full.ActualGhps,
+            full.PowerMedianW,
+            full.Mhpw,
+            doc.Stability60s.MeanGhps,
+            doc.Stability60s.CvPercent,
+            result.SavedJsonPath ?? doc.BuildDefaultFileName());
+
+        var dlg = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = ViewModel.Loc.MeasureCurveCompleteTitle,
+            Content = new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = ViewModel.Loc.MeasureCurveUploadGitHub,
+            SecondaryButtonText = ViewModel.Loc.MeasureCurveUploadAnonymous,
+            CloseButtonText = ViewModel.Loc.MeasureCurveKeepLocal,
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        ContentDialogResult choice = await dlg.ShowAsync();
+        if (choice == ContentDialogResult.None)
+        {
+            return;
+        }
+
+        try
+        {
+            using var client = new CurveSubmissionClient();
+            CurveSubmissionResult uploadRes;
+
+            if (choice == ContentDialogResult.Primary)
+            {
+                DeviceFlowPrompt prompt = await client.StartGitHubDeviceFlowAsync();
+                MainViewModel.OpenExternalGitHubUrl(prompt.VerificationUri);
+
+                using var authCts = new CancellationTokenSource();
+                Task<string> tokenTask = client.PollGitHubAccessTokenAsync(prompt, authCts.Token);
+
+                var waitDlg = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot,
+                    Title = ViewModel.Loc.MeasureCurveUploadGitHub,
+                    Content = new TextBlock
+                    {
+                        Text = ViewModel.Loc.FormatMeasureCurveDeviceCode(prompt.VerificationUri, prompt.UserCode),
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true
+                    },
+                    CloseButtonText = ViewModel.Loc.Cancel
+                };
+
+                _ = tokenTask.ContinueWith(_ => DispatcherQueue.TryEnqueue(() =>
+                {
+                    try { waitDlg.Hide(); }
+                    catch { }
+                }), TaskScheduler.Default);
+
+                await waitDlg.ShowAsync();
+                if (!tokenTask.IsCompletedSuccessfully)
+                {
+                    authCts.Cancel();
+                    if (tokenTask.IsFaulted && tokenTask.Exception?.InnerException is { } err)
+                    {
+                        throw err;
+                    }
+
+                    return;
+                }
+
+                uploadRes = await client.SubmitViaGitHubTokenAsync(doc, await tokenTask);
+            }
+            else
+            {
+                uploadRes = await client.SubmitAnonymouslyViaWorkerAsync(doc);
+            }
+
+            MainViewModel.OpenExternalGitHubUrl(uploadRes.PullRequestUrl);
+            var okDlg = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = ViewModel.Loc.MeasureCurveCompleteTitle,
+                Content = new TextBlock
+                {
+                    Text = ViewModel.Loc.FormatMeasureCurveUploaded(uploadRes.PullRequestUrl),
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                },
+                CloseButtonText = ViewModel.Loc.Finish
+            };
+            await okDlg.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportError(ex.Message);
         }
     }
 

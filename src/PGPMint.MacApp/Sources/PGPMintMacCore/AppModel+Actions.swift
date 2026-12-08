@@ -71,6 +71,17 @@ private struct ImportSyncBundlePayload: Encodable {
     let bundlePath: String
     let passphrase: String?
 }
+private struct CurveTargetPayload: Encodable {
+    let deviceKeys: [String]?
+    let uiIsolated: Bool
+}
+private struct SubmitCurvePayload: Encodable {
+    let savedJsonPath: String
+    let track: String
+    let deviceCode: String?
+    let expiresInSeconds: Int?
+    let intervalSeconds: Int?
+}
 
 extension AppModel {
     public func bootstrap() async {
@@ -660,6 +671,15 @@ extension AppModel {
                 case .milestoneFound(let milestone):
                     self.milestones.removeAll { $0.id == milestone.id }
                     self.milestones.insert(milestone, at: 0)
+                case .curveProgress(let prog):
+                    let pct = Int((prog.overallFraction * 100.0).rounded())
+                    if abs(pct - self.curveProgressPercent) >= 5 || pct == 0 || pct == 100 {
+                        self.curveProgressPercent = pct
+                        if self.isMeasuringCurve {
+                            self.menuBarTitle = "\(pct)%"
+                            self.onMenuBarStateChanged?()
+                        }
+                    }
                 case .terminated(let code, _):
                     self.powerManager.setActive(false)
                     self.sleepProtected = self.powerManager.sleepProtected
@@ -756,6 +776,67 @@ extension AppModel {
         }
 
         updateMenuBarTitle(t, now: Date())
+    }
+
+    public func checkCurveContention(deviceKeys: [String]?) async throws -> CurveContentionDto {
+        try await transport.send(
+            method: "checkCurveContention",
+            params: CurveTargetPayload(deviceKeys: deviceKeys, uiIsolated: true),
+            as: CurveContentionDto.self
+        )
+    }
+
+    public func runCurveBenchmark(deviceKeys: [String]?) async throws -> CurveCompletedDto {
+        guard !isMeasuringCurve else {
+            throw HostError(code: "invalid_state", message: "Curve benchmark is already running.")
+        }
+        isMeasuringCurve = true
+        curveProgressPercent = 0
+        menuBarTitle = "0%"
+        powerManager.setActive(true)
+        sleepProtected = powerManager.sleepProtected
+        onCurveWindowIsolationChanged?(true)
+        onMenuBarStateChanged?()
+        defer {
+            isMeasuringCurve = false
+            curveProgressPercent = 0
+            menuBarTitle = ""
+            powerManager.setActive(isSearching)
+            sleepProtected = powerManager.sleepProtected
+            onCurveWindowIsolationChanged?(false)
+            onMenuBarStateChanged?()
+        }
+        return try await transport.send(
+            method: "startCurveBenchmark",
+            params: CurveTargetPayload(deviceKeys: deviceKeys, uiIsolated: true),
+            as: CurveCompletedDto.self
+        )
+    }
+
+    public func cancelCurveBenchmark() async {
+        _ = try? await transport.sendNoParams(method: "cancelCurveBenchmark", as: HostStatusSnapshot.self)
+    }
+
+    public func startCurveGitHubAuth() async throws -> CurveDeviceAuthDto {
+        try await transport.sendNoParams(method: "startCurveGitHubAuth", as: CurveDeviceAuthDto.self)
+    }
+
+    public func submitCurveBenchmark(
+        savedJsonPath: String,
+        track: String,
+        auth: CurveDeviceAuthDto? = nil
+    ) async throws -> CurveSubmitResultDto {
+        try await transport.send(
+            method: "submitCurveBenchmark",
+            params: SubmitCurvePayload(
+                savedJsonPath: savedJsonPath,
+                track: track,
+                deviceCode: auth?.deviceCode,
+                expiresInSeconds: auth?.expiresInSeconds,
+                intervalSeconds: auth?.intervalSeconds
+            ),
+            as: CurveSubmitResultDto.self
+        )
     }
 
     internal func handleError(_ error: Error) {

@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% konservativ: {0}",
     "EtaTooltipP99Format": "99% Obergrenze: {0}",
     "EtaTooltipEffectiveRateFormat": "Effektive Rate: {0}",
-    "EtaTooltipMemorylessNote": "Jeder Hash ist ein unabhängiger Zufallsversuch (gedächtnislos)."
+    "EtaTooltipMemorylessNote": "Jeder Hash ist ein unabhängiger Zufallsversuch (gedächtnislos).",
+    "MeasureCurveButton": "Kurve messen",
+    "MeasureCurveTitle": "GPU-Effizienzkurve messen",
+    "MeasureCurveNotice": "Misst Abkuehlung, 21-Punkt-Kurve (0% und 100%-5%) sowie 60s Volllast-Stabilitaet (~4 Min.) mit festem Einzelziel. PGPMint-Fenster werden ausgeblendet. PC nicht bedienen und keine GPU-Apps nutzen.",
+    "MeasureCurveMacNotice": "macOS-Hinweis: Andere Fenster und animierte Hintergruende schliessen. Bei macOS 26 Liquid Glass Transparenz reduzieren aktivieren.",
+    "MeasureCurveSelectGpuLabel": "GPU fuer Messung waehlen",
+    "MeasureCurveAllGpusOption": "Alle GPUs kombiniert ({0})",
+    "MeasureCurveStartButton": "Pruefen & Starten",
+    "MeasureCurveRetryCheckButton": "Erneut pruefen",
+    "MeasureCurveBlockedTitle": "Start blockiert: GPU belegt",
+    "MeasureCurveBlockedBody": "Andere Anwendungen nutzen die GPU. Bitte schliessen und erneut versuchen:\n{0}",
+    "MeasureCurveAbortedTitle": "Messung abgebrochen",
+    "MeasureCurveAbortedBody": "Waehrend der Messung wurde externe GPU-Last erkannt ({0}). Messung abgebrochen, um Verfaelschungen zu vermeiden.",
+    "MeasureCurveRunningTray": "Effizienzkurve messen ({0}%) - PC nicht bedienen",
+    "MeasureCurveCancelButton": "Kurvenmessung abbrechen",
+    "MeasureCurveCompleteTitle": "Effizienzkurve abgeschlossen",
+    "MeasureCurveSummaryFormat": "GPU: {0}\n100% Stabil: {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\n60s Stabilitaet: {4:F3} GH/s (CV {5:F2}%)\nLokale Datei: {6}\n\nBereinigtes Ergebnis in die offizielle PGPMint-Datenbank hochladen?",
+    "MeasureCurveUploadGitHub": "Per GitHub PR hochladen",
+    "MeasureCurveUploadAnonymous": "Anonym mit einem Klick senden",
+    "MeasureCurveKeepLocal": "Nur lokal behalten",
+    "MeasureCurveDeviceCodeFormat": "{0} im Browser oeffnen und Code eingeben: {1}\nNach Autorisierung wird automatisch ein PR erstellt...",
+    "MeasureCurveUploadedFormat": "Erfolgreich hochgeladen! Pull Request:\n{0}"
   }
 }

@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% 保守的予測: {0}",
     "EtaTooltipP99Format": "99% 上限目安: {0}",
     "EtaTooltipEffectiveRateFormat": "算出基準レート: {0}",
-    "EtaTooltipMemorylessNote": "各ハッシュは独立したランダム試行（無記憶性）です。"
+    "EtaTooltipMemorylessNote": "各ハッシュは独立したランダム試行（無記憶性）です。",
+    "MeasureCurveButton": "効率カーブ測定",
+    "MeasureCurveTitle": "GPU 電力効率カーブ測定",
+    "MeasureCurveNotice": "冷却、21点フルカーブ (0% および 100%-5%)、60秒全負荷安定性テストを単一固定ターゲットで実行します (所要約4分)。測定中は PGPMint ウィンドウを非表示にします。PC操作や他のGPUアプリを起動しないでください。",
+    "MeasureCurveMacNotice": "macOS 注意: 他のウィンドウやライブ壁紙を閉じてください。macOS 26 の Liquid Glass 等の半透明エフェクト使用時はカーソル操作を避け、「透明度を下げる」の有効化を推奨します。",
+    "MeasureCurveSelectGpuLabel": "測定する GPU を選択",
+    "MeasureCurveAllGpusOption": "全 GPU 合計 ({0} 基)",
+    "MeasureCurveStartButton": "確認して開始",
+    "MeasureCurveRetryCheckButton": "再確認",
+    "MeasureCurveBlockedTitle": "開始できません: GPU 使用中",
+    "MeasureCurveBlockedBody": "以下のアプリが GPU を使用中です。終了してから再試行してください:\n{0}",
+    "MeasureCurveAbortedTitle": "測定を中止しました",
+    "MeasureCurveAbortedBody": "測定中に外部 GPU 負荷を検出したため ({0})、データ汚染を防ぐため自動中止しました。該当アプリを閉じて再測定してください。",
+    "MeasureCurveRunningTray": "効率カーブ測定中 ({0}%) - 操作しないでください",
+    "MeasureCurveCancelButton": "効率カーブ測定を中止",
+    "MeasureCurveCompleteTitle": "効率カーブ測定完了",
+    "MeasureCurveSummaryFormat": "GPU: {0}\n100% 定常: {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\n60秒安定性: {4:F3} GH/s (CV {5:F2}%)\n保存先: {6}\n\n匿名化済みの結果を PGPMint 公式データベースへアップロードしますか？",
+    "MeasureCurveUploadGitHub": "GitHub PR でアップロード",
+    "MeasureCurveUploadAnonymous": "アカウント不要で送信",
+    "MeasureCurveKeepLocal": "ローカル保存のみ",
+    "MeasureCurveDeviceCodeFormat": "ブラウザで {0} を開きコードを入力してください: {1}\n認証後、自動で Fork と PR を作成します...",
+    "MeasureCurveUploadedFormat": "アップロード完了！Pull Request:\n{0}"
   }
 }

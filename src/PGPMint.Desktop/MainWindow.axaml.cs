@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window
     private PlatformServices? _platform;
     private SettingsWindow? _settingsWindow;
     private DispatcherTimer? _noticeTimer;
-    private bool _syncing, _busy, _ticking, _quitting, _allowClose, _closePending, _automaticUnlockAttempted, _startupUpdateChecked;
+    private bool _syncing, _busy, _ticking, _quitting, _allowClose, _closePending, _automaticUnlockAttempted, _startupUpdateChecked, _isMeasuringCurve;
     private long _lastRefresh;
     private string _renderedMatchKey = string.Empty, _errorText = string.Empty;
 
@@ -578,10 +578,10 @@ public sealed partial class MainWindow : Window
         {
             if (_platform is not null)
             {
-                bool active = _session.Coordinator?.CurrentState is CoordinatorState.Running or CoordinatorState.Calibrating;
+                bool active = _isMeasuringCurve || _session.Coordinator?.CurrentState is CoordinatorState.Running or CoordinatorState.Calibrating;
                 await _platform.SetSearchingAsync(active);
                 if (_quitting) return;
-                if (!IsVisible && !await _platform.CanStayHiddenAsync()) ShowWindow();
+                if (!_isMeasuringCurve && !IsVisible && !await _platform.CanStayHiddenAsync()) ShowWindow();
                 _platform.SyncMenuState();
             }
             if (!_busy) Refresh();
@@ -604,6 +604,35 @@ public sealed partial class MainWindow : Window
         { SetError(L("SystemVaultFailed")); }
         catch (Exception) { SetError(L(_session.Coordinator is null ? "UnlockFailed" : "OperationFailed")); }
         finally { _busy = false; _actions.Release(); ForceRefresh(); }
+    }
+
+    internal async Task BeginCurveWindowIsolationAsync(string statusLine, Action onCancel)
+    {
+        _isMeasuringCurve = true;
+        if (_platform is not null)
+        {
+            await _platform.SetSearchingAsync(true);
+            _platform.SetCurveMeasurementOverlay(true, statusLine, onCancel);
+        }
+
+        Hide();
+    }
+
+    internal void UpdateCurveTrayProgress(string statusLine, Action onCancel)
+    {
+        _platform?.SetCurveMeasurementOverlay(true, statusLine, onCancel);
+    }
+
+    internal async Task EndCurveWindowIsolationAsync()
+    {
+        _isMeasuringCurve = false;
+        if (_platform is not null)
+        {
+            _platform.SetCurveMeasurementOverlay(false, null, null);
+            await _platform.SetSearchingAsync(false);
+        }
+
+        ShowWindow();
     }
 
     public void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); ForceRefresh(); }

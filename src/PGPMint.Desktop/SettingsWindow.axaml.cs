@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using PGPMint.Core;
 using PGPMint.Core.Search;
 using PGPMint.Core.Storage;
+using PGPMint.Core.Submission;
 using PGPMint.Core.Updates;
 
 namespace PGPMint.Desktop;
@@ -150,6 +151,7 @@ public sealed partial class SettingsWindow : Window
             AutomationProperties.SetName(MaxGpuTempCombo, _strings["SettingMaxGpuTemp"]);
 
             GpusHeading.Text = _strings["SectionGpus"];
+            MeasureCurveButton.Content = _strings["MeasureCurveButton"];
             RecalibrateButton.Content = _strings["Recalibrate"];
             NoGpuText.Text = _strings["NoGpuError"];
 
@@ -230,6 +232,7 @@ public sealed partial class SettingsWindow : Window
         AppPersistedState state = _session.StateStore.Load();
         bool hasValidTarget = KeyIdPattern.TryParse(state.TargetInput, out _, out _);
         RecalibrateButton.IsEnabled = editable && coordinator.GetEnabledDevices().Count > 0 && hasValidTarget;
+        MeasureCurveButton.IsEnabled = editable && coordinator.Devices.Count > 0;
 
         foreach (GpuTelemetrySnapshot dev in t.Devices)
         {
@@ -598,6 +601,326 @@ public sealed partial class SettingsWindow : Window
             _ownerWindow.Refresh();
         }
         catch { ShowError(_strings["OperationFailed"]); }
+    }
+
+    private async void OnMeasureCurveClick(object? sender, RoutedEventArgs e)
+    {
+        if (_applyingSettings || _session.Coordinator is not { } coordinator || coordinator.Devices.Count == 0)
+        {
+            return;
+        }
+
+        _applyingSettings = true;
+        RefreshDynamicState();
+        try
+        {
+            ClearError();
+            IReadOnlyList<GpuDeviceInfo>? selected = await PromptCurveSetupAndCheckContentionAsync(coordinator.Devices);
+            if (selected is null || selected.Count == 0)
+            {
+                return;
+            }
+
+            if (coordinator.CurrentState is CoordinatorState.Running or CoordinatorState.Calibrating or CoordinatorState.Paused)
+            {
+                await coordinator.StopAsync();
+            }
+
+            using var cts = new CancellationTokenSource();
+            void CancelRun()
+            {
+                try { cts.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+
+            string initialStatus = string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveRunningTray"], 0);
+            Hide();
+            await _ownerWindow.BeginCurveWindowIsolationAsync(initialStatus, CancelRun);
+
+            CurveBenchmarkRunResult? runResult = null;
+            GpuContentionAbortedException? contentionAbort = null;
+            Exception? unexpected = null;
+            bool cancelled = false;
+
+            try
+            {
+                string outDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) is { Length: > 0 } docs ? docs : _session.DirectoryPath,
+                    "PGPMint",
+                    "Curves");
+                Directory.CreateDirectory(outDir);
+
+                using var runner = new EfficiencyCurveRunner(coordinator.Backend);
+                var progress = new Progress<CurveBenchmarkProgress>(p =>
+                {
+                    int pct = (int)Math.Round(p.OverallFraction * 100.0);
+                    string line = string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveRunningTray"], pct);
+                    Dispatcher.UIThread.Post(() => _ownerWindow.UpdateCurveTrayProgress(line, CancelRun));
+                });
+
+                CurveBenchmarkRunResult raw = await runner.RunAsync(
+                    selected,
+                    new CurveBenchmarkOptions { UiIsolated = true },
+                    outputJsonPath: null,
+                    progress: progress,
+                    cancellationToken: cts.Token);
+
+                string savedPath = Path.Combine(outDir, raw.Document.BuildDefaultFileName());
+                string tmpPath = savedPath + ".tmp";
+                await File.WriteAllTextAsync(tmpPath, raw.Document.ToJson(), CancellationToken.None);
+                File.Move(tmpPath, savedPath, overwrite: true);
+                runResult = raw with { SavedJsonPath = savedPath };
+            }
+            catch (GpuContentionAbortedException ex) { contentionAbort = ex; }
+            catch (OperationCanceledException) { cancelled = true; }
+            catch (Exception ex) { unexpected = ex; }
+            finally
+            {
+                await _ownerWindow.EndCurveWindowIsolationAsync();
+                Show();
+                Activate();
+            }
+
+            if (cancelled) return;
+
+            if (contentionAbort is not null)
+            {
+                string offenders = contentionAbort.Report.FormatOffenderSummary();
+                string body = string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveAbortedBody"],
+                    string.IsNullOrWhiteSpace(offenders) ? contentionAbort.Message : offenders);
+                await ShowInfoDialogAsync(_strings["MeasureCurveAbortedTitle"], body);
+                return;
+            }
+
+            if (unexpected is not null)
+            {
+                ShowError(unexpected.Message);
+                return;
+            }
+
+            if (runResult is not null)
+            {
+                await ShowCurveResultAndUploadPromptAsync(runResult);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+        finally
+        {
+            _applyingSettings = false;
+            RefreshDynamicState();
+        }
+    }
+
+    private async Task<IReadOnlyList<GpuDeviceInfo>?> PromptCurveSetupAndCheckContentionAsync(IReadOnlyList<GpuDeviceInfo> allGpus)
+    {
+        ComboBox? gpuCombo = null;
+        var body = new StackPanel { Spacing = 12, Margin = new Thickness(18) };
+        body.Children.Add(new TextBlock { Text = _strings["MeasureCurveNotice"], TextWrapping = TextWrapping.Wrap });
+
+        if (allGpus.Count > 1)
+        {
+            body.Children.Add(new TextBlock { Text = _strings["MeasureCurveSelectGpuLabel"], FontWeight = FontWeight.SemiBold });
+            gpuCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+            var items = new List<string>(allGpus.Count + 1);
+            foreach (GpuDeviceInfo dev in allGpus) items.Add($"{dev.Name} ({dev.BackendName})");
+            items.Add(string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveAllGpusOption"], allGpus.Count));
+            gpuCombo.ItemsSource = items;
+            gpuCombo.SelectedIndex = 0;
+            body.Children.Add(gpuCombo);
+        }
+
+        bool confirmed = false;
+        var dlg = new Window
+        {
+            Title = _strings["MeasureCurveTitle"],
+            Width = 460,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var cancelBtn = new Button { Content = _strings["Cancel"] };
+        cancelBtn.Click += (_, _) => dlg.Close();
+        var startBtn = new Button { Content = _strings["MeasureCurveStartButton"] };
+        startBtn.Click += (_, _) => { confirmed = true; dlg.Close(); };
+        buttons.Children.Add(cancelBtn);
+        buttons.Children.Add(startBtn);
+        body.Children.Add(buttons);
+        dlg.Content = body;
+
+        await dlg.ShowDialog(this);
+        if (!confirmed) return null;
+
+        IReadOnlyList<GpuDeviceInfo> selected = allGpus.Count == 1
+            ? allGpus
+            : (gpuCombo!.SelectedIndex >= allGpus.Count ? allGpus : [allGpus[gpuCombo.SelectedIndex]]);
+
+        while (true)
+        {
+            using var detector = new GpuContentionDetector();
+            GpuContentionReport report = await detector.InspectBeforeRunAsync(selected);
+            if (!report.IsContended) return selected;
+
+            string offenders = report.Offenders.Count > 0
+                ? string.Join("\n", report.Offenders.Select(o => $"- {o.ProcessName} ({o.EngineUtilPercent:F1}% {o.EngineKind})"))
+                : report.FormatOffenderSummary();
+            string msg = string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveBlockedBody"], offenders);
+            bool retry = await ShowTwoButtonDialogAsync(_strings["MeasureCurveBlockedTitle"], msg, _strings["MeasureCurveRetryCheckButton"], _strings["Cancel"]);
+            if (!retry) return null;
+        }
+    }
+
+    private async Task ShowCurveResultAndUploadPromptAsync(CurveBenchmarkRunResult result)
+    {
+        CurveSubmissionDocument doc = result.Document;
+        CurveDataPoint full = doc.Curve.FirstOrDefault(p => p.TargetPct == 100) ?? doc.Curve[^1];
+        string gpuLabel = doc.Gpu.Count > 1 ? $"{doc.Gpu.Model} x{doc.Gpu.Count}" : doc.Gpu.Model;
+        string summary = string.Format(
+            CultureInfo.InvariantCulture,
+            _strings["MeasureCurveSummaryFormat"],
+            gpuLabel,
+            full.ActualGhps,
+            full.PowerMedianW,
+            full.Mhpw,
+            doc.Stability60s.MeanGhps,
+            doc.Stability60s.CvPercent,
+            result.SavedJsonPath ?? doc.BuildDefaultFileName());
+
+        int choice = 0; // 0=local, 1=github, 2=anonymous
+        var dlg = new Window
+        {
+            Title = _strings["MeasureCurveCompleteTitle"],
+            Width = 500,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+        var panel = new StackPanel { Spacing = 14, Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap });
+        var btnRow = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8, LineSpacing = 8 };
+        var keepBtn = new Button { Content = _strings["MeasureCurveKeepLocal"] };
+        keepBtn.Click += (_, _) => { choice = 0; dlg.Close(); };
+        var anonBtn = new Button { Content = _strings["MeasureCurveUploadAnonymous"] };
+        anonBtn.Click += (_, _) => { choice = 2; dlg.Close(); };
+        var ghBtn = new Button { Content = _strings["MeasureCurveUploadGitHub"] };
+        ghBtn.Click += (_, _) => { choice = 1; dlg.Close(); };
+        btnRow.Children.Add(keepBtn);
+        btnRow.Children.Add(anonBtn);
+        btnRow.Children.Add(ghBtn);
+        panel.Children.Add(btnRow);
+        dlg.Content = panel;
+
+        await dlg.ShowDialog(this);
+        if (choice == 0) return;
+
+        using var client = new CurveSubmissionClient();
+        CurveSubmissionResult uploadRes;
+        if (choice == 1)
+        {
+            DeviceFlowPrompt prompt = await client.StartGitHubDeviceFlowAsync();
+            TryOpenGitHubUrl(prompt.VerificationUri);
+            using var authCts = new CancellationTokenSource();
+            Task<string> tokenTask = client.PollGitHubAccessTokenAsync(prompt, authCts.Token);
+
+            var waitDlg = new Window
+            {
+                Title = _strings["MeasureCurveUploadGitHub"],
+                Width = 460,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                CanResize = false
+            };
+            var waitPanel = new StackPanel { Spacing = 12, Margin = new Thickness(18) };
+            waitPanel.Children.Add(new TextBlock
+            {
+                Text = string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveDeviceCodeFormat"], prompt.VerificationUri, prompt.UserCode),
+                TextWrapping = TextWrapping.Wrap
+            });
+            var cancelBtn = new Button { Content = _strings["Cancel"], HorizontalAlignment = HorizontalAlignment.Right };
+            cancelBtn.Click += (_, _) => { authCts.Cancel(); waitDlg.Close(); };
+            waitPanel.Children.Add(cancelBtn);
+            waitDlg.Content = waitPanel;
+
+            _ = tokenTask.ContinueWith(_ => Dispatcher.UIThread.Post(() => { try { waitDlg.Close(); } catch { } }), TaskScheduler.Default);
+            await waitDlg.ShowDialog(this);
+            if (!tokenTask.IsCompletedSuccessfully)
+            {
+                authCts.Cancel();
+                if (tokenTask.IsFaulted && tokenTask.Exception?.InnerException is { } err) throw err;
+                return;
+            }
+
+            uploadRes = await client.SubmitViaGitHubTokenAsync(doc, await tokenTask);
+        }
+        else
+        {
+            uploadRes = await client.SubmitAnonymouslyViaWorkerAsync(doc);
+        }
+
+        TryOpenGitHubUrl(uploadRes.PullRequestUrl);
+        await ShowInfoDialogAsync(_strings["MeasureCurveCompleteTitle"],
+            string.Format(CultureInfo.InvariantCulture, _strings["MeasureCurveUploadedFormat"], uploadRes.PullRequestUrl));
+    }
+
+    private async Task ShowInfoDialogAsync(string title, string message)
+    {
+        var dlg = new Window
+        {
+            Title = title,
+            Width = 460,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+        var panel = new StackPanel { Spacing = 12, Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        var okBtn = new Button { Content = _strings["Finish"], HorizontalAlignment = HorizontalAlignment.Right };
+        okBtn.Click += (_, _) => dlg.Close();
+        panel.Children.Add(okBtn);
+        dlg.Content = panel;
+        await dlg.ShowDialog(this);
+    }
+
+    private async Task<bool> ShowTwoButtonDialogAsync(string title, string message, string primaryText, string cancelText)
+    {
+        bool accepted = false;
+        var dlg = new Window
+        {
+            Title = title,
+            Width = 460,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+        var panel = new StackPanel { Spacing = 12, Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var cancelBtn = new Button { Content = cancelText };
+        cancelBtn.Click += (_, _) => dlg.Close();
+        var primaryBtn = new Button { Content = primaryText };
+        primaryBtn.Click += (_, _) => { accepted = true; dlg.Close(); };
+        row.Children.Add(cancelBtn);
+        row.Children.Add(primaryBtn);
+        panel.Children.Add(row);
+        dlg.Content = panel;
+        await dlg.ShowDialog(this);
+        return accepted;
+    }
+
+    private static void TryOpenGitHubUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch { }
     }
 
     private async void OnRecalibrateClick(object? sender, RoutedEventArgs e)

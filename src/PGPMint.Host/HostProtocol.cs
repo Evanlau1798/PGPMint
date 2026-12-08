@@ -245,6 +245,58 @@ public sealed record SyncImportResultDto(
     bool PatternMismatchSkippedProgress,
     HostStatusSnapshot Status);
 
+public sealed record CurveTargetParams(IReadOnlyList<string>? DeviceKeys = null, bool UiIsolated = true);
+
+public sealed record CurveOffenderDto(int Pid, string ProcessName, double EngineUtilPercent, ulong VramMiB, string EngineKind);
+
+public sealed record CurveContentionDto(
+    bool IsContended,
+    double OtherGpuUtilPercent,
+    IReadOnlyList<CurveOffenderDto> Offenders,
+    IReadOnlyList<string> Warnings);
+
+public sealed record CurveProgressDto(
+    string Phase,
+    int StepIndex,
+    int TotalSteps,
+    double OverallFraction,
+    string StatusMessage);
+
+public sealed record CurveCompletedDto(
+    bool Succeeded,
+    bool Cancelled,
+    bool AbortedByContention,
+    string? OffenderSummary,
+    string? ErrorMessage,
+    string? SavedJsonPath,
+    string? GpuModel,
+    int GpuCount,
+    double FullGhps,
+    double FullPowerW,
+    double FullMhpw,
+    double StabilityMeanGhps,
+    double StabilityCvPercent,
+    string? ContentSha256);
+
+public sealed record CurveDeviceAuthDto(
+    string UserCode,
+    string VerificationUri,
+    string DeviceCode,
+    int ExpiresInSeconds,
+    int IntervalSeconds);
+
+public sealed record SubmitCurveParams(
+    string? SavedJsonPath,
+    string? Track,
+    string? DeviceCode = null,
+    int? ExpiresInSeconds = null,
+    int? IntervalSeconds = null);
+
+public sealed record CurveSubmitResultDto(
+    string PullRequestUrl,
+    string SubmissionPath,
+    string? SignedCommitSha = null);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true,
@@ -277,4 +329,12 @@ public sealed record SyncImportResultDto(
 [JsonSerializable(typeof(SyncInspectResultDto))]
 [JsonSerializable(typeof(SyncExportResultDto))]
 [JsonSerializable(typeof(SyncImportResultDto))]
+[JsonSerializable(typeof(CurveTargetParams))]
+[JsonSerializable(typeof(CurveOffenderDto))]
+[JsonSerializable(typeof(CurveContentionDto))]
+[JsonSerializable(typeof(CurveProgressDto))]
+[JsonSerializable(typeof(CurveCompletedDto))]
+[JsonSerializable(typeof(CurveDeviceAuthDto))]
+[JsonSerializable(typeof(SubmitCurveParams))]
+[JsonSerializable(typeof(CurveSubmitResultDto))]
 public sealed partial class HostJsonContext : JsonSerializerContext;

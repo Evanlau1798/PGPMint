@@ -491,13 +491,20 @@
                 <!-- 4. Hardware GPUs Card (Selection & manual curve recalibration) -->
                 <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <TextBlock Grid.Column="0"
                                        Text="{x:Bind ViewModel.Loc.SectionGpus, Mode=OneWay}"
                                        FontSize="14"
                                        VerticalAlignment="Center" />
-                            <Button x:Name="RecalibrateButton"
+                            <Button x:Name="MeasureCurveButton"
                                     Grid.Column="1"
+                                    Content="{x:Bind ViewModel.Loc.MeasureCurveButton, Mode=OneWay}"
+                                    FontSize="12"
+                                    Padding="10,4"
+                                    IsEnabled="{x:Bind ViewModel.CanMeasureCurve, Mode=OneWay}"
+                                    Click="OnMeasureCurveClick" />
+                            <Button x:Name="RecalibrateButton"
+                                    Grid.Column="2"
                                     Content="{x:Bind ViewModel.Loc.Recalibrate, Mode=OneWay}"
                                     FontSize="12"
                                     Padding="10,4"

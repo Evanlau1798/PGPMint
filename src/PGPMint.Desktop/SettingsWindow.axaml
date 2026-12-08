@@ -222,9 +222,10 @@
       <!-- 4. Hardware GPUs -->
       <Border Classes="card">
         <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <TextBlock x:Name="GpusHeading" Grid.Column="0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button x:Name="RecalibrateButton" Grid.Column="1" FontSize="12" Padding="10,4" Click="OnRecalibrateClick" />
+            <Button x:Name="MeasureCurveButton" Grid.Column="1" FontSize="12" Padding="10,4" Click="OnMeasureCurveClick" />
+            <Button x:Name="RecalibrateButton" Grid.Column="2" FontSize="12" Padding="10,4" Click="OnRecalibrateClick" />
           </Grid>
           <StackPanel x:Name="GpusListPanel" Spacing="6" />
           <TextBlock x:Name="NoGpuText" IsVisible="False" Foreground="#EF4444" FontSize="12.5" TextWrapping="Wrap" />

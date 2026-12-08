@@ -152,6 +152,27 @@
     "EtaTooltipP90Format": "90% conservative: {0}",
     "EtaTooltipP99Format": "99% upper bound: {0}",
     "EtaTooltipEffectiveRateFormat": "Effective rate: {0}",
-    "EtaTooltipMemorylessNote": "Each hash is an independent random trial (memoryless)."
+    "EtaTooltipMemorylessNote": "Each hash is an independent random trial (memoryless).",
+    "MeasureCurveButton": "Measure Curve",
+    "MeasureCurveTitle": "Measure GPU Efficiency Curve",
+    "MeasureCurveNotice": "Runs cooldown, a full 21-point curve (0% and 100%-5%), and 60s full-load stability (~4 minutes) using the canonical single non-sliding target. PGPMint windows will hide during the test. Do not use the computer or run any GPU-intensive apps.",
+    "MeasureCurveMacNotice": "macOS note: Close other windows and live wallpapers. On macOS 26 with Liquid Glass or translucency effects, avoid moving the cursor or enable Reduce Transparency so WindowServer does not load the GPU.",
+    "MeasureCurveSelectGpuLabel": "Select GPU to measure",
+    "MeasureCurveAllGpusOption": "All GPUs combined ({0})",
+    "MeasureCurveStartButton": "Check & Start",
+    "MeasureCurveRetryCheckButton": "Re-check",
+    "MeasureCurveBlockedTitle": "Cannot Start: GPU In Use",
+    "MeasureCurveBlockedBody": "Other applications are currently using GPU resources. Close them and retry:\n{0}",
+    "MeasureCurveAbortedTitle": "Measurement Aborted",
+    "MeasureCurveAbortedBody": "External GPU activity was detected during measurement ({0}). The run was aborted to prevent contaminated data. Close the application and retry.",
+    "MeasureCurveRunningTray": "Measuring curve ({0}%) - Do not use PC",
+    "MeasureCurveCancelButton": "Cancel Curve Measurement",
+    "MeasureCurveCompleteTitle": "Efficiency Curve Complete",
+    "MeasureCurveSummaryFormat": "GPU: {0}\n100% Settled: {1:F3} GH/s @ {2:F1} W ({3:F1} MH/W)\n60s Stability: {4:F3} GH/s (CV {5:F2}%)\nLocal file: {6}\n\nUpload this sanitized curve to the official PGPMint database?",
+    "MeasureCurveUploadGitHub": "Upload via GitHub PR",
+    "MeasureCurveUploadAnonymous": "One-Click Anonymous Upload",
+    "MeasureCurveKeepLocal": "Keep Local Only",
+    "MeasureCurveDeviceCodeFormat": "Open {0} in your browser and enter code: {1}\nAfter authorization, PGPMint will automatically fork and open a PR...",
+    "MeasureCurveUploadedFormat": "Uploaded successfully! Pull Request:\n{0}"
   }
 }
