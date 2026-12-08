@@ -39,7 +39,7 @@ public sealed class CurveSubmissionClient : IDisposable
     public const string DefaultUpstreamRepo = "PGPMint";
     public const string DefaultTargetBranch = "benchmark-data";
     public const string DefaultWorkerSubmitUrl = "https://submit.pgpmint.evanlau1798.com/api/v1/submit";
-    public const string DefaultGitHubOAuthClientId = "Ov23liPGPMintCurveSubmitPlaceholder";
+    public const string DefaultGitHubOAuthClientId = "Ov23li8lQcdo8Oddn3Kr";
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;

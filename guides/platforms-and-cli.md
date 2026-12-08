@@ -58,8 +58,9 @@ On Windows, run `PGPMint-cli-win-x64.exe` (or `PGPMint-cli-win-arm64.exe`). On m
 # Run isolated microbenchmarks + coordinator check (disposable data; never opens vault)
 ./pgpmint benchmark --backend vulkan --seconds 60 --rounds 3
 
-# Sweep 21-point power efficiency curve (0%-100%)
-./pgpmint curve --backend opencl --pattern BEEF
+# Measure standardized GPU efficiency curve (zero flags required: 21-point curve + 60s stability, auto-saves JSON, optional PR upload)
+./pgpmint curve
+./pgpmint curve --device 0 --out ./my-curve.json --no-upload
 
 # Run startup peak & throughput diagnostics (cold calibration -> steady Max + sensor/batch/IMAD A/B; disposable data)
 ./pgpmint diag --use-desktop-config --out-dir ./diag-results

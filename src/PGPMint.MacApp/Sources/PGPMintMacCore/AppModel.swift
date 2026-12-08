@@ -80,7 +80,7 @@ public final class AppModel {
     public var draftMinCreationDate = ""
     public var draftMaxCreationDate = ""
 
-    public var appVersion = "1.7.0"
+    public var appVersion = "1.8.0"
     public var isCheckingForUpdates = false
     public var isUpdateAvailable = false
     public var isUpdateBannerVisible = false

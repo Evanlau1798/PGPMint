@@ -13,7 +13,7 @@ English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [�
 [![.NET 10](https://img.shields.io/badge/.NET%2010%20%2B%20SwiftUI%20%2B%20Avalonia-512BD4.svg)](#system-requirements--build)
 [![X](https://img.shields.io/badge/X-@EvanLau1798-000000?logo=x&logoColor=white)](https://x.com/EvanLau1798)
 
-[Download](#download) · [Features](#core-features) · [Benchmarks](#benchmarks) · [Quick Start](#quick-start) · [Git Signing](#using-exported-keys-with-git) · [Platforms & CLI](#platforms--cli) · [Build](#system-requirements--build)
+[Website](https://pgpmint.evanlau1798.com/) · [Download](#download) · [Features](#core-features) · [Benchmarks](#benchmarks) · [Quick Start](#quick-start) · [Git Signing](#using-exported-keys-with-git) · [Platforms & CLI](#platforms--cli) · [Build](#system-requirements--build)
 
 <br />
 
