@@ -22,7 +22,7 @@ TestResults/
 *.gpg
 
 # Internal planning docs (not published)
-docs/
+/docs/
 
 # OS
 Thumbs.db
