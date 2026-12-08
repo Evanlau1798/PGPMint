@@ -642,7 +642,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
         }
 
         // Ampere (sm_8x) and Ada (sm_89) route IMAD to the FMA pipe separately from the 64-wide INT32 ALU pipe.
-        // Query cl_nv_device_attribute_query when available; default to enabled on NVIDIA sm_8x (and refine after sm_120 verification).
+        // Blackwell (sm_120) has 128-wide native INT32 ALU and regresses ~3-4% under IMAD offload (verified on RTX 5090).
         uint major = 0;
         if (OpenClNative.clGetDeviceInfo(deviceId, OpenClNative.ClDeviceComputeCapabilityMajorNv, sizeof(uint), &major, null) == OpenClNative.ClSuccess &&
             major > 0u)
@@ -650,7 +650,7 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
             return major == 8u;
         }
 
-        return true;
+        return VulkanDevice.ShouldUseNvidiaImadOffload(info);
     }
 
     private static void CheckCl(int err, string operation)

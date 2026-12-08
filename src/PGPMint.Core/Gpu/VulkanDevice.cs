@@ -65,6 +65,29 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
 
     internal bool LoadedPipelineCache { get; }
 
+    internal static bool ShouldUseNvidiaImadOffload(GpuDeviceInfo info)
+    {
+        if (info.VendorId != 0x10DEu)
+        {
+            return false;
+        }
+
+        // Blackwell (sm_100/sm_120) has 128-wide native INT32 ALU per SM and regresses ~3-4% under IMAD offload.
+        if (info.Name.Contains("RTX 50", StringComparison.OrdinalIgnoreCase) ||
+            info.Name.Contains("Blackwell", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Match OpenCL's compute capability major == 8 (Ampere sm_80/sm_86 and Ada Lovelace sm_89) via PCI device ID ranges:
+        // GA100 (0x2080..0x20FF), GA102 (0x2200..0x22FF), GA104/106/107 (0x2400..0x25FF), AD102..107 (0x2680..0x28FF).
+        uint id = info.VendorDeviceId;
+        return (id >= 0x2080u && id <= 0x20FFu) ||
+               (id >= 0x2200u && id <= 0x22FFu) ||
+               (id >= 0x2400u && id <= 0x25FFu) ||
+               (id >= 0x2680u && id <= 0x28FFu);
+    }
+
     internal static GpuKernelConfiguration ConfigurationFor(uint maxWorkgroupSize, int workgroupSize = 128) =>
         new(FourKeyCount, (int)Math.Clamp(maxWorkgroupSize, 1, (uint)workgroupSize), 1, "ubo-spirv-v4");
 
@@ -72,7 +95,7 @@ public sealed unsafe partial class VulkanDevice : IGpuSearchDevice
     {
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         ArgumentNullException.ThrowIfNull(info);
-        _enableNvidiaImadOffload = enableNvidiaImadOffload ?? (info.VendorId == 0x10DEu);
+        _enableNvidiaImadOffload = enableNvidiaImadOffload ?? ShouldUseNvidiaImadOffload(info);
 
         Array.Copy(Sha1ScheduleHelper.PhaseConstants, 0, _uboStaging, Sha1ScheduleHelper.ScheduleRounds * FourKeyCount, 4);
 

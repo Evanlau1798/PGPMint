@@ -157,6 +157,22 @@ public class OpenPgpVectorTests
         }
     }
 
+    [Fact]
+    public void NvidiaImadOffloadTargetsAmpereAndAdaOnlyNotBlackwellOrOtherVendors()
+    {
+        static PGPMint.Core.Search.GpuDeviceInfo MakeGpu(uint vendor, uint device, string name) =>
+            new("k", 0, name, vendor, device, 0, 0, 8UL << 30, "595", true, "Vulkan", VulkanSpirvSource.KernelVersion);
+
+        Assert.True(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x10DEu, 0x2206u, "NVIDIA GeForce RTX 3080")));
+        Assert.True(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x10DEu, 0x2204u, "NVIDIA GeForce RTX 3090")));
+        Assert.True(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x10DEu, 0x2684u, "NVIDIA GeForce RTX 4090")));
+        Assert.False(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x10DEu, 0x2B85u, "NVIDIA GeForce RTX 5090")));
+        Assert.False(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x10DEu, 0x2C02u, "NVIDIA GeForce RTX 5080")));
+        Assert.False(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x10DEu, 0x2206u, "NVIDIA GeForce RTX 5090")));
+        Assert.False(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x1002u, 0x744Cu, "AMD Radeon RX 7900 XTX")));
+        Assert.False(VulkanDevice.ShouldUseNvidiaImadOffload(MakeGpu(0x8086u, 0x56A0u, "Intel Arc A770")));
+    }
+
     private static void ValidateSpirvStructuredControlFlow(byte[] spirv)
     {
         Assert.True(spirv.Length > 100 && spirv.Length % 4 == 0);
