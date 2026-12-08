@@ -1,0 +1,115 @@
+name: Benchmark Aggregation & PGP Signing
+
+on:
+  push:
+    branches:
+      - benchmark-data
+    paths:
+      - 'submissions/**/*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: benchmark-aggregate
+  cancel-in-progress: false
+
+jobs:
+  aggregate-and-sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout benchmark-data
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: benchmark-data
+          fetch-depth: 0
+
+      - name: Checkout aggregation scripts from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          path: .aggregator
+          sparse-checkout: scripts/benchmarks
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Aggregate and rank canonical curves
+        run: |
+          node .aggregator/scripts/benchmarks/aggregate-curves.mjs submissions aggregated/curves.json
+
+      - name: Import dedicated project PGP key and sign dataset + commit
+        env:
+          PGP_PRIVATE_KEY: ${{ secrets.BENCHMARK_PGP_PRIVATE_KEY }}
+          PGP_PASSPHRASE: ${{ secrets.BENCHMARK_PGP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          rm -rf .aggregator
+
+          git config user.name "PGPMint Benchmark Bot"
+          git config user.email "benchmarks@pgpmint.evanlau1798.com"
+
+          if [ -n "$PGP_PRIVATE_KEY" ]; then
+            printf '%s\n' "$PGP_PRIVATE_KEY" | gpg --batch --import
+            KEY_FPR=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+            echo "Using dedicated signing key fingerprint: $KEY_FPR"
+            gpg --armor --export "$KEY_FPR" > SIGNING_KEY.asc
+
+            if [ -n "$PGP_PASSPHRASE" ]; then
+              printf '%s' "$PGP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+                --local-user "$KEY_FPR" --armor --detach-sign --output aggregated/curves.json.asc aggregated/curves.json
+            else
+              gpg --batch --yes --pinentry-mode loopback \
+                --local-user "$KEY_FPR" --armor --detach-sign --output aggregated/curves.json.asc aggregated/curves.json
+            fi
+            gpg --verify aggregated/curves.json.asc aggregated/curves.json
+
+            git config user.signingkey "$KEY_FPR"
+            git config commit.gpgsign true
+            if [ -n "$PGP_PASSPHRASE" ]; then
+              mkdir -p ~/.gnupg
+              echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
+              gpgconf --reload gpg-agent
+              cat > /tmp/gpg-wrapper.sh <<'EOF'
+          #!/usr/bin/env bash
+          exec gpg --batch --pinentry-mode loopback --passphrase "$PGP_PASSPHRASE" "$@"
+          EOF
+              chmod +x /tmp/gpg-wrapper.sh
+              git config gpg.program /tmp/gpg-wrapper.sh
+            fi
+          else
+            echo "WARNING: BENCHMARK_PGP_PRIVATE_KEY secret not set; skipping cryptographic signature."
+          fi
+
+          git add aggregated/curves.json
+          [ -f aggregated/curves.json.asc ] && git add aggregated/curves.json.asc
+          [ -f SIGNING_KEY.asc ] && git add SIGNING_KEY.asc
+
+          if git diff --cached --quiet; then
+            echo "No aggregation changes to commit."
+            exit 0
+          fi
+
+          if [ -n "$PGP_PRIVATE_KEY" ]; then
+            git commit -S -m "chore(benchmarks): aggregate canonical efficiency curves"
+          else
+            git commit -m "chore(benchmarks): aggregate canonical efficiency curves"
+          fi
+          git push origin benchmark-data
+
+      - name: Trigger website rebuild with fresh aggregated curves
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'site-deploy.yml',
+              ref: 'main'
+            });
