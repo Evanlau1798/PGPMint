@@ -348,8 +348,8 @@
     "eco": {
       "rateFraction": 0.025,
       "ghps": 0.704,
-      "watts": 100.67,
-      "mhpw": 6.99,
+      "watts": 154.88,
+      "mhpw": 4.55,
       "selectionMode": "synthetic-eco"
     },
     "balanced": {

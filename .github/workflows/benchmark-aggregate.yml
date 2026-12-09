@@ -88,6 +88,8 @@ jobs:
           fi
 
           git add aggregated/curves.json
+          [ -f aggregated/curves-dark.svg ] && git add aggregated/curves-dark.svg
+          [ -f aggregated/curves-light.svg ] && git add aggregated/curves-light.svg
           [ -f aggregated/curves.json.asc ] && git add aggregated/curves.json.asc
           [ -f SIGNING_KEY.asc ] && git add SIGNING_KEY.asc
 
