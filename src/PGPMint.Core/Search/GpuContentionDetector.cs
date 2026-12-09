@@ -86,11 +86,15 @@ public interface IGpuContentionDetector : IDisposable
 /// </summary>
 public sealed class GpuContentionDetector : IGpuContentionDetector
 {
-    internal const double PreflightProcessUtilThresholdPercent = 2.0;
-    internal const double PreflightOtherUtilThresholdPercent = 5.0;
-    internal const double MidrunProcessUtilThresholdPercent = 3.0;
-    internal const double MidrunOtherUtilThresholdPercent = 6.0;
-    internal const double BenignCompositorThresholdPercent = 8.0;
+    // Idle GPUs clock down to P8 (~210 MHz), amplifying brief desktop repaints by ~5-9x
+    // in % utilization counters. Pre-flight thresholds absorb normal idle desktop/terminal
+    // noise while still reliably blocking active 3D/game/render/compute workloads.
+    internal const double PreflightProcessUtilThresholdPercent = 6.0;
+    internal const double PreflightOtherUtilThresholdPercent = 18.0;
+    internal const double PreflightUnattributedPdhFallbackThresholdPercent = 25.0;
+    internal const double MidrunProcessUtilThresholdPercent = 5.0;
+    internal const double MidrunOtherUtilThresholdPercent = 12.0;
+    internal const double BenignCompositorThresholdPercent = 20.0;
 
     private static readonly HashSet<string> BenignSystemProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -174,15 +178,30 @@ public sealed class GpuContentionDetector : IGpuContentionDetector
             return GpuContentionReport.Clean;
         }
 
-        // Prime delta-based counters (PDH / D3DKMT / Linux DRM fdinfo) then wait briefly to measure live activity.
+        // Prime delta-based counters (PDH / D3DKMT / NVML ring buffer / Linux DRM fdinfo)
+        // so stale pre-click or Enter-key repaint spikes are flushed before sampling.
         _pdhSampler?.Prime();
         _drmSampler?.Prime();
         foreach (GpuDeviceInfo d in targetDevices)
         {
             _sensor.Sample(d);
+            int nvIdx = _nvml.MatchDeviceIndex(d);
+            if (nvIdx >= 0)
+            {
+                _nvml.PrimeProcessUtilization(nvIdx);
+            }
         }
 
-        await Task.Delay(350, cancellationToken).ConfigureAwait(false);
+        await Task.Delay(450, cancellationToken).ConfigureAwait(false);
+        GpuContentionReport first = SampleInternal(targetDevices, ignoredPids, isMidrun: false);
+        if (!first.IsContended)
+        {
+            return first;
+        }
+
+        // Confirm sustained contention on a second window so one-frame UI/terminal
+        // transitions never cause false blocks while real GPU workloads stay caught.
+        await Task.Delay(650, cancellationToken).ConfigureAwait(false);
         return SampleInternal(targetDevices, ignoredPids, isMidrun: false);
     }
 
@@ -403,7 +422,14 @@ public sealed class GpuContentionDetector : IGpuContentionDetector
             .ThenBy(x => x.ProcessName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        bool contended = sorted.Count > 0 || maxOtherUtil >= otherThreshold;
+        // When Windows PDH per-process engine counters are active and reported zero offending
+        // 3D/Compute processes, use a higher fallback ceiling for unattributed D3DKMT/NVML
+        // total utilization because those aggregates include benign dwm.exe and VideoDecode.
+        double effectiveOtherThreshold = !isMidrun && _pdhSampler is { IsAvailable: true } && sorted.Count == 0
+            ? PreflightUnattributedPdhFallbackThresholdPercent
+            : otherThreshold;
+
+        bool contended = sorted.Count > 0 || maxOtherUtil >= effectiveOtherThreshold;
         return new GpuContentionReport(contended, maxOtherUtil, sorted, warnings);
     }
 
@@ -598,6 +624,8 @@ public sealed class GpuContentionDetector : IGpuContentionDetector
         private bool _primed;
         private bool _available;
         private bool _disposed;
+
+        public bool IsAvailable => _available && !_disposed;
 
         public WindowsPdhGpuEngineSampler()
         {

@@ -4,7 +4,23 @@ namespace PGPMint.Core.Gpu;
 
 internal static unsafe partial class VulkanNative
 {
-    static VulkanNative() => NativeGpuLibraries.Initialize();
+    static VulkanNative()
+    {
+        // PGPMint uses headless Vulkan compute only (no swapchain/rendering).
+        // Disable third-party implicit overlay/capture layers (OBS, Overwolf, RTSS, Steam, Epic)
+        // so they do not inject hooks or flash hidden D3D helper windows on GUI startup.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VK_LOADER_LAYERS_DISABLE")))
+        {
+            Environment.SetEnvironmentVariable("VK_LOADER_LAYERS_DISABLE", "~implicit~");
+        }
+
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISABLE_VULKAN_OBS_CAPTURE")))
+        {
+            Environment.SetEnvironmentVariable("DISABLE_VULKAN_OBS_CAPTURE", "1");
+        }
+
+        NativeGpuLibraries.Initialize();
+    }
     public const int VkSuccess = 0;
     public const int VkErrorDeviceLost = -4;
 

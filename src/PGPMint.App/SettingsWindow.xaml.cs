@@ -487,17 +487,77 @@ public sealed partial class SettingsWindow : Window
                 return;
             }
 
-            IReadOnlyList<GpuDeviceInfo>? selectedGpus = await PromptCurveSetupAndCheckContentionAsync(allGpus);
+            IReadOnlyList<GpuDeviceInfo>? selectedGpus = await PromptCurveSetupAsync(allGpus);
             if (selectedGpus is null || selectedGpus.Count == 0)
             {
                 return;
             }
 
-            // Hide all PGPMint windows completely during measurement to eliminate UI GPU load
-            AppWindow.Hide();
-            _hideAllWindowsForBenchmark?.Invoke();
-            // Let DWM/Mica teardown settle before pre-flight contention and 0% idle sampling
-            await Task.Delay(500);
+            // Hide all PGPMint windows BEFORE pre-flight contention detection so WinUI 3 Mica
+            // and dialog fade-out animations never trigger a false dwm.exe block.
+            while (true)
+            {
+                AppWindow.Hide();
+                _hideAllWindowsForBenchmark?.Invoke();
+
+                GpuContentionReport preflight;
+                try
+                {
+                    await Task.Delay(700);
+                    preflight = await ViewModel.CheckCurveContentionAsync(selectedGpus);
+                }
+                catch
+                {
+                    if (!_isClosed)
+                    {
+                        AppWindow.Show();
+                        FocusWindow();
+                    }
+
+                    _restoreWindowsAfterBenchmark?.Invoke();
+                    throw;
+                }
+
+                if (!preflight.IsContended)
+                {
+                    break;
+                }
+
+                if (!_isClosed)
+                {
+                    AppWindow.Show();
+                    FocusWindow();
+                }
+
+                _restoreWindowsAfterBenchmark?.Invoke();
+                if (_isClosed)
+                {
+                    return;
+                }
+
+                string offenderLines = preflight.Offenders.Count > 0
+                    ? string.Join("\n", preflight.Offenders.Select(o => $"- {o.ProcessName} ({o.EngineUtilPercent:F1}% {o.EngineKind})"))
+                    : preflight.FormatOffenderSummary();
+
+                var blockedDlg = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot,
+                    Title = ViewModel.Loc.MeasureCurveBlockedTitle,
+                    Content = new TextBlock
+                    {
+                        Text = ViewModel.Loc.FormatMeasureCurveBlockedBody(offenderLines),
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    PrimaryButtonText = ViewModel.Loc.MeasureCurveRetryCheckButton,
+                    CloseButtonText = ViewModel.Loc.Cancel,
+                    DefaultButton = ContentDialogButton.Primary
+                };
+
+                if (await blockedDlg.ShowAsync() != ContentDialogResult.Primary)
+                {
+                    return;
+                }
+            }
 
             CurveBenchmarkRunResult? runResult = null;
             GpuContentionAbortedException? contentionAbort = null;
@@ -574,7 +634,7 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private async Task<IReadOnlyList<GpuDeviceInfo>?> PromptCurveSetupAndCheckContentionAsync(IReadOnlyList<GpuDeviceInfo> allGpus)
+    private async Task<IReadOnlyList<GpuDeviceInfo>?> PromptCurveSetupAsync(IReadOnlyList<GpuDeviceInfo> allGpus)
     {
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(new TextBlock
@@ -618,41 +678,9 @@ public sealed partial class SettingsWindow : Window
             return null;
         }
 
-        IReadOnlyList<GpuDeviceInfo> selected = allGpus.Count == 1
+        return allGpus.Count == 1
             ? allGpus
             : (gpuCombo!.SelectedIndex >= allGpus.Count ? allGpus : [allGpus[gpuCombo.SelectedIndex]]);
-
-        while (true)
-        {
-            GpuContentionReport report = await ViewModel.CheckCurveContentionAsync(selected);
-            if (!report.IsContended)
-            {
-                return selected;
-            }
-
-            string offenderLines = report.Offenders.Count > 0
-                ? string.Join("\n", report.Offenders.Select(o => $"- {o.ProcessName} ({o.EngineUtilPercent:F1}% {o.EngineKind})"))
-                : report.FormatOffenderSummary();
-
-            var blockedDlg = new ContentDialog
-            {
-                XamlRoot = Content.XamlRoot,
-                Title = ViewModel.Loc.MeasureCurveBlockedTitle,
-                Content = new TextBlock
-                {
-                    Text = ViewModel.Loc.FormatMeasureCurveBlockedBody(offenderLines),
-                    TextWrapping = TextWrapping.Wrap
-                },
-                PrimaryButtonText = ViewModel.Loc.MeasureCurveRetryCheckButton,
-                CloseButtonText = ViewModel.Loc.Cancel,
-                DefaultButton = ContentDialogButton.Primary
-            };
-
-            if (await blockedDlg.ShowAsync() != ContentDialogResult.Primary)
-            {
-                return null;
-            }
-        }
     }
 
     private async Task ShowCurveResultAndUploadPromptAsync(CurveBenchmarkRunResult result)

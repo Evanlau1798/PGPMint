@@ -49,9 +49,10 @@ public sealed class EfficiencyCurveTests
         Assert.False(GpuContentionDetector.IsComputeContendingPdhEngine("Copy"));
 
         Assert.True(GpuContentionDetector.IsIgnoredProcessName("dwm", 1.5));
-        Assert.False(GpuContentionDetector.IsIgnoredProcessName("dwm", 12.0));
-        Assert.False(GpuContentionDetector.IsIgnoredProcessName("Antigravity", 2.5));
-        Assert.False(GpuContentionDetector.IsIgnoredProcessName("chrome", 3.0));
+        Assert.True(GpuContentionDetector.IsIgnoredProcessName("dwm", 12.0));
+        Assert.False(GpuContentionDetector.IsIgnoredProcessName("dwm", 24.0));
+        Assert.False(GpuContentionDetector.IsIgnoredProcessName("Antigravity", 7.5));
+        Assert.False(GpuContentionDetector.IsIgnoredProcessName("chrome", 8.0));
     }
 
     [Fact]

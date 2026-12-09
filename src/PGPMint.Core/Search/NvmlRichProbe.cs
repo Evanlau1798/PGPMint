@@ -57,6 +57,7 @@ public sealed unsafe class NvmlRichProbe : IDisposable
     private bool _init;
     private bool _disposed;
     private readonly List<AdapterEntry> _gpus = new();
+    private readonly Dictionary<int, ulong> _lastProcUtilTimestampUs = new();
 
     private delegate* unmanaged[Cdecl]<int> _nvmlInit;
     private delegate* unmanaged[Cdecl]<int> _nvmlShutdown;
@@ -335,6 +336,54 @@ public sealed unsafe class NvmlRichProbe : IDisposable
         }
     }
 
+    /// <summary>
+    /// Advances the per-device NVML process utilization cursor to the latest timestamp so
+    /// stale historical spikes from before a check are not re-reported as live contention.
+    /// </summary>
+    public void PrimeProcessUtilization(int index)
+    {
+        lock (_gate)
+        {
+            if (!_init || _disposed || index < 0 || index >= _gpus.Count || _getProcUtil == null)
+            {
+                return;
+            }
+
+            nint handle = _gpus[index].Handle;
+            ulong since = _lastProcUtilTimestampUs.TryGetValue(index, out ulong cached) ? cached : 0UL;
+            uint count = 0;
+            int rc = _getProcUtil(handle, null, &count, since);
+            if ((rc != 0 && rc != NvmlErrorInsufficientSize) || count == 0)
+            {
+                return;
+            }
+
+            uint cap = Math.Min(count + 16u, 512u);
+            var samples = new NvmlProcessUtilSample[cap];
+            fixed (NvmlProcessUtilSample* p = samples)
+            {
+                uint actual = cap;
+                if (_getProcUtil(handle, p, &actual, since) == 0)
+                {
+                    int n = (int)Math.Min(actual, cap);
+                    ulong maxTs = since;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (samples[i].TimeStamp > maxTs)
+                        {
+                            maxTs = samples[i].TimeStamp;
+                        }
+                    }
+
+                    if (maxTs > 0)
+                    {
+                        _lastProcUtilTimestampUs[index] = maxTs + 1UL;
+                    }
+                }
+            }
+        }
+    }
+
     public IReadOnlyList<NvmlProcessSample> QueryRunningProcesses(int index, ulong lastSeenTimestampUs = 0)
     {
         lock (_gate)
@@ -352,8 +401,11 @@ public sealed unsafe class NvmlRichProbe : IDisposable
 
             if (_getProcUtil != null)
             {
+                ulong effectiveSince = lastSeenTimestampUs != 0
+                    ? lastSeenTimestampUs
+                    : (_lastProcUtilTimestampUs.TryGetValue(index, out ulong cached) ? cached : 0UL);
                 uint count = 0;
-                int rc = _getProcUtil(handle, null, &count, lastSeenTimestampUs);
+                int rc = _getProcUtil(handle, null, &count, effectiveSince);
                 if ((rc == 0 || rc == NvmlErrorInsufficientSize) && count > 0)
                 {
                     uint cap = Math.Min(count + 16u, 512u);
@@ -361,11 +413,17 @@ public sealed unsafe class NvmlRichProbe : IDisposable
                     fixed (NvmlProcessUtilSample* p = samples)
                     {
                         uint actual = cap;
-                        if (_getProcUtil(handle, p, &actual, lastSeenTimestampUs) == 0)
+                        if (_getProcUtil(handle, p, &actual, effectiveSince) == 0)
                         {
                             int n = (int)Math.Min(actual, cap);
+                            ulong maxTs = effectiveSince;
                             for (int i = 0; i < n; i++)
                             {
+                                if (samples[i].TimeStamp > maxTs)
+                                {
+                                    maxTs = samples[i].TimeStamp;
+                                }
+
                                 int pid = unchecked((int)samples[i].Pid);
                                 if (pid <= 0)
                                 {
@@ -382,6 +440,11 @@ public sealed unsafe class NvmlRichProbe : IDisposable
                                 {
                                     byPid[pid] = (0UL, false, true, sm, mem);
                                 }
+                            }
+
+                            if (maxTs > 0)
+                            {
+                                _lastProcUtilTimestampUs[index] = maxTs + 1UL;
                             }
                         }
                     }

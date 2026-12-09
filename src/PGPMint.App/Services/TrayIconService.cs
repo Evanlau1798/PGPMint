@@ -201,11 +201,16 @@ public sealed class TrayIconService : IDisposable
         };
 
         RegisterClassExW(ref wc);
+        // Keep top-level parent (IntPtr.Zero) so TaskbarCreated broadcasts arrive, but use
+        // WS_POPUP + WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE so no overlapped caption frame is created.
+        const uint wsPopup = 0x80000000u;
+        const uint wsExToolWindow = 0x00000080u;
+        const uint wsExNoActivate = 0x08000000u;
         _hwnd = CreateWindowExW(
-            0,
+            wsExToolWindow | wsExNoActivate,
             _className,
             "PGPMintTrayHost",
-            0,
+            wsPopup,
             0, 0, 0, 0,
             IntPtr.Zero,
             IntPtr.Zero,
