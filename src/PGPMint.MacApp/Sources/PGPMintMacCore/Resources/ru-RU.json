@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "Отправить анонимно в один клик",
     "MeasureCurveKeepLocal": "Оставить только локально",
     "MeasureCurveDeviceCodeFormat": "Откройте {0} в браузере и введите код: {1}\nПосле авторизации Fork и PR будут созданы автоматически...",
-    "MeasureCurveUploadedFormat": "Успешно загружено! Pull Request:\n{0}"
+    "MeasureCurveUploadedFormat": "Успешно загружено! Pull Request:\n{0}",
+    "MeasureCurveOverlayHint": "Не используйте ПК и не запускайте GPU-приложения",
+    "MeasureCurvePhasePreflight": "Проверка активных GPU-приложений...",
+    "MeasureCurvePhaseCooldownFormat": "Охлаждение GPU до <= {0} C (сейчас {1} C)...",
+    "MeasureCurvePhaseIdle": "Этап 1/3 - Замер простоя 0%...",
+    "MeasureCurvePhaseWarmupFormat": "Этап 2/3 - Прогрев 100% ({0}/{1}с)",
+    "MeasureCurvePhaseStabilityFormat": "Этап 2/3 - Стабильность 60с при 100% ({0}/{1}с)",
+    "MeasureCurvePhaseSweepFormat": "Этап 3/3 - Шаг нагрузки {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "Измерение завершено, сохранение...",
+    "MeasureCurveCancelling": "Отмена измерения..."
   }
 }

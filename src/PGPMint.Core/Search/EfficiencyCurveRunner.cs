@@ -23,7 +23,11 @@ public sealed record CurveBenchmarkProgress(
     string StatusMessage,
     double? LatestGhps = null,
     double? LatestPowerW = null,
-    double? LatestTempC = null);
+    double? LatestTempC = null,
+    int? TargetLoadPercent = null,
+    int? PhaseCurrent = null,
+    int? PhaseTotal = null,
+    bool IsWarmup = false);
 
 public sealed record CurveBenchmarkOptions
 {
@@ -205,7 +209,8 @@ public sealed class EfficiencyCurveRunner : IDisposable
                 // Phase 1: 0% Idle baseline
                 progress?.Report(new CurveBenchmarkProgress(
                     CurveBenchmarkPhase.IdleBaseline, 1, TotalProgressSteps, 0.05,
-                    "Measuring 0% idle baseline..."));
+                    "Measuring 0% idle baseline...",
+                    TargetLoadPercent: 0));
                 await Task.Delay(TimeSpan.FromSeconds(options.SettleSeconds), runCts.Token).ConfigureAwait(false);
                 List<AggregatedTick> idleTicks = await CollectTelemetryWindowAsync(
                     targetDevices, nvmlIndices, TimeSpan.FromSeconds(options.MeasureSeconds), runCts.Token).ConfigureAwait(false);
@@ -222,7 +227,11 @@ public sealed class EfficiencyCurveRunner : IDisposable
                     CurveBenchmarkPhase.Stability60s, 2, TotalProgressSteps, 0.08,
                     options.StabilityWarmupSeconds > 0
                         ? $"Warming up GPU ({options.StabilityWarmupSeconds}s) before {options.StabilitySeconds}s stability..."
-                        : $"Measuring {options.StabilitySeconds}s sustained full-load stability..."));
+                        : $"Measuring {options.StabilitySeconds}s sustained full-load stability...",
+                    TargetLoadPercent: 100,
+                    PhaseCurrent: 0,
+                    PhaseTotal: options.StabilityWarmupSeconds > 0 ? options.StabilityWarmupSeconds : options.StabilitySeconds,
+                    IsWarmup: options.StabilityWarmupSeconds > 0));
 
                 (CurveStabilitySummary stability, CurveDataPoint fullPoint, double fullSpeedBaselineHps) =
                     await RunStabilityPhaseAsync(
@@ -246,7 +255,11 @@ public sealed class EfficiencyCurveRunner : IDisposable
                     $"Load 100% (settled): {fullPoint.ActualGhps:F3} GH/s @ {fullPoint.PowerMedianW:F1} W ({fullPoint.Mhpw:F1} MH/W)",
                     fullPoint.ActualGhps,
                     fullPoint.PowerMedianW,
-                    fullPoint.TempC));
+                    fullPoint.TempC,
+                    TargetLoadPercent: 100,
+                    PhaseCurrent: options.StabilitySeconds,
+                    PhaseTotal: options.StabilitySeconds,
+                    IsWarmup: false));
 
                 // Phase 3: Descending curve sweep from 95% down to 5% in 5% increments (anchored to thermally settled 100%)
                 var tierSamples = new List<EfficiencyCurveSample>(19);
@@ -263,7 +276,10 @@ public sealed class EfficiencyCurveRunner : IDisposable
                         2 + stepOrdinal,
                         TotalProgressSteps,
                         0.36 + ((stepOrdinal - 1) / 19.0) * 0.62,
-                        $"Measuring load step {pct}% ({stepOrdinal}/19)..."));
+                        $"Measuring load step {pct}% ({stepOrdinal}/19)...",
+                        TargetLoadPercent: pct,
+                        PhaseCurrent: stepOrdinal,
+                        PhaseTotal: 19));
 
                     long stepTargetTotalHps = fullSpeedBaselineHps > 0.0
                         ? Math.Max(1L, (long)Math.Round(fullSpeedBaselineHps * frac, MidpointRounding.AwayFromZero))
@@ -321,7 +337,10 @@ public sealed class EfficiencyCurveRunner : IDisposable
                         $"Load {pct}%: {pt.ActualGhps:F3} GH/s @ {pt.PowerMedianW:F1} W ({pt.Mhpw:F1} MH/W)",
                         pt.ActualGhps,
                         pt.PowerMedianW,
-                        pt.TempC));
+                        pt.TempC,
+                        TargetLoadPercent: pct,
+                        PhaseCurrent: stepOrdinal,
+                        PhaseTotal: 19));
                 }
 
                 // Stop guard cleanly before building output
@@ -417,7 +436,9 @@ public sealed class EfficiencyCurveRunner : IDisposable
                 CurveBenchmarkPhase.Cooldown, 0, TotalProgressSteps, 0.03,
                 $"Cooling GPU to <= {options.CooldownTargetTempC:F0} C (current {tick.TempC.Value:F0} C)...",
                 LatestPowerW: tick.PowerWatts,
-                LatestTempC: tick.TempC));
+                LatestTempC: tick.TempC,
+                PhaseCurrent: (int)Math.Round(tick.TempC.Value, MidpointRounding.AwayFromZero),
+                PhaseTotal: (int)Math.Round(options.CooldownTargetTempC, MidpointRounding.AwayFromZero)));
 
             await Task.Delay(1000, ct).ConfigureAwait(false);
             GpuContentionReport check = _contention.SampleDuringRun(targetDevices, options.IgnoredContentionPids);
@@ -480,7 +501,11 @@ public sealed class EfficiencyCurveRunner : IDisposable
                         0.08 + (w / (double)warmupSec) * 0.02,
                         $"Warming up 100% ({w}/{warmupSec}s) @ {wTick.PowerWatts:F1} W",
                         LatestPowerW: wTick.PowerWatts,
-                        LatestTempC: wTick.TempC));
+                        LatestTempC: wTick.TempC,
+                        TargetLoadPercent: 100,
+                        PhaseCurrent: w,
+                        PhaseTotal: warmupSec,
+                        IsWarmup: true));
                 }
             }
             else
@@ -542,7 +567,11 @@ public sealed class EfficiencyCurveRunner : IDisposable
                     $"{durationSec}s stability ({sec}/{durationSec}s): {ghps:F3} GH/s @ {tick.PowerWatts:F1} W",
                     ghps,
                     tick.PowerWatts,
-                    tick.TempC));
+                    tick.TempC,
+                    TargetLoadPercent: 100,
+                    PhaseCurrent: sec,
+                    PhaseTotal: durationSec,
+                    IsWarmup: false));
             }
 
             tailEndCands = prevTotal;

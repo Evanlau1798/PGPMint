@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "One-Click Anonymous Upload",
     "MeasureCurveKeepLocal": "Keep Local Only",
     "MeasureCurveDeviceCodeFormat": "Open {0} in your browser and enter code: {1}\nAfter authorization, PGPMint will automatically fork and open a PR...",
-    "MeasureCurveUploadedFormat": "Uploaded successfully! Pull Request:\n{0}"
+    "MeasureCurveUploadedFormat": "Uploaded successfully! Pull Request:\n{0}",
+    "MeasureCurveOverlayHint": "Do not use PC or open GPU apps",
+    "MeasureCurvePhasePreflight": "Checking for active GPU apps...",
+    "MeasureCurvePhaseCooldownFormat": "Cooling GPU to <= {0} C (now {1} C)...",
+    "MeasureCurvePhaseIdle": "Phase 1/3 - Measuring 0% idle baseline...",
+    "MeasureCurvePhaseWarmupFormat": "Phase 2/3 - 100% full-load warmup ({0}/{1}s)",
+    "MeasureCurvePhaseStabilityFormat": "Phase 2/3 - 60s full-load stability ({0}/{1}s)",
+    "MeasureCurvePhaseSweepFormat": "Phase 3/3 - Load sweep {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "Measurement complete, saving...",
+    "MeasureCurveCancelling": "Cancelling measurement..."
   }
 }

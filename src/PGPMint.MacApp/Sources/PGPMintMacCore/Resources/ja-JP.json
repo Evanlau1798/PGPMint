@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "アカウント不要で送信",
     "MeasureCurveKeepLocal": "ローカル保存のみ",
     "MeasureCurveDeviceCodeFormat": "ブラウザで {0} を開きコードを入力してください: {1}\n認証後、自動で Fork と PR を作成します...",
-    "MeasureCurveUploadedFormat": "アップロード完了！Pull Request:\n{0}"
+    "MeasureCurveUploadedFormat": "アップロード完了！Pull Request:\n{0}",
+    "MeasureCurveOverlayHint": "PCの操作や他のGPUアプリ起動を避けてください",
+    "MeasureCurvePhasePreflight": "GPU使用中のアプリを確認しています...",
+    "MeasureCurvePhaseCooldownFormat": "GPU冷却中: <= {0}°C（現在 {1}°C）...",
+    "MeasureCurvePhaseIdle": "段階 1/3 - 0% アイドル基準を測定中...",
+    "MeasureCurvePhaseWarmupFormat": "段階 2/3 - 100% ウォームアップ ({0}/{1}秒)",
+    "MeasureCurvePhaseStabilityFormat": "段階 2/3 - 60秒フル負荷安定性 ({0}/{1}秒)",
+    "MeasureCurvePhaseSweepFormat": "段階 3/3 - 負荷スイープ {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "測定完了、結果を保存中...",
+    "MeasureCurveCancelling": "測定を中止しています..."
   }
 }

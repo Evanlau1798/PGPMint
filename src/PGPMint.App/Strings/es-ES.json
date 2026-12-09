@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "Envio anonimo en un clic",
     "MeasureCurveKeepLocal": "Guardar solo localmente",
     "MeasureCurveDeviceCodeFormat": "Abre {0} en tu navegador e introduce el codigo: {1}\nTras autorizar, PGPMint creara el Fork y PR automaticamente...",
-    "MeasureCurveUploadedFormat": "Subido correctamente! Pull Request:\n{0}"
+    "MeasureCurveUploadedFormat": "Subido correctamente! Pull Request:\n{0}",
+    "MeasureCurveOverlayHint": "No uses el PC ni abras apps con GPU",
+    "MeasureCurvePhasePreflight": "Comprobando aplicaciones GPU activas...",
+    "MeasureCurvePhaseCooldownFormat": "Enfriando GPU a <= {0} C (actual {1} C)...",
+    "MeasureCurvePhaseIdle": "Fase 1/3 - Midiendo base en reposo 0%...",
+    "MeasureCurvePhaseWarmupFormat": "Fase 2/3 - Calentamiento 100% ({0}/{1}s)",
+    "MeasureCurvePhaseStabilityFormat": "Fase 2/3 - Estabilidad 60s al 100% ({0}/{1}s)",
+    "MeasureCurvePhaseSweepFormat": "Fase 3/3 - Barrido de carga {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "Medicion completa, guardando...",
+    "MeasureCurveCancelling": "Cancelando medicion..."
   }
 }

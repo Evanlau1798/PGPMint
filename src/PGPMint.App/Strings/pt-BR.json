@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "Envio anonimo com um clique",
     "MeasureCurveKeepLocal": "Manter apenas localmente",
     "MeasureCurveDeviceCodeFormat": "Abra {0} no navegador e digite o codigo: {1}\nApos autorizar, o Fork e o PR serao abertos automaticamente...",
-    "MeasureCurveUploadedFormat": "Enviado com sucesso! Pull Request:\n{0}"
+    "MeasureCurveUploadedFormat": "Enviado com sucesso! Pull Request:\n{0}",
+    "MeasureCurveOverlayHint": "Nao use o PC nem abra apps com GPU",
+    "MeasureCurvePhasePreflight": "Verificando aplicativos GPU ativos...",
+    "MeasureCurvePhaseCooldownFormat": "Resfriando GPU para <= {0} C (atual {1} C)...",
+    "MeasureCurvePhaseIdle": "Fase 1/3 - Medindo base em repouso 0%...",
+    "MeasureCurvePhaseWarmupFormat": "Fase 2/3 - Aquecimento 100% ({0}/{1}s)",
+    "MeasureCurvePhaseStabilityFormat": "Fase 2/3 - Estabilidade 60s em 100% ({0}/{1}s)",
+    "MeasureCurvePhaseSweepFormat": "Fase 3/3 - Varredura de carga {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "Medicao concluida, salvando...",
+    "MeasureCurveCancelling": "Cancelando medicao..."
   }
 }

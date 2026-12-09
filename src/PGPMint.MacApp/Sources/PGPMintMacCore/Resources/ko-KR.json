@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "계정 없이 원클릭 업로드",
     "MeasureCurveKeepLocal": "로컬에만 저장",
     "MeasureCurveDeviceCodeFormat": "브라우저에서 {0}을(를) 열고 코드를 입력하세요: {1}\n승인 후 자동으로 Fork 및 PR을 생성합니다...",
-    "MeasureCurveUploadedFormat": "업로드 완료! Pull Request:\n{0}"
+    "MeasureCurveUploadedFormat": "업로드 완료! Pull Request:\n{0}",
+    "MeasureCurveOverlayHint": "PC를 조작하거나 다른 GPU 앱을 실행하지 마세요",
+    "MeasureCurvePhasePreflight": "GPU 사용 중인 앱을 확인하는 중...",
+    "MeasureCurvePhaseCooldownFormat": "GPU 냉각 대기 중: <= {0}°C (현재 {1}°C)...",
+    "MeasureCurvePhaseIdle": "1/3 단계 - 0% 유휴 기준 측정 중...",
+    "MeasureCurvePhaseWarmupFormat": "2/3 단계 - 100% 예열 ({0}/{1}초)",
+    "MeasureCurvePhaseStabilityFormat": "2/3 단계 - 60초 최대 부하 안정성 ({0}/{1}초)",
+    "MeasureCurvePhaseSweepFormat": "3/3 단계 - 부하 스캔 {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "측정 완료, 결과 저장 중...",
+    "MeasureCurveCancelling": "측정을 취소하는 중..."
   }
 }

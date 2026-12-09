@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "Envoi anonyme en un clic",
     "MeasureCurveKeepLocal": "Garder en local uniquement",
     "MeasureCurveDeviceCodeFormat": "Ouvrez {0} dans votre navigateur et saisissez le code : {1}\nApres autorisation, le PR sera ouvert automatiquement...",
-    "MeasureCurveUploadedFormat": "Envoi reussi ! Pull Request :\n{0}"
+    "MeasureCurveUploadedFormat": "Envoi reussi ! Pull Request :\n{0}",
+    "MeasureCurveOverlayHint": "Ne pas utiliser le PC ni ouvrir d apps GPU",
+    "MeasureCurvePhasePreflight": "Verification des applications GPU actives...",
+    "MeasureCurvePhaseCooldownFormat": "Refroidissement GPU <= {0} C (actuel {1} C)...",
+    "MeasureCurvePhaseIdle": "Phase 1/3 - Mesure du repos 0%...",
+    "MeasureCurvePhaseWarmupFormat": "Phase 2/3 - Prechauffage 100% ({0}/{1}s)",
+    "MeasureCurvePhaseStabilityFormat": "Phase 2/3 - Stabilite pleine charge 60s ({0}/{1}s)",
+    "MeasureCurvePhaseSweepFormat": "Phase 3/3 - Balayage charge {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "Mesure terminee, enregistrement...",
+    "MeasureCurveCancelling": "Annulation de la mesure..."
   }
 }

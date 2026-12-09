@@ -19,6 +19,7 @@ public partial class App : Application
     private PowerKeepAliveService? _powerKeepAlive;
     private TrayIconService? _trayIcon;
     private MiniHudService? _miniHud;
+    private CurveProgressOverlayService? _curveOverlay;
     private MainViewModel? _viewModel;
     private MainWindow? _mainWindow;
     private SettingsWindow? _settingsWindow;
@@ -54,6 +55,7 @@ public partial class App : Application
         _powerKeepAlive = new PowerKeepAliveService();
         _trayIcon = new TrayIconService();
         _miniHud = new MiniHudService();
+        _curveOverlay = new CurveProgressOverlayService();
         var localization = new LocalizationService();
 
         _viewModel = new MainViewModel(
@@ -64,11 +66,23 @@ public partial class App : Application
             _powerKeepAlive,
             _trayIcon,
             _miniHud,
+            _curveOverlay,
             dispatcher);
 
         _mainWindow = new MainWindow(_viewModel, _trayIcon, RequestQuitAsync, OpenOrFocusSettingsWindow);
 
-        _trayIcon.OpenRequested += (_, _) => dispatcher.TryEnqueue(() => _mainWindow?.ShowAndActivate());
+        void HandleWindowActivationRequest()
+        {
+            if (_viewModel?.IsMeasuringCurve == true)
+            {
+                _curveOverlay?.EnsureTopMost();
+                return;
+            }
+
+            _mainWindow?.ShowAndActivate();
+        }
+
+        _trayIcon.OpenRequested += (_, _) => dispatcher.TryEnqueue(HandleWindowActivationRequest);
         _trayIcon.ToggleSearchRequested += (_, _) => dispatcher.TryEnqueue(async () =>
         {
             try
@@ -88,11 +102,14 @@ public partial class App : Application
         _trayIcon.CancelCurveRequested += (_, _) => dispatcher.TryEnqueue(() => _viewModel?.CancelCurveMeasurement());
         _trayIcon.QuitRequested += (_, _) => dispatcher.TryEnqueue(async () => await RequestQuitAsync());
 
-        _miniHud.OpenRequested += (_, _) => dispatcher.TryEnqueue(() => _mainWindow?.ShowAndActivate());
+        _curveOverlay.CancelRequested += (_, _) => dispatcher.TryEnqueue(() => _viewModel?.CancelCurveMeasurement());
+        _curveOverlay.ContextMenuRequested += (_, _) => dispatcher.TryEnqueue(() => _trayIcon?.ShowContextMenuAtCursor());
+
+        _miniHud.OpenRequested += (_, _) => dispatcher.TryEnqueue(HandleWindowActivationRequest);
         _miniHud.ContextMenuRequested += (_, _) => dispatcher.TryEnqueue(() => _trayIcon?.ShowContextMenuAtCursor());
         _miniHud.PositionCommitted += (_, pos) => dispatcher.TryEnqueue(() => _viewModel?.SaveMiniHudPosition(pos.X, pos.Y));
 
-        _singleInstance.ActivationRequested += (_, _) => dispatcher.TryEnqueue(() => _mainWindow?.ShowAndActivate());
+        _singleInstance.ActivationRequested += (_, _) => dispatcher.TryEnqueue(HandleWindowActivationRequest);
         _singleInstance.StartListeningForActivations();
 
         if (_startMinimized)
@@ -195,6 +212,7 @@ public partial class App : Application
             try { _settingsWindow?.Close(); } catch { }
             _settingsWindow = null;
             _mainWindow?.ForceClose();
+            _curveOverlay?.Dispose();
             _miniHud?.Dispose();
             _trayIcon?.Dispose();
             Exit();

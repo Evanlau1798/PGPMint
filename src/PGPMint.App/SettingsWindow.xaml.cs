@@ -493,21 +493,38 @@ public sealed partial class SettingsWindow : Window
                 return;
             }
 
-            // Hide all PGPMint windows BEFORE pre-flight contention detection so WinUI 3 Mica
-            // and dialog fade-out animations never trigger a false dwm.exe block.
+            await ViewModel.StopSearchIfActiveForCurveAsync();
+
+            // Hide all WinUI 3 windows and show the pure-CPU progress overlay BEFORE pre-flight
+            // contention detection so Mica/dialog fade-out animations never trigger a false dwm.exe
+            // block while giving immediate visual confirmation that measurement has started.
             while (true)
             {
                 AppWindow.Hide();
                 _hideAllWindowsForBenchmark?.Invoke();
+                CancellationToken preflightToken = ViewModel.BeginCurvePreFlightOverlay(selectedGpus, _hwnd);
 
                 GpuContentionReport preflight;
                 try
                 {
-                    await Task.Delay(700);
-                    preflight = await ViewModel.CheckCurveContentionAsync(selectedGpus);
+                    await Task.Delay(700, preflightToken);
+                    preflight = await ViewModel.CheckCurveContentionAsync(selectedGpus, preflightToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    ViewModel.EndCurveOverlay();
+                    if (!_isClosed)
+                    {
+                        AppWindow.Show();
+                        FocusWindow();
+                    }
+
+                    _restoreWindowsAfterBenchmark?.Invoke();
+                    return;
                 }
                 catch
                 {
+                    ViewModel.EndCurveOverlay();
                     if (!_isClosed)
                     {
                         AppWindow.Show();
@@ -523,6 +540,7 @@ public sealed partial class SettingsWindow : Window
                     break;
                 }
 
+                ViewModel.EndCurveOverlay();
                 if (!_isClosed)
                 {
                     AppWindow.Show();
@@ -566,7 +584,7 @@ public sealed partial class SettingsWindow : Window
 
             try
             {
-                runResult = await ViewModel.RunCurveMeasurementAsync(selectedGpus, _ => { });
+                runResult = await ViewModel.RunCurveMeasurementAsync(selectedGpus, _ => { }, _hwnd);
             }
             catch (GpuContentionAbortedException ex)
             {
@@ -582,6 +600,7 @@ public sealed partial class SettingsWindow : Window
             }
             finally
             {
+                ViewModel.EndCurveOverlay();
                 if (!_isClosed)
                 {
                     AppWindow.Show();

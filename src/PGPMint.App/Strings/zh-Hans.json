@@ -173,6 +173,15 @@
     "MeasureCurveUploadAnonymous": "免账号一键上传",
     "MeasureCurveKeepLocal": "仅保留本地文件",
     "MeasureCurveDeviceCodeFormat": "请在浏览器打开 {0} 并输入验证码：{1}\n授权完成后将自动创建 Fork 并发送 PR...",
-    "MeasureCurveUploadedFormat": "上传成功！Pull Request 已创建：\n{0}"
+    "MeasureCurveUploadedFormat": "上传成功！Pull Request 已创建：\n{0}",
+    "MeasureCurveOverlayHint": "请勿操作电脑或打开其他显卡程序",
+    "MeasureCurvePhasePreflight": "正在检测显卡占用...",
+    "MeasureCurvePhaseCooldownFormat": "等待显卡冷却至 <= {0}°C（当前 {1}°C）...",
+    "MeasureCurvePhaseIdle": "阶段 1/3 · 测量 0% 待机基准...",
+    "MeasureCurvePhaseWarmupFormat": "阶段 2/3 · 100% 满载预热 ({0}/{1} 秒)",
+    "MeasureCurvePhaseStabilityFormat": "阶段 2/3 · 60 秒满载稳定度 ({0}/{1} 秒)",
+    "MeasureCurvePhaseSweepFormat": "阶段 3/3 · 能效扫描 {0}% ({1}/{2})",
+    "MeasureCurvePhaseSaving": "测量完成，正在保存结果...",
+    "MeasureCurveCancelling": "正在中止测量..."
   }
 }

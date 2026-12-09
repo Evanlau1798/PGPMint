@@ -283,6 +283,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly PowerKeepAliveService _powerKeepAlive;
     private readonly TrayIconService _trayIcon;
     private readonly MiniHudService _miniHud;
+    private readonly CurveProgressOverlayService _curveOverlay;
     private readonly DispatcherQueue _dispatcher;
 
     private readonly DispatcherQueueTimer _smoothProgressTimer;
@@ -423,6 +424,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PowerKeepAliveService powerKeepAlive,
         TrayIconService trayIcon,
         MiniHudService miniHud,
+        CurveProgressOverlayService curveOverlay,
         DispatcherQueue dispatcher)
     {
         _coordinator = coordinator;
@@ -432,6 +434,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _powerKeepAlive = powerKeepAlive;
         _trayIcon = trayIcon;
         _miniHud = miniHud;
+        _curveOverlay = curveOverlay;
         _dispatcher = dispatcher;
 
         _smoothProgressTimer = _dispatcher.CreateTimer();
