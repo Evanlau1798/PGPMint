@@ -149,6 +149,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
 
         var openDevices = new List<IGpuSearchDevice>(targetDevices.Count);
         var workers = new List<WorkerState>(targetDevices.Count);
+        using IDisposable qosScope = WindowsComputeQoS.AcquireProcessScope();
         using var runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         GpuContentionReport? abortReport = null;
 
@@ -158,7 +159,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
             {
                 IGpuSearchDevice dev = _backend.CreateDevice(info);
                 openDevices.Add(dev);
-                workers.Add(new WorkerState(dev, options.Pattern));
+                workers.Add(new WorkerState(dev, options.Pattern, runCts.Token));
             }
 
             // Start off-worker background contention monitor (1 Hz; requires 2 consecutive contended ticks to abort)
@@ -930,7 +931,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
 
             if (w.Cursor >= w.End)
             {
-                w.RotateKeys();
+                w.RotateKeys(ct);
             }
 
             uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, directive, w.End - w.Cursor);
@@ -951,7 +952,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
                 measuredCandidates += cands;
             }
 
-            AdvanceOrRotate(w, stamps, pattern, res);
+            AdvanceOrRotate(w, stamps, pattern, res, ct);
 
             if (directive.Mode == RateMode.Capped)
             {
@@ -973,7 +974,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
         {
             if (w.Cursor >= w.End)
             {
-                w.RotateKeys();
+                w.RotateKeys(ct);
             }
 
             uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, fullDirective, w.End - w.Cursor);
@@ -989,11 +990,11 @@ public sealed class EfficiencyCurveRunner : IDisposable
             w.Sizer.Observe(Math.Max(1u, completedStamps), wallMs);
             Interlocked.Add(ref counters[index], res.UniqueCandidatesCompleted);
 
-            AdvanceOrRotate(w, stamps, pattern, res);
+            AdvanceOrRotate(w, stamps, pattern, res, ct);
         }
     }
 
-    private static void AdvanceOrRotate(WorkerState w, uint stamps, KeyIdPattern pattern, SearchBatchResult res)
+    private static void AdvanceOrRotate(WorkerState w, uint stamps, KeyIdPattern pattern, SearchBatchResult res, CancellationToken ct)
     {
         for (int lane = 0; lane < w.Keys.Length && lane < res.Hits.Length; lane++)
         {
@@ -1009,12 +1010,12 @@ public sealed class EfficiencyCurveRunner : IDisposable
                 throw new InvalidOperationException("GPU hit verification failed CPU SHA-1 oracle.");
             }
 
-            w.RotateKeys();
+            w.RotateKeys(ct);
             return;
         }
 
         ulong next = (ulong)w.Cursor + stamps;
-        if (next >= w.End) w.RotateKeys();
+        if (next >= w.End) w.RotateKeys(ct);
         else w.Cursor = (uint)next;
     }
 
@@ -1071,6 +1072,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
 
     private sealed class WorkerState : IDisposable
     {
+        private readonly KeySchedulePool _keyPool;
         public IGpuSearchDevice Device { get; }
         public AdaptiveBatchSizer Sizer { get; }
         public Ed25519KeyPair[] Keys { get; private set; } = Array.Empty<Ed25519KeyPair>();
@@ -1078,40 +1080,38 @@ public sealed class EfficiencyCurveRunner : IDisposable
         public uint Cursor { get; set; }
         public uint End { get; private set; }
 
-        public WorkerState(IGpuSearchDevice device, KeyIdPattern pattern)
+        public WorkerState(IGpuSearchDevice device, KeyIdPattern pattern, CancellationToken ct)
         {
             Device = device;
             Sizer = AdaptiveBatchSizer.ForPattern(device.MaxCandidatesPerBatch, device.KeysPerBatch, pattern.HitProbabilityPerCandidate);
-            RotateKeys();
+            _keyPool = new KeySchedulePool(Math.Max(1, device.KeysPerBatch));
+            RotateKeys(ct);
         }
 
-        public void RotateKeys()
+        public void RotateKeys(CancellationToken ct)
         {
-            foreach (Ed25519KeyPair k in Keys)
-            {
-                CryptographicOperations.ZeroMemory(k.PrivateSeed);
-            }
+            KeySchedulePool.ZeroKeys(Keys);
+            Keys = Array.Empty<Ed25519KeyPair>();
 
-            int n = Math.Max(1, Device.KeysPerBatch);
-            Keys = new Ed25519KeyPair[n];
-            PubKeys = new byte[n][];
-            for (int i = 0; i < n; i++)
-            {
-                Keys[i] = Ed25519KeyGenerator.Generate();
-                PubKeys[i] = Keys[i].PublicKey;
-            }
+            PreparedKeyGroup next = _keyPool.TakeNext(ct);
+            Keys = next.Keys;
+            PubKeys = next.PublicKeys;
 
-            uint now = (uint)Math.Max(1_000_000_000L, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            Cursor = now > 86_400_000u ? now - 86_400_000u : 1u;
-            End = now;
+            CreationTimestampRange.ResolveBounds(
+                minInclusive: null,
+                maxInclusive: null,
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                out uint startInclusive,
+                out uint endExclusive);
+            Cursor = startInclusive;
+            End = endExclusive;
         }
 
         public void Dispose()
         {
-            foreach (Ed25519KeyPair k in Keys)
-            {
-                CryptographicOperations.ZeroMemory(k.PrivateSeed);
-            }
+            KeySchedulePool.ZeroKeys(Keys);
+            Keys = Array.Empty<Ed25519KeyPair>();
+            _keyPool.Dispose();
         }
     }
 }
