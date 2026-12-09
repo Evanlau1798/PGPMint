@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using PGPMint.Core.Search;
 
 namespace PGPMint.Core.Submission;
@@ -202,7 +203,7 @@ public sealed class CurveSubmissionClient : IDisposable
                 HttpMethod.Post,
                 $"/repos/{_upstreamOwner}/{_upstreamRepo}/forks",
                 accessToken,
-                new { default_branch_only = false },
+                JsonSerializer.Serialize(new GitHubForkRequest(false), GitHubApiJsonContext.Default.GitHubForkRequest),
                 cancellationToken).ConfigureAwait(false);
             if (!forkResp.IsSuccessStatusCode && (int)forkResp.StatusCode != 202)
             {
@@ -216,7 +217,7 @@ public sealed class CurveSubmissionClient : IDisposable
                     HttpMethod.Post,
                     $"/repos/{targetOwner}/{_upstreamRepo}/merge-upstream",
                     accessToken,
-                    new { branch = _targetBranch },
+                    JsonSerializer.Serialize(new GitHubMergeUpstreamRequest(_targetBranch), GitHubApiJsonContext.Default.GitHubMergeUpstreamRequest),
                     cancellationToken).ConfigureAwait(false);
                 if (syncResp.IsSuccessStatusCode || (int)syncResp.StatusCode == 409)
                 {
@@ -234,7 +235,7 @@ public sealed class CurveSubmissionClient : IDisposable
             HttpMethod.Post,
             $"/repos/{targetOwner}/{_upstreamRepo}/git/refs",
             accessToken,
-            new { @ref = $"refs/heads/{branchName}", sha = baseSha },
+            JsonSerializer.Serialize(new GitHubCreateRefRequest($"refs/heads/{branchName}", baseSha), GitHubApiJsonContext.Default.GitHubCreateRefRequest),
             cancellationToken).ConfigureAwait(false);
 
         // 5. Commit sanitized JSON file into submissions/
@@ -245,12 +246,12 @@ public sealed class CurveSubmissionClient : IDisposable
             HttpMethod.Put,
             $"/repos/{targetOwner}/{_upstreamRepo}/contents/{repoPath}",
             accessToken,
-            new
-            {
-                message = $"Add efficiency curve: {document.Gpu.Model} ({document.Gpu.Backend}, {document.Gpu.PowerCapBucket})",
-                content = contentBase64,
-                branch = branchName
-            },
+            JsonSerializer.Serialize(
+                new GitHubPutContentRequest(
+                    $"Add efficiency curve: {document.Gpu.Model} ({document.Gpu.Backend}, {document.Gpu.PowerCapBucket})",
+                    contentBase64,
+                    branchName),
+                GitHubApiJsonContext.Default.GitHubPutContentRequest),
             cancellationToken).ConfigureAwait(false);
 
         // 6. Open Pull Request against upstream benchmark-data
@@ -264,13 +265,9 @@ public sealed class CurveSubmissionClient : IDisposable
             HttpMethod.Post,
             $"/repos/{_upstreamOwner}/{_upstreamRepo}/pulls",
             accessToken,
-            new
-            {
-                title = prTitle,
-                head = headRef,
-                @base = _targetBranch,
-                body = prBody
-            },
+            JsonSerializer.Serialize(
+                new GitHubCreatePullRequest(prTitle, headRef, _targetBranch, prBody),
+                GitHubApiJsonContext.Default.GitHubCreatePullRequest),
             cancellationToken).ConfigureAwait(false);
 
         string prUrl = prDoc.RootElement.GetProperty("html_url").GetString()
@@ -369,16 +366,16 @@ public sealed class CurveSubmissionClient : IDisposable
         HttpMethod method,
         string path,
         string accessToken,
-        object? payload,
+        string? jsonBody,
         CancellationToken ct)
     {
         using var req = new HttpRequestMessage(method, $"https://api.github.com{path}");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-        if (payload is not null)
+        if (jsonBody is not null)
         {
-            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
         }
 
         return await _http.SendAsync(req, ct).ConfigureAwait(false);
@@ -388,10 +385,10 @@ public sealed class CurveSubmissionClient : IDisposable
         HttpMethod method,
         string path,
         string accessToken,
-        object? payload,
+        string? jsonBody,
         CancellationToken ct)
     {
-        using HttpResponseMessage resp = await SendGitHubRawAsync(method, path, accessToken, payload, ct).ConfigureAwait(false);
+        using HttpResponseMessage resp = await SendGitHubRawAsync(method, path, accessToken, jsonBody, ct).ConfigureAwait(false);
         string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
         {
@@ -441,4 +438,34 @@ public sealed class CurveSubmissionClient : IDisposable
             _http.Dispose();
         }
     }
+}
+
+internal sealed record GitHubForkRequest(
+    [property: JsonPropertyName("default_branch_only")] bool DefaultBranchOnly);
+
+internal sealed record GitHubMergeUpstreamRequest(
+    [property: JsonPropertyName("branch")] string Branch);
+
+internal sealed record GitHubCreateRefRequest(
+    [property: JsonPropertyName("ref")] string Ref,
+    [property: JsonPropertyName("sha")] string Sha);
+
+internal sealed record GitHubPutContentRequest(
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("content")] string Content,
+    [property: JsonPropertyName("branch")] string Branch);
+
+internal sealed record GitHubCreatePullRequest(
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("head")] string Head,
+    [property: JsonPropertyName("base")] string Base,
+    [property: JsonPropertyName("body")] string Body);
+
+[JsonSerializable(typeof(GitHubForkRequest))]
+[JsonSerializable(typeof(GitHubMergeUpstreamRequest))]
+[JsonSerializable(typeof(GitHubCreateRefRequest))]
+[JsonSerializable(typeof(GitHubPutContentRequest))]
+[JsonSerializable(typeof(GitHubCreatePullRequest))]
+internal sealed partial class GitHubApiJsonContext : JsonSerializerContext
+{
 }

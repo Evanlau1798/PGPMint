@@ -101,19 +101,12 @@ public sealed record CurveSubmissionDocument(
     public const int CurrentSchemaVersion = 1;
     public const string CanonicalPatternMask = "1145141919810114";
 
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
     private static readonly Regex NonSlugChars = new(@"[^a-z0-9]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    public string ToJson() => JsonSerializer.Serialize(this, SerializerOptions);
+    public string ToJson() => JsonSerializer.Serialize(this, CurveSubmissionJsonContext.Default.CurveSubmissionDocument);
 
     public static CurveSubmissionDocument? FromJson(string json) =>
-        JsonSerializer.Deserialize<CurveSubmissionDocument>(json, SerializerOptions);
+        JsonSerializer.Deserialize(json, CurveSubmissionJsonContext.Default.CurveSubmissionDocument);
 
     public string ComputeContentSha256() => ComputeContentSha256(this);
 
@@ -346,4 +339,13 @@ public sealed record CurveSubmissionDocument(
 
         return "Linux";
     }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    WriteIndented = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(CurveSubmissionDocument))]
+internal sealed partial class CurveSubmissionJsonContext : JsonSerializerContext
+{
 }
