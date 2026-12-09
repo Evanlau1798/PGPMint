@@ -5,11 +5,13 @@
     "nvidia-geforce-rtx-3090-x2-opencl-cap-600w",
     "nvidia-geforce-rtx-3090-x1-opencl-cap-300w",
     "nvidia-geforce-rtx-3080-x1-vulkan-stock",
-    "nvidia-geforce-rtx-3080-x1-opencl-stock"
+    "nvidia-geforce-rtx-3080-x1-opencl-stock",
+    "nvidia-gb10-x1-opencl-stock"
   ],
   "featuredSlugs": [
     "nvidia-geforce-rtx-5090",
     "nvidia-geforce-rtx-3090",
-    "nvidia-geforce-rtx-3080"
+    "nvidia-geforce-rtx-3080",
+    "nvidia-gb10"
   ]
 }

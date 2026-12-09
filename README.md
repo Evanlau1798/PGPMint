@@ -68,14 +68,15 @@ PGPMint generates **OpenPGP v4 (`Ed25519Legacy`)** keys whose 16-character Key I
 
 ## Benchmarks
 
-End-to-end sustained `Max`-tier throughput across physical GPUs (RTX 5090 / 3090 measured on Linux with `libnvidia-ml.so.1` against the 13-hex suffix `***1145141919810`; see [Acknowledgements & Cloud GPU Usage Notice](#acknowledgements--cloud-gpu-usage-notice)):
+End-to-end sustained `Max`-tier throughput across physical GPUs (measured with the canonical `v1.8.0` `pgpmint curve` stability-first protocol against the 16-hex target `1145141919810114`, non-sliding; see [Acknowledgements & Cloud GPU Usage Notice](#acknowledgements--cloud-gpu-usage-notice)):
 
-| Device / OS | Backend | Sustained Speed (`Max`) | Power / Efficiency | Notes |
+| Device / OS | Backend | Settled `100%` Speed | Power / Efficiency | 60s Stability & Notes |
 |---|---|---|---|---|
-| **RTX 5090 (Linux x64, 450 W Cap)** | **OpenCL** (`v10`, `4x128`) | **78.32–79.48 GH/s** | `450.0 W` (**`174.05 MH/W`**) | `87.76 GH/s` micro (`84.58 GH/s` sliding); 60s steady `76.28 GH/s` (`CV 0.82%`) |
-| **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`v4` ref, `4x128`) | **49.43–50.41 GH/s** | `598.8 W` (`82.54 MH/W`) | Dual `300 W` cap (`2.03x` scaling); `46.42 GH/s` 60s steady (`v1.2.1` ref) |
-| **RTX 3090 (Linux x64)** | **OpenCL** (`v10` IMAD, `4x128`) | **28.16–28.54 GH/s** | `299.4 W` (**`94.05 MH/W`**) | `300 W` cap; `29.82 GH/s` micro (`+18.5%` IMAD); 60s `28.07 GH/s` (`CV 0.78%`) |
-| **RTX 3080 (Windows 11 x64)** | **Vulkan** (`v10` IMAD, `4x128`) | **22.82–23.05 GH/s** | `345.5 W` (`66.06 MH/W`) | `23.41 GH/s` micro; P3 `Balanced` `52.17 MH/W` (`109 W`); 60s `22.86 GH/s` |
+| **RTX 5090 (Linux x64, 450 W Cap)** | **OpenCL** (`v10`, `4x128`) | **75.67 GH/s** | `450.0 W` (**`168.15 MH/W`**) | 60s mean `76.30 GH/s` (`CV 0.87%`, 0/60 throttle) |
+| **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`v10`, `4x128`) | **45.05 GH/s** | `516.1 W` (`87.30 MH/W`) | Dual `300 W` cap; 60s mean `48.18 GH/s` (thermal-limited dual-slot) |
+| **RTX 3090 (Linux x64, 300 W Cap)** | **OpenCL** (`v10` IMAD, `4x128`) | **27.71 GH/s** | `299.4 W` (`92.53 MH/W`) | 60s mean `27.98 GH/s` (`CV 1.65%`, 0/60 throttle) |
+| **RTX 3080 (Windows 11 x64)** | **Vulkan** (`v10` IMAD, `4x128`) | **24.95 GH/s** | `348.7 W` (`71.56 MH/W`) | 60s mean `24.94 GH/s` (`CV 0.62%`); Balanced `72.03 MH/W` (`68.2 W`) |
+| **NVIDIA GB10 / DGX Spark 128GB (Linux ARM64)** | **OpenCL** (`v10`, `4x128`) | **15.86 GH/s** | `50.1 W` (**`316.37 MH/W`**) | 60s mean `15.85 GH/s` (`CV 1.39%`, 0/60 throttle, 64 C) |
 | **Apple M3 (macOS 15.6.1)** | **MoltenVK** | **~2.25 GH/s** | — | Native SwiftUI sidecar on Apple Silicon |
 | **Intel Alder Lake UHD (Rocky 9.8)** | **Vulkan** | **566.99 MH/s** peak | — | `561.90 MH/s` median calibrated (Mesa 25.2.7) |
 
@@ -204,7 +205,7 @@ SHA-1 GPU pipeline internals, calibration logic, `.pgpmint-sync` design, custom 
 
 ## Acknowledgements & Cloud GPU Usage Notice
 
-Special thanks to **[gputw.ai](https://gputw.ai)** for providing the GPU compute resources used for the RTX 5090, RTX 3090, and RTX 3090 x2 NVLink benchmark and power-efficiency curve testing in this repository.
+Special thanks to **[gputw.ai](https://gputw.ai)** for providing the GPU compute resources used for the RTX 5090, RTX 3090, RTX 3090 x2 NVLink, and DGX Spark 128GB (NVIDIA GB10) benchmark and power-efficiency curve testing in this repository.
 
 > [!WARNING]
 > **Cloud / Rented GPU Anti-Mining Risk Notice**: PGPMint performs sustained, compute-bound GPU SHA-1 hashing across its compute kernels. To cloud infrastructure telemetry and automated abuse-detection systems, its GPU utilization, clock profile, and continuous board power draw closely resemble cryptocurrency proof-of-work mining. **Do not start continuous PGPMint workloads on rented or cloud GPU instances without first reviewing the provider's Terms of Service / Acceptable Use Policy and obtaining explicit confirmation where required**, as unverified prolonged runs may trigger automated anti-mining enforcement and result in account suspension or termination.
