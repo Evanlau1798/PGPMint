@@ -1,5 +1,7 @@
 ---
-import { COPY, ECOSYSTEM, type SiteLocale } from '../data/site-copy';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import { COPY, ECOSYSTEM, withBase, type SiteLocale } from '../data/site-copy';
 import '../styles/custom.css';
 
 interface Props {
@@ -11,10 +13,20 @@ interface Props {
 
 const { locale, page, title, description } = Astro.props;
 const c = COPY[locale];
-const homeHref = locale === 'zh-TW' ? '/zh-tw/' : '/';
-const benchHref = locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/';
-const docsHref = locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/';
-const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langHref;
+const homeHref = withBase(locale === 'zh-TW' ? '/zh-tw/' : '/');
+const benchHref = withBase(locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/');
+const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
+const switchLangHref = withBase(page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langHref);
+const faviconHref = withBase('/favicon.svg');
+
+const pageTitle = title ?? c.title;
+const pageDesc = description ?? c.description;
+const enRel = page === 'benchmarks' ? '/benchmarks/' : '/';
+const zhRel = page === 'benchmarks' ? '/zh-tw/benchmarks/' : '/zh-tw/';
+const canonicalUrl = `${ECOSYSTEM.siteOrigin}${locale === 'zh-TW' ? zhRel : enRel}`;
+const enUrl = `${ECOSYSTEM.siteOrigin}${enRel}`;
+const zhUrl = `${ECOSYSTEM.siteOrigin}${zhRel}`;
+const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
 ---
 
 <!doctype html>
@@ -22,15 +34,24 @@ const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langH
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title ?? c.title}</title>
-    <meta name="description" content={description ?? c.description} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..700&family=Geist:wght@400..800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
-    />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDesc} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang="en" href={enUrl} />
+    <link rel="alternate" hreflang="zh-TW" href={zhUrl} />
+    <link rel="alternate" hreflang="x-default" href={enUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PGPMint" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDesc} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:locale" content={locale === 'zh-TW' ? 'zh_TW' : 'en_US'} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDesc} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <link rel="icon" type="image/svg+xml" href={faviconHref} />
     <script is:inline>
       (() => {
         const stored = localStorage.getItem('starlight-theme') || localStorage.getItem('pgm-theme');
@@ -44,18 +65,43 @@ const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langH
     <header class="pgm-nav">
       <div class="pgm-container pgm-nav-inner">
         <a class="pgm-brand" href={homeHref}>
-          <img src="/favicon.svg" alt="PGPMint" width="24" height="24" />
+          <img src={faviconHref} alt="PGPMint" width="24" height="24" />
           <span>PGPMint</span>
         </a>
-        <nav class="pgm-nav-links" aria-label="Primary">
+
+        <div class="pgm-nav-actions">
+          <a class="pgm-icon-btn" href={switchLangHref}>{c.nav.langLabel}</a>
+          <button
+            type="button"
+            class="pgm-icon-btn"
+            data-theme-toggle
+            data-to-light={c.nav.themeToLight}
+            data-to-dark={c.nav.themeToDark}
+            aria-label={c.nav.themeAria}
+          >
+            {c.nav.themeToLight}
+          </button>
+          <button
+            type="button"
+            class="pgm-icon-btn pgm-nav-burger"
+            data-nav-toggle
+            aria-expanded="false"
+            aria-controls="pgm-primary-nav"
+            aria-label={c.nav.menuAria}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <nav id="pgm-primary-nav" class="pgm-nav-links" aria-label={c.nav.primaryAria} data-nav-menu>
           <a class="pgm-nav-link" href={benchHref} aria-current={page === 'benchmarks' ? 'page' : undefined}>
             {c.nav.benchmarks}
           </a>
           <a class="pgm-nav-link" href={docsHref}>{c.nav.docs}</a>
-          <a class="pgm-nav-link" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener">{c.nav.releases}</a>
-          <a class="pgm-nav-link" href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener">{c.nav.github}</a>
-          <a class="pgm-icon-btn" href={switchLangHref}>{c.nav.langLabel}</a>
-          <button type="button" class="pgm-icon-btn" data-theme-toggle aria-label="Toggle theme">Theme</button>
+          <a class="pgm-nav-link" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener noreferrer">{c.nav.releases}</a>
+          <a class="pgm-nav-link" href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener noreferrer">{c.nav.github}</a>
         </nav>
       </div>
     </header>
@@ -68,11 +114,11 @@ const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langH
       <div class="pgm-container pgm-footer-inner">
         <span>{c.footer.tagline}</span>
         <div class="pgm-eco-links">
-          <a href={ECOSYSTEM.hubUrl} target="_blank" rel="noopener">evanlau1798.com</a>
-          <a href={ECOSYSTEM.nbtcliUrl} target="_blank" rel="noopener">NBTExplorerCLI</a>
-          <a href={ECOSYSTEM.wpfMcpUrl} target="_blank" rel="noopener">WPF DevTools MCP</a>
-          <a href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener">GitHub</a>
-          <a href={ECOSYSTEM.xUrl} target="_blank" rel="noopener">X (@EvanLau1798)</a>
+          <a href={ECOSYSTEM.hubUrl} target="_blank" rel="noopener noreferrer">evanlau1798.com</a>
+          <a href={ECOSYSTEM.nbtcliUrl} target="_blank" rel="noopener noreferrer">NBTExplorerCLI</a>
+          <a href={ECOSYSTEM.wpfMcpUrl} target="_blank" rel="noopener noreferrer">WPF DevTools MCP</a>
+          <a href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href={ECOSYSTEM.xUrl} target="_blank" rel="noopener noreferrer">X (@EvanLau1798)</a>
         </div>
       </div>
     </footer>
@@ -82,7 +128,11 @@ const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langH
         const btn = document.querySelector('[data-theme-toggle]');
         const sync = () => {
           const t = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-          if (btn) btn.textContent = t === 'dark' ? 'Light' : 'Dark';
+          if (btn) {
+            btn.textContent = t === 'dark'
+              ? (btn.getAttribute('data-to-light') || 'Light')
+              : (btn.getAttribute('data-to-dark') || 'Dark');
+          }
         };
         sync();
         btn?.addEventListener('click', () => {
@@ -91,6 +141,21 @@ const switchLangHref = page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langH
           localStorage.setItem('starlight-theme', next);
           localStorage.setItem('pgm-theme', next);
           sync();
+          window.dispatchEvent(new CustomEvent('pgm-theme-change', { detail: { theme: next } }));
+        });
+
+        const burger = document.querySelector('[data-nav-toggle]');
+        const menu = document.querySelector('[data-nav-menu]');
+        burger?.addEventListener('click', () => {
+          const open = menu?.classList.toggle('is-open') ?? false;
+          burger.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && menu?.classList.contains('is-open')) {
+            menu.classList.remove('is-open');
+            burger?.setAttribute('aria-expanded', 'false');
+            burger?.focus();
+          }
         });
       })();
     </script>

@@ -19,6 +19,7 @@ TestResults/
 *.local.json
 *.vault.json
 *.asc
+!site/public/data/*.asc
 *.gpg
 
 # Internal planning docs (not published)

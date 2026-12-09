@@ -172,17 +172,18 @@ export function validateSubmission(doc, rawJsonText = '') {
     if (!fullPt || fullPt.actualGhps <= 0) {
       errors.push('100% load step must have actualGhps > 0.');
     } else {
-      // Physics monotonicity sanity check across descending steps 100% -> 5%
-      let violations = 0;
+      // Physics monotonicity check across descending steps 100% -> 5%:
+      // authoritative runs must not exhibit throughput regressions as target load rises.
+      const inversions = [];
       for (let i = 1; i < doc.curve.length - 1; i++) {
         const hi = doc.curve[i];
         const lo = doc.curve[i + 1];
-        if (lo.actualGhps > hi.actualGhps * 1.12 + 0.05) {
-          violations++;
+        if (lo.actualGhps > hi.actualGhps * 1.03 + 0.05) {
+          inversions.push(`${hi.targetPct}% (${hi.actualGhps} GH/s) < ${lo.targetPct}% (${lo.actualGhps} GH/s)`);
         }
       }
-      if (violations > 2) {
-        errors.push(`Throughput failed monotonicity physics check (${violations} step inversions).`);
+      if (inversions.length > 0) {
+        errors.push(`Throughput failed monotonicity physics check (${inversions.join('; ')}).`);
       }
     }
   }

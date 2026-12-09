@@ -25,6 +25,12 @@ PGPMint is open-source, so **no private PGP signing key is ever embedded in clie
 
 Signing Key Fingerprint: `FB2CEEB8 4D80E17D 4FEC8F06 8A6742FF 50E4383A`
 
+Direct static files:
+- [curves.json](/data/curves.json)
+- [curves.json.asc](/data/curves.json.asc)
+- [SIGNING_KEY.asc](/data/SIGNING_KEY.asc)
+- [benchmark-data branch](https://github.com/Evanlau1798/PGPMint/tree/benchmark-data)
+
 ```bash
 curl -LO https://pgpmint.evanlau1798.com/data/SIGNING_KEY.asc
 curl -LO https://pgpmint.evanlau1798.com/data/curves.json

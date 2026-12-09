@@ -349,9 +349,10 @@ public static class EfficiencyCurveSelector
         if (belowBal.Count == 0)
         {
             double synthFrac = Math.Clamp(balSample.RateFraction * 0.5, MinTierFraction, Math.Max(MinTierFraction, balSample.RateFraction - 0.01));
+            double synthWatts = Math.Clamp(balWatts * 0.65, minWatts, balWatts);
             ecoPoint = new TierOperatingPoint(
                 synthFrac,
-                Math.Min(minWatts, balWatts * 0.65),
+                synthWatts,
                 Math.Max(0.0, balSample.MeasuredGpuUtil * 0.5),
                 fullSpeedHps * synthFrac,
                 "synthetic-eco");

@@ -35,6 +35,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout aggregated benchmark dataset (benchmark-data)
+        id: bench_checkout
         continue-on-error: true
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -45,21 +46,37 @@ jobs:
             SIGNING_KEY.asc
           persist-credentials: false
 
-      - name: Sync static dataset into site/public/data (zero runtime GitHub API 429)
+      - name: Sync static dataset and verify PGP signature (zero runtime GitHub API 429)
         shell: bash
         run: |
           set -euo pipefail
+          EXPECTED_FPR="FB2CEEB84D80E17D4FEC8F068A6742FF50E4383A"
           mkdir -p site/public/data
-          if [ -f .bench-data/aggregated/curves.json ]; then
+          if [ "${{ steps.bench_checkout.outcome }}" != "success" ] || [ ! -f .bench-data/aggregated/curves.json ]; then
+            echo "::warning::benchmark-data checkout unavailable; falling back to repository snapshot in site/public/data/."
+          else
             cp .bench-data/aggregated/curves.json site/public/data/curves.json
-          fi
-          if [ -f .bench-data/aggregated/curves.json.asc ]; then
-            cp .bench-data/aggregated/curves.json.asc site/public/data/curves.json.asc
-          fi
-          if [ -f .bench-data/SIGNING_KEY.asc ]; then
-            cp .bench-data/SIGNING_KEY.asc site/public/data/SIGNING_KEY.asc
+            [ -f .bench-data/aggregated/curves.json.asc ] && cp .bench-data/aggregated/curves.json.asc site/public/data/curves.json.asc
+            [ -f .bench-data/SIGNING_KEY.asc ] && cp .bench-data/SIGNING_KEY.asc site/public/data/SIGNING_KEY.asc
           fi
           rm -rf .bench-data
+
+          if [ ! -f site/public/data/curves.json ] || [ ! -f site/public/data/curves.json.asc ] || [ ! -f site/public/data/SIGNING_KEY.asc ]; then
+            echo "::error::Missing required signed benchmark dataset artifacts in site/public/data/."
+            exit 1
+          fi
+
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          gpg --batch --import site/public/data/SIGNING_KEY.asc
+          ACTUAL_FPR=$(gpg --list-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+          if [ "$ACTUAL_FPR" != "$EXPECTED_FPR" ]; then
+            echo "::error::SIGNING_KEY.asc fingerprint mismatch (got $ACTUAL_FPR, expected $EXPECTED_FPR)."
+            exit 1
+          fi
+          gpg --batch --status-fd 1 --verify site/public/data/curves.json.asc site/public/data/curves.json | grep -q "VALIDSIG $EXPECTED_FPR "
+          echo "Verified curves.json detached signature against pinned key $EXPECTED_FPR."
+          rm -rf "$GNUPGHOME"
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

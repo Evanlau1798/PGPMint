@@ -80,10 +80,10 @@ PGPMint 利用顯示卡高速產生 **OpenPGP v4（`Ed25519Legacy`）** 金鑰�
 | **Intel Alder Lake UHD（Rocky 9.8）** | **Vulkan** | **566.99 MH/s** 峰值 | — | 校準中位 `561.90 MH/s`（Mesa 25.2.7） |
 
 <p align="center">
-  <img src="assets/rtx5090-power-curve.svg" alt="PGPMint GPU 功耗能效曲線（功耗 W 對實測算力 GH/s），對比 RTX 5090、RTX 3090 x2 NVLink、RTX 3090 與 RTX 3080" width="100%" />
+  <a href="https://pgpmint.evanlau1798.com/zh-tw/benchmarks/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-dark.svg" /><img src="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-light.svg" alt="PGPMint 精選顯卡能效曲線（功耗 W 對實測算力 GH/s）— 點擊開啟互動探索器" width="100%" /></picture></a>
 </p>
 
-完整 21 點穩態數據、60 秒 / 180 秒穩定性紀錄與各代核心演化詳見 **[guides/benchmarks.md](guides/benchmarks.md)**（英文）。
+點擊上方圖表或前往 **[pgpmint.evanlau1798.com/zh-tw/benchmarks](https://pgpmint.evanlau1798.com/zh-tw/benchmarks/)** 體驗完整互動圖表（GH/s、MH/W、對數軸、四檔位標記與更多社群顯卡），完整實測紀錄亦見 **[guides/benchmarks.md](guides/benchmarks.md)**（英文）。
 
 <details>
 <summary><strong>展開檢視：平均預期等待時間（以 20 GH/s 估算）</strong></summary>

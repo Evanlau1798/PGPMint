@@ -66,26 +66,6 @@ const LEGACY_SEEDS = [
       powerCapBucket: 'cap-300w'
     },
     isHighIdlePowerFloor: true
-  },
-  {
-    dir: 'rtx3080-benchmark',
-    measuredAtUtc: '2026-12-08T15:00:00Z',
-    appVersion: '1.7.0',
-    environment: { osFamily: 'Windows', osVersion: 'Windows 11', arch: 'x64' },
-    gpu: {
-      model: 'NVIDIA GeForce RTX 3080',
-      slug: 'nvidia-geforce-rtx-3080',
-      vendor: 'NVIDIA',
-      count: 1,
-      backend: 'Vulkan',
-      kernelVersion: 'vulkan-sha1-four-v10',
-      driverVersion: '610.88',
-      vramMiB: 10240,
-      powerLimitEnforcedW: 350.0,
-      powerLimitDefaultW: 350.0,
-      powerCapBucket: 'stock'
-    },
-    isHighIdlePowerFloor: false
   }
 ];
 
@@ -116,16 +96,20 @@ function cleanThrottle(raw) {
   return raw.replace(/\(\d+\/\d+\)/g, '').trim() || 'None';
 }
 
-function toTierPoint(t) {
+function toTierPoint(t, minActiveWatts = 0) {
   const ghps = round(Number(t.MeasuredHps) / 1e9, 3);
-  const watts = round(Number(t.EstimatedWatts), 2);
+  const rawWatts = round(Number(t.EstimatedWatts), 2);
+  const mode = t.SelectionMode || 'auto';
+  const watts = mode === 'synthetic-eco' && minActiveWatts > 0
+    ? round(Math.max(rawWatts, minActiveWatts), 2)
+    : rawWatts;
   const mhpw = watts > 0 ? round((ghps * 1000) / watts, 2) : 0;
   return {
     rateFraction: round(Number(t.RateFraction), 3),
     ghps,
     watts,
     mhpw,
-    selectionMode: t.SelectionMode || 'auto'
+    selectionMode: mode
   };
 }
 
@@ -188,6 +172,8 @@ for (const seed of LEGACY_SEEDS) {
   const powerCapSamples = stabRows.filter((r) => /PowerCap/i.test(`${r.throttle_flags || ''} ${r.gpu0_throttle || ''} ${r.gpu1_throttle || ''}`)).length;
 
   const fullPt = curve.find((p) => p.targetPct === 100);
+  const activeWatts = curve.filter((p) => p.targetPct > 0 && p.powerMedianW > 0).map((p) => p.powerMedianW);
+  const minActiveWatts = activeWatts.length > 0 ? Math.min(...activeWatts) : 0;
   const doc = {
     schemaVersion: 1,
     appVersion: seed.appVersion,
@@ -224,7 +210,7 @@ for (const seed of LEGACY_SEEDS) {
     },
     recommendedTiers: {
       isHighIdlePowerFloor: seed.isHighIdlePowerFloor,
-      eco: toTierPoint(profile.Eco),
+      eco: toTierPoint(profile.Eco, minActiveWatts),
       balanced: toTierPoint(profile.Balanced),
       efficiency: toTierPoint(profile.Efficiency),
       max: {

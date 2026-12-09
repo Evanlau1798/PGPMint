@@ -1,7 +1,7 @@
 ---
 import SiteChrome from './SiteChrome.astro';
 import EfficiencyCurveExplorer from './EfficiencyCurveExplorer.astro';
-import { COPY, ECOSYSTEM, type SiteLocale } from '../data/site-copy';
+import { COPY, ECOSYSTEM, withBase, type SiteLocale } from '../data/site-copy';
 
 interface Props {
   locale: SiteLocale;
@@ -9,29 +9,31 @@ interface Props {
 
 const { locale } = Astro.props;
 const c = COPY[locale];
-const benchHref = locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/';
-const docsHref = locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/';
+const benchHref = withBase(locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/');
+const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
 ---
 
 <SiteChrome locale={locale} page="home">
   <section class="pgm-hero">
     <div class="pgm-container">
-      <div class="pgm-badge-row">
-        <span class="pgm-pill pgm-pill-accent">{c.hero.eyebrow}</span>
-      </div>
       <h1>{c.hero.headline}</h1>
       <p class="pgm-hero-lead">{c.hero.lead}</p>
       <div class="pgm-cta-row">
-        <a class="pgm-btn pgm-btn-primary" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener">
+        <a class="pgm-btn pgm-btn-primary" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener noreferrer">
           {c.hero.ctaDownload}
         </a>
         <a class="pgm-btn" href={benchHref}>{c.hero.ctaCurves}</a>
         <a class="pgm-btn" href={docsHref}>{c.hero.ctaDocs}</a>
       </div>
-      <div style="font-size:0.84rem;color:var(--pgm-text-secondary);margin-bottom:6px;">{c.hero.cliHint}</div>
       <div class="pgm-cli-strip">
         <code>pgpmint curve</code>
-        <button type="button" class="pgm-icon-btn" data-copy-cmd="pgpmint curve" data-copied={c.hero.copiedLabel}>
+        <button
+          type="button"
+          class="pgm-icon-btn"
+          data-copy-cmd="pgpmint curve"
+          data-copied={c.hero.copiedLabel}
+          data-failed={c.hero.copyFailedLabel}
+        >
           {c.hero.copyLabel}
         </button>
       </div>
@@ -41,15 +43,12 @@ const docsHref = locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/';
   <section class="pgm-section">
     <div class="pgm-container">
       <div class="pgm-section-head">
-        <div>
-          <h2>{c.platforms.heading}</h2>
-          <p>{c.platforms.sub}</p>
-        </div>
+        <h2>{c.platforms.heading}</h2>
       </div>
       <div class="pgm-grid-3">
         {c.platforms.cards.map((card) => (
           <article class="pgm-shot-card">
-            <img src={card.img} alt={card.title} loading="lazy" />
+            <img src={withBase(card.img)} alt={card.title} loading="lazy" />
             <div class="pgm-shot-meta">
               <strong>{card.title}</strong>
               <span>{card.desc}</span>
@@ -63,23 +62,17 @@ const docsHref = locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/';
   <section class="pgm-section" id="benchmarks">
     <div class="pgm-container">
       <div class="pgm-section-head">
-        <div>
-          <h2>{c.curveSection.heading}</h2>
-          <p>{c.curveSection.sub}</p>
-        </div>
+        <h2>{c.curveSection.heading}</h2>
         <a class="pgm-btn" href={benchHref}>{c.curveSection.openFull}</a>
       </div>
       <EfficiencyCurveExplorer locale={locale} showTable={true} />
-      <p style="margin-top:12px;font-size:0.86rem;color:var(--pgm-text-secondary);">{c.curveSection.contributeHint}</p>
     </div>
   </section>
 
   <section class="pgm-section">
     <div class="pgm-container">
       <div class="pgm-section-head">
-        <div>
-          <h2>{c.features.heading}</h2>
-        </div>
+        <h2>{c.features.heading}</h2>
       </div>
       <div class="pgm-grid-2">
         {c.features.items.map((item) => (
@@ -98,11 +91,23 @@ const docsHref = locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/';
         const cmd = btn.getAttribute('data-copy-cmd') || '';
         const orig = btn.textContent;
         const copied = btn.getAttribute('data-copied') || 'Copied';
+        const failed = btn.getAttribute('data-failed') || 'Copy failed';
         try {
+          if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
           await navigator.clipboard.writeText(cmd);
           btn.textContent = copied;
-          setTimeout(() => { btn.textContent = orig; }, 1600);
-        } catch {}
+        } catch {
+          const codeEl = btn.parentElement?.querySelector('code');
+          if (codeEl && window.getSelection) {
+            const range = document.createRange();
+            range.selectNodeContents(codeEl);
+            const sel = window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          }
+          btn.textContent = failed;
+        }
+        setTimeout(() => { btn.textContent = orig; }, 1600);
       });
     });
   </script>

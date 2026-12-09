@@ -9,35 +9,42 @@ import { computeCanonicalDigest, validateSubmission } from './curve-schema.mjs';
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgpmint-bench-test-'));
 try {
   const subsDir = path.join(tmpDir, 'submissions');
-  const aggFile = path.join(tmpDir, 'aggregated', 'curves.json');
+  const aggDir = path.join(tmpDir, 'aggregated');
+  const aggFile = path.join(aggDir, 'curves.json');
 
-  // 1. Migrate legacy 4 GPU seeds
+  // 1. Migrate authoritative seeds (RTX 5090, RTX 3090 x2, RTX 3090)
   execFileSync(process.execPath, [path.resolve('scripts/benchmarks/migrate-legacy-docs.mjs'), path.resolve('docs'), subsDir], { stdio: 'pipe' });
 
-  // 2. Duplicate RTX 3080 with worse CV% (6.5%) & thermal throttling to test deduplication winner ranking
-  const rtx3080Dir = path.join(subsDir, 'nvidia-geforce-rtx-3080');
-  const origFile = fs.readdirSync(rtx3080Dir).find((f) => f.endsWith('.json'));
-  const baseDoc = JSON.parse(fs.readFileSync(path.join(rtx3080Dir, origFile), 'utf8'));
+  // 2. Duplicate RTX 3090 with worse CV% (6.5%) & thermal throttling to test deduplication winner ranking
+  const rtx3090Dir = path.join(subsDir, 'nvidia-geforce-rtx-3090');
+  const origFile = fs.readdirSync(rtx3090Dir).find((f) => f.endsWith('.json'));
+  const baseDoc = JSON.parse(fs.readFileSync(path.join(rtx3090Dir, origFile), 'utf8'));
   const noisyDoc = structuredClone(baseDoc);
   noisyDoc.measuredAtUtc = '2026-12-09T01:00:00Z';
-  noisyDoc.stability60s.meanGhps = 23.1; // slightly higher raw mean, but unstable + thermally throttled
+  noisyDoc.stability60s.meanGhps = 28.4; // slightly higher raw mean, but unstable + thermally throttled
   noisyDoc.stability60s.cvPercent = 6.5;
   noisyDoc.stability60s.thermalThrottleSamples = 20;
   noisyDoc.contentSha256 = computeCanonicalDigest(noisyDoc);
   assert.equal(validateSubmission(noisyDoc).valid, true);
-  fs.writeFileSync(path.join(rtx3080Dir, '20261209-noisy-rtx3080.json'), JSON.stringify(noisyDoc, null, 2));
+  fs.writeFileSync(path.join(rtx3090Dir, '20261209-noisy-rtx3090.json'), JSON.stringify(noisyDoc, null, 2));
 
-  // 3. Aggregate and verify dedup picked the clean stable unthrottled run AND recorded sampleCount=2
+  // 3. Aggregate and verify dedup, synthetic-eco wattage clamping, featured flags, and Dark/Light SVGs
   execFileSync(process.execPath, [path.resolve('scripts/benchmarks/aggregate-curves.mjs'), subsDir, aggFile], { stdio: 'pipe' });
   const agg = JSON.parse(fs.readFileSync(aggFile, 'utf8'));
-  assert.equal(agg.totalSubmissions, 5);
-  assert.equal(agg.uniqueGpuBuckets, 4);
-  const rtx3080Entry = agg.entries.find((e) => e.gpu.slug === 'nvidia-geforce-rtx-3080');
-  assert.equal(rtx3080Entry.sampleCount, 2);
-  assert.equal(rtx3080Entry.stability60s.thermalThrottleSamples, 0);
-  assert.equal(rtx3080Entry.stability60s.cvPercent, 1.41);
+  assert.equal(agg.totalSubmissions, 4);
+  assert.equal(agg.uniqueGpuBuckets, 3);
+  const rtx3090Entry = agg.entries.find((e) => e.gpu.slug === 'nvidia-geforce-rtx-3090' && e.gpu.count === 1);
+  assert.equal(rtx3090Entry.sampleCount, 2);
+  assert.equal(rtx3090Entry.stability60s.thermalThrottleSamples, 0);
+  assert.equal(rtx3090Entry.featured, true);
+  assert.ok(rtx3090Entry.recommendedTiers.eco.watts >= 154.0, 'synthetic-eco wattage must stay >= measured minimum power');
 
-  // 4. Negative Zero-Trust tests: tamper, contamination, sliding, PII leak, inverted physics
+  const darkSvg = fs.readFileSync(path.join(aggDir, 'curves-dark.svg'), 'utf8');
+  const lightSvg = fs.readFileSync(path.join(aggDir, 'curves-light.svg'), 'utf8');
+  assert.ok(darkSvg.includes('RTX 5090') && darkSvg.includes('<path d="M '));
+  assert.ok(lightSvg.includes('RTX 3090') && lightSvg.includes('#047857'));
+
+  // 4. Negative Zero-Trust tests: tamper, contamination, sliding, PII leak, throughput regression
   const tampered = structuredClone(baseDoc);
   tampered.stability60s.meanGhps += 10;
   assert.equal(validateSubmission(tampered).valid, false);
@@ -57,7 +64,15 @@ try {
   piiLeak.contentSha256 = computeCanonicalDigest(piiLeak);
   assert.equal(validateSubmission(piiLeak).valid, false);
 
-  console.log('ALL ZERO-TRUST BENCHMARK PIPELINE TESTS PASSED (5/5).');
+  const regressed = structuredClone(baseDoc);
+  const pt80 = regressed.curve.find((p) => p.targetPct === 80);
+  const pt75 = regressed.curve.find((p) => p.targetPct === 75);
+  pt80.actualGhps = Number((pt75.actualGhps * 0.85).toFixed(3));
+  pt80.mhpw = Number(((pt80.actualGhps * 1000) / pt80.powerMedianW).toFixed(2));
+  regressed.contentSha256 = computeCanonicalDigest(regressed);
+  assert.equal(validateSubmission(regressed).valid, false);
+
+  console.log('ALL ZERO-TRUST BENCHMARK PIPELINE TESTS PASSED (7/7).');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

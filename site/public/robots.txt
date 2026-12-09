@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pgpmint.evanlau1798.com/sitemap-index.xml

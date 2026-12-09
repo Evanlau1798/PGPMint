@@ -165,6 +165,13 @@ async function validatePayload(doc: CurveSubmission, rawText: string): Promise<s
     if (!Number.isFinite(pt.actualGhps) || pt.actualGhps < 0 || pt.actualGhps > 5000) return 'Out-of-range actualGhps.';
     if (!Number.isFinite(pt.powerMedianW) || pt.powerMedianW < 0 || pt.powerMedianW > 5000) return 'Out-of-range powerMedianW.';
   }
+  for (let i = 1; i < doc.curve.length - 1; i++) {
+    const hi = doc.curve[i];
+    const lo = doc.curve[i + 1];
+    if (lo.actualGhps > hi.actualGhps * 1.03 + 0.05) {
+      return `Throughput regression detected between ${lo.targetPct}% and ${hi.targetPct}%; curve is not authoritative.`;
+    }
+  }
   if (!doc.stability60s || doc.stability60s.durationSeconds < 30 || doc.stability60s.meanGhps <= 0) {
     return 'Invalid stability60s summary.';
   }

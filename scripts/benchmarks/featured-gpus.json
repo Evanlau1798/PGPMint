@@ -1,0 +1,15 @@
+{
+  "description": "Curated featured GPU list shown in GitHub README SVGs and enabled by default in the web explorer. Non-featured community submissions remain fully searchable and selectable inside the web Filter GPUs drawer.",
+  "featuredBuckets": [
+    "nvidia-geforce-rtx-5090-x1-opencl-cap-450w",
+    "nvidia-geforce-rtx-3090-x2-opencl-cap-600w",
+    "nvidia-geforce-rtx-3090-x1-opencl-cap-300w",
+    "nvidia-geforce-rtx-3080-x1-vulkan-stock",
+    "nvidia-geforce-rtx-3080-x1-opencl-stock"
+  ],
+  "featuredSlugs": [
+    "nvidia-geforce-rtx-5090",
+    "nvidia-geforce-rtx-3090",
+    "nvidia-geforce-rtx-3080"
+  ]
+}

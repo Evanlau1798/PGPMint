@@ -2,10 +2,49 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { computeBucketKey, scoreSubmission, validateSubmission } from './curve-schema.mjs';
+import { writeFeaturedSvgs } from './render-readme-svgs.mjs';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const submissionsDir = path.resolve(process.argv[2] || 'submissions');
 const outPath = path.resolve(process.argv[3] || path.join('aggregated', 'curves.json'));
+const featuredPath = path.resolve(process.argv[4] || path.join(__dirname, 'featured-gpus.json'));
+
+function loadFeaturedConfig(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return { buckets: new Set(), slugs: new Set(), hasConfig: false };
+  }
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  return {
+    buckets: new Set((raw.featuredBuckets || []).map((s) => String(s).toLowerCase())),
+    slugs: new Set((raw.featuredSlugs || []).map((s) => String(s).toLowerCase())),
+    hasConfig: true,
+  };
+}
+
+function isFeaturedEntry(bucketKey, gpuSlug, cfg) {
+  if (!cfg.hasConfig) return true;
+  if (cfg.buckets.has(String(bucketKey).toLowerCase())) return true;
+  if (cfg.slugs.has(String(gpuSlug).toLowerCase())) return true;
+  return false;
+}
+
+function sanitizeRecommendedTiers(doc) {
+  const tiers = structuredClone(doc.recommendedTiers);
+  if (!tiers || !tiers.eco) return tiers;
+  const activeWatts = (doc.curve || [])
+    .filter((p) => p.targetPct > 0 && p.powerMedianW > 0)
+    .map((p) => p.powerMedianW);
+  if (activeWatts.length > 0 && tiers.eco.selectionMode === 'synthetic-eco') {
+    const minActiveW = Math.min(...activeWatts);
+    if (tiers.eco.watts < minActiveW) {
+      tiers.eco.watts = Number(minActiveW.toFixed(2));
+      tiers.eco.mhpw = tiers.eco.watts > 0 ? Number(((tiers.eco.ghps * 1000) / tiers.eco.watts).toFixed(2)) : 0;
+    }
+  }
+  return tiers;
+}
 
 function walkJsonFiles(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -21,6 +60,7 @@ function walkJsonFiles(dir) {
   return results.sort();
 }
 
+const featuredCfg = loadFeaturedConfig(featuredPath);
 const files = walkJsonFiles(submissionsDir);
 const buckets = new Map();
 let totalSubmissions = 0;
@@ -74,6 +114,7 @@ for (const [bucketKey, items] of buckets.entries()) {
   canonicalEntries.push({
     bucketKey,
     displayName,
+    featured: isFeaturedEntry(bucketKey, doc.gpu.slug, featuredCfg),
     sourceFile: winner.rel,
     sampleCount: items.length,
     qualityScore: winner.qualityScore,
@@ -94,7 +135,7 @@ for (const [bucketKey, items] of buckets.entries()) {
     contentionAudit: doc.contentionAudit,
     curve: doc.curve,
     stability60s: doc.stability60s,
-    recommendedTiers: doc.recommendedTiers,
+    recommendedTiers: sanitizeRecommendedTiers(doc),
     contentSha256: doc.contentSha256
   });
 }
@@ -103,7 +144,7 @@ canonicalEntries.sort((a, b) => b.peakGhps - a.peakGhps || a.bucketKey.localeCom
 
 const generatedAtUtc = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const digestSource = canonicalEntries
-  .map((e) => `${e.bucketKey}:${e.contentSha256}:${e.sampleCount}`)
+  .map((e) => `${e.bucketKey}:${e.contentSha256}:${e.sampleCount}:${e.featured ? 1 : 0}`)
   .join('\n');
 const datasetSha256 = crypto.createHash('sha256').update(digestSource, 'utf8').digest('hex');
 
@@ -116,9 +157,18 @@ const output = {
   entries: canonicalEntries
 };
 
-fs.mkdirSync(path.dirname(outPath), { recursive: true });
+const outDir = path.dirname(outPath);
+fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(output, null, 2) + '\n', 'utf8');
-console.log(`Aggregated ${totalSubmissions} submissions into ${canonicalEntries.length} canonical buckets -> ${outPath}`);
+
+const darkSvgPath = path.join(outDir, 'curves-dark.svg');
+const lightSvgPath = path.join(outDir, 'curves-light.svg');
+writeFeaturedSvgs(output, darkSvgPath, lightSvgPath);
+
+const featuredCount = canonicalEntries.filter((e) => e.featured).length;
+console.log(
+  `Aggregated ${totalSubmissions} submissions into ${canonicalEntries.length} canonical buckets (${featuredCount} featured) -> ${outPath} + README SVGs`
+);
 
 function buildDisplayLabel(gpu) {
   let shortModel = gpu.model

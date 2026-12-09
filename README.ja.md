@@ -80,10 +80,10 @@ PGPMint は 16 桁の 16 進数 Key ID が任意パターンに一致する **Op
 | **Intel Alder Lake UHD (Rocky 9.8)** | **Vulkan** | **566.99 MH/s** 最大 | — | キャリブレーション中央値 `561.90 MH/s` (Mesa 25.2.7) |
 
 <p align="center">
-  <img src="assets/rtx5090-power-curve.svg" alt="PGPMint GPU 電力効率カーブ（消費電力 W 対 探索速度 GH/s）、RTX 5090・RTX 3090 x2 NVLink・RTX 3090・RTX 3080 の比較" width="100%" />
+  <a href="https://pgpmint.evanlau1798.com/benchmarks/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-dark.svg" /><img src="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-light.svg" alt="PGPMint 代表 GPU 電力効率カーブ（消費電力 W 対 探索速度 GH/s）— クリックしてインタラクティブ表示を開く" width="100%" /></picture></a>
 </p>
 
-全 21 点の安定カーブ、60 秒 / 180 秒連続安定性ログ、バックエンド詳細比較は **[guides/benchmarks.md](guides/benchmarks.md)**（英語）にまとめています。
+インタラクティブな電力効率グラフ（GH/s・MH/W・対数スケール・4 段階マーカー・コミュニティ GPU 比較）は **[pgpmint.evanlau1798.com/benchmarks](https://pgpmint.evanlau1798.com/benchmarks/)** から閲覧でき、詳細な実測ログは **[guides/benchmarks.md](guides/benchmarks.md)**（英語）にまとめています。
 
 <details>
 <summary><strong>表示：平均期待待機時間（20 GH/s 基準）</strong></summary>

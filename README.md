@@ -80,10 +80,10 @@ End-to-end sustained `Max`-tier throughput across physical GPUs (RTX 5090 / 3090
 | **Intel Alder Lake UHD (Rocky 9.8)** | **Vulkan** | **566.99 MH/s** peak | — | `561.90 MH/s` median calibrated (Mesa 25.2.7) |
 
 <p align="center">
-  <img src="assets/rtx5090-power-curve.svg" alt="PGPMint GPU efficiency curve (Power W vs Throughput GH/s) comparing RTX 5090, RTX 3090 x2 NVLink, RTX 3090, and RTX 3080" width="100%" />
+  <a href="https://pgpmint.evanlau1798.com/benchmarks/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-dark.svg" /><img src="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-light.svg" alt="PGPMint featured GPU efficiency curves (Power W vs Throughput GH/s) - click to open the interactive explorer" width="100%" /></picture></a>
 </p>
 
-Full 21-point settled curves, 60s/180s stability logs, and kernel evolution details are archived in **[guides/benchmarks.md](guides/benchmarks.md)**.
+Explore the interactive chart (GH/s, MH/W, log scale, 4-tier markers, and full community GPU comparison) at **[pgpmint.evanlau1798.com/benchmarks](https://pgpmint.evanlau1798.com/benchmarks/)**, or read the full methodology and historical logs in **[guides/benchmarks.md](guides/benchmarks.md)**.
 
 <details>
 <summary><strong>Expected Average Wait Time (at 20 GH/s)</strong></summary>

@@ -24,6 +24,7 @@ interface TierPoint {
 interface CurveEntry {
   bucketKey: string;
   displayName: string;
+  featured?: boolean;
   sampleCount: number;
   peakGhps: number;
   peakPowerW: number;
@@ -84,18 +85,57 @@ interface ExplorerLabels {
   fullscreenBtn: string;
   exitFullscreenBtn: string;
   selectedCount: string;
+  multiGpuGroup: string;
+  loadError: string;
   empty: string;
+  tooltip: {
+    power: string;
+    throughput: string;
+    efficiency: string;
+    load: string;
+    clock: string;
+    temp: string;
+    pstate: string;
+    steady: string;
+    tierMode: string;
+  };
+  tierTags: {
+    eco: string;
+    balanced: string;
+    efficiency: string;
+    max: string;
+  };
+}
+
+interface EnvelopePoint {
+  x: number;
+  y: number;
+  raw: CurvePoint;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+let explorerInstanceSeq = 0;
 
-const PALETTE: Record<string, string[]> = {
-  NVIDIA: ['#34d399', '#38bdf8', '#fbbf24', '#fb7185', '#a78bfa', '#2dd4bf', '#f97316'],
-  AMD: ['#f43f5e', '#fb923c', '#facc15'],
+const DARK_PALETTE: Record<string, string[]> = {
+  NVIDIA: ['#34d399', '#38bdf8', '#fbbf24', '#fb7185', '#a78bfa', '#2dd4bf', '#fb923c'],
+  AMD: ['#fb7185', '#fb923c', '#facc15'],
   Apple: ['#60a5fa', '#818cf8', '#38bdf8'],
   Intel: ['#38bdf8', '#22d3ee', '#94a3b8'],
   Other: ['#a78bfa', '#94a3b8'],
 };
+
+// High-contrast ink palette for Light theme (all >= 4.6:1 against #f4f4f6)
+const LIGHT_PALETTE: Record<string, string[]> = {
+  NVIDIA: ['#047857', '#0369a1', '#b45309', '#be123c', '#6d28d9', '#0f766e', '#c2410c'],
+  AMD: ['#be123c', '#c2410c', '#a16207'],
+  Apple: ['#1d4ed8', '#4338ca', '#0369a1'],
+  Intel: ['#0369a1', '#0e7490', '#475569'],
+  Other: ['#6d28d9', '#475569'],
+};
+
+function isLightTheme(): boolean {
+  return document.documentElement.dataset.theme === 'light';
+}
 
 function createSvg<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -109,53 +149,160 @@ function createSvg<K extends keyof SVGElementTagNameMap>(
 }
 
 function assignColors(entries: CurveEntry[]): Map<string, string> {
+  const palette = isLightTheme() ? LIGHT_PALETTE : DARK_PALETTE;
   const counters = new Map<string, number>();
   const colors = new Map<string, string>();
   for (const entry of entries) {
-    const vendor = entry.gpu.vendor in PALETTE ? entry.gpu.vendor : 'Other';
+    const vendor = entry.gpu.vendor in palette ? entry.gpu.vendor : 'Other';
     const idx = counters.get(vendor) ?? 0;
     counters.set(vendor, idx + 1);
-    const list = PALETTE[vendor];
+    const list = palette[vendor];
     colors.set(entry.bucketKey, list[idx % list.length]);
   }
   return colors;
 }
 
 /**
- * Generates a smooth monotone SVG path (Fritsch-Carlson / midpoint Hermite)
- * so efficiency curves look sleek like SocPK without artificial cubic overshoot.
+ * Builds a physically monotonic power-space envelope from 20 active load steps:
+ * eliminates horizontal backtracking / power-wall cliffs and lightly smooths NVML ripple
+ * while preserving exact start and peak (100%) endpoints.
  */
-function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
-  if (pts.length === 0) return '';
-  if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+function buildPowerEnvelopePoints(
+  points: CurvePoint[],
+  getY: (pt: CurvePoint) => number
+): EnvelopePoint[] {
+  const valid = points
+    .filter((p) => p.targetPct > 0 && p.powerMedianW > 0 && getY(p) > 0)
+    .sort((a, b) => a.targetPct - b.targetPct);
+  if (valid.length <= 2) {
+    return valid.map((p) => ({ x: p.powerMedianW, y: getY(p), raw: p }));
+  }
+
+  const peakPower = Math.max(...valid.map((p) => p.powerMedianW));
+  const minGapW = Math.max(3.5, peakPower * 0.012);
+
+  const keptRev: CurvePoint[] = [valid[valid.length - 1]];
+  let frontierW = valid[valid.length - 1].powerMedianW;
+  for (let i = valid.length - 2; i >= 0; i--) {
+    const pt = valid[i];
+    if (pt.powerMedianW <= frontierW - minGapW) {
+      keptRev.push(pt);
+      frontierW = pt.powerMedianW;
+    }
+  }
+  const lowest = valid[0];
+  if (keptRev[keptRev.length - 1] !== lowest && lowest.powerMedianW < frontierW - 0.5) {
+    keptRev.push(lowest);
+  }
+
+  const envelope = keptRev.reverse().map((p) => ({
+    x: p.powerMedianW,
+    y: getY(p),
+    raw: p,
+  }));
+
+  if (envelope.length <= 3) return envelope;
+
+  const smoothed: EnvelopePoint[] = [envelope[0]];
+  for (let i = 1; i < envelope.length - 1; i++) {
+    const prev = envelope[i - 1];
+    const curr = envelope[i];
+    const next = envelope[i + 1];
+    const sx = prev.x * 0.2 + curr.x * 0.6 + next.x * 0.2;
+    const sy = prev.y * 0.2 + curr.y * 0.6 + next.y * 0.2;
+    const clampedX = Math.max(smoothed[smoothed.length - 1].x + 0.5, Math.min(next.x - 0.5, sx));
+    smoothed.push({ x: clampedX, y: sy, raw: curr.raw });
+  }
+  smoothed.push(envelope[envelope.length - 1]);
+  return smoothed;
+}
+
+/**
+ * Fritsch-Carlson monotone cubic Hermite (PCHIP) SVG path generator:
+ * produces C1-continuous smooth curves with zero overshoot or ringing.
+ */
+function buildMonotoneCubicPath(pts: Array<{ x: number; y: number }>): string {
+  const n = pts.length;
+  if (n === 0) return '';
+  if (n === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  if (n === 2) {
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+  }
+
+  const dx = new Array<number>(n - 1);
+  const dy = new Array<number>(n - 1);
+  const slopes = new Array<number>(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = Math.max(0.001, pts[i + 1].x - pts[i].x);
+    dy[i] = pts[i + 1].y - pts[i].y;
+    slopes[i] = dy[i] / dx[i];
+  }
+
+  const tangents = new Array<number>(n).fill(0);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+
+  for (let i = 1; i < n - 1; i++) {
+    if (slopes[i - 1] * slopes[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w1 = 2 * dx[i] + dx[i - 1];
+      const w2 = dx[i] + 2 * dx[i - 1];
+      tangents[i] = (w1 + w2) / (w1 / slopes[i - 1] + w2 / slopes[i]);
+    }
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(slopes[i]) < 1e-9) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+      continue;
+    }
+    const alpha = tangents[i] / slopes[i];
+    const beta = tangents[i + 1] / slopes[i];
+    const sumSq = alpha * alpha + beta * beta;
+    if (sumSq > 9) {
+      const tau = 3 / Math.sqrt(sumSq);
+      tangents[i] = tau * alpha * slopes[i];
+      tangents[i + 1] = tau * beta * slopes[i];
+    }
+  }
+
   const d: string[] = [`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[Math.min(pts.length - 1, i + 2)];
-    const tension = 0.22;
-    const cp1x = p1.x + (p2.x - p0.x) * tension;
-    const cp1y = p1.y + (p2.y - p0.y) * tension;
-    const cp2x = p2.x - (p3.x - p1.x) * tension;
-    const cp2y = p2.y - (p3.y - p1.y) * tension;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const cp1x = pts[i].x + h;
+    const cp1y = pts[i].y + tangents[i] * h;
+    const cp2x = pts[i + 1].x - h;
+    const cp2y = pts[i + 1].y - tangents[i + 1] * h;
     d.push(
-      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${pts[i + 1].x.toFixed(1)} ${pts[i + 1].y.toFixed(1)}`
     );
   }
   return d.join(' ');
 }
 
-function niceStep(maxVal: number, targetTicks: number): number {
-  if (maxVal <= 0) return 1;
-  const rough = maxVal / Math.max(1, targetTicks);
+function niceTightScale(maxVal: number, targetTicks: number): { step: number; max: number } {
+  if (maxVal <= 0) return { step: 1, max: 10 };
+  const padded = maxVal * 1.07;
+  const rough = padded / Math.max(1, targetTicks);
   const mag = 10 ** Math.floor(Math.log10(rough));
   const norm = rough / mag;
-  const mult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
-  return mult * mag;
+  const mult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  const step = mult * mag;
+  return { step, max: Math.ceil(padded / step) * step };
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((el) => el.offsetParent !== null);
 }
 
 export function initCurveExplorer(root: HTMLElement): void {
+  const clipId = `pgm-plot-clip-${++explorerInstanceSeq}`;
   const dataUrl = root.dataset.url || '/data/curves.json';
   const labels: ExplorerLabels = JSON.parse(root.dataset.labels || '{}');
 
@@ -164,17 +311,22 @@ export function initCurveExplorer(root: HTMLElement): void {
   const tooltip = root.querySelector<HTMLElement>('[data-tooltip]')!;
   const legendEl = root.querySelector<HTMLElement>('[data-legend]')!;
   const tableBody = root.querySelector<HTMLElement>('[data-table-body]');
-  const metaEl = root.querySelector<HTMLElement>('[data-dataset-meta]');
   const drawerBackdrop = root.querySelector<HTMLElement>('[data-drawer-backdrop]')!;
+  const drawerDialog = drawerBackdrop.querySelector<HTMLElement>('[role="dialog"]')!;
   const drawerBody = root.querySelector<HTMLElement>('[data-drawer-body]')!;
   const drawerSearch = root.querySelector<HTMLInputElement>('[data-drawer-search]')!;
   const drawerCount = root.querySelector<HTMLElement>('[data-drawer-count]')!;
   const modalBackdrop = root.querySelector<HTMLElement>('[data-guide-backdrop]')!;
+  const modalDialog = modalBackdrop.querySelector<HTMLElement>('[role="dialog"]')!;
   const zoomBar = root.querySelector<HTMLElement>('[data-zoom-bar]')!;
   const zoomXInput = root.querySelector<HTMLInputElement>('[data-zoom-x]')!;
   const zoomYInput = root.querySelector<HTMLInputElement>('[data-zoom-y]')!;
   const zoomXVal = root.querySelector<HTMLElement>('[data-zoom-x-val]')!;
   const zoomYVal = root.querySelector<HTMLElement>('[data-zoom-y-val]')!;
+  const fsBtn = root.querySelector<HTMLButtonElement>('[data-toggle-fullscreen]');
+  const openDrawerBtn = root.querySelector<HTMLButtonElement>('[data-open-drawer]');
+  const openGuideBtn = root.querySelector<HTMLButtonElement>('[data-open-guide]');
+  const closeGuideBtn = root.querySelector<HTMLButtonElement>('[data-close-guide]');
 
   let dataset: CurvesDataset | null = null;
   let colors = new Map<string, string>();
@@ -186,56 +338,76 @@ export function initCurveExplorer(root: HTMLElement): void {
   let showTiers = false;
   let xZoomFactor = 1.0;
   let yZoomFactor = 1.0;
+  let lastTriggerEl: HTMLElement | null = null;
 
   const getY = (pt: CurvePoint): number => (metricMode === 'ghps' ? pt.actualGhps : pt.mhpw);
 
   function getActiveFocusKeys(): Set<string> | null {
-    if (hoveredKey) {
-      const s = new Set(pinnedKeys);
-      s.add(hoveredKey);
-      return s;
+    if (pinnedKeys.size > 0) {
+      const merged = new Set(pinnedKeys);
+      if (hoveredKey) merged.add(hoveredKey);
+      return merged;
     }
-    return pinnedKeys.size > 0 ? pinnedKeys : null;
+    if (hoveredKey) return new Set([hoveredKey]);
+    return null;
   }
 
   function updateFocusClasses(): void {
     const focus = getActiveFocusKeys();
     svg.querySelectorAll<SVGGElement>('.pgm-curve-group').forEach((g) => {
       const key = g.dataset.key || '';
-      const active = focus ? focus.has(key) : false;
-      const dimmed = focus ? !focus.has(key) : false;
-      g.classList.toggle('is-active', active);
-      g.classList.toggle('is-dimmed', dimmed);
+      const active = !focus || focus.has(key);
+      g.classList.toggle('is-dimmed', !active);
+      g.classList.toggle('is-active', Boolean(focus && focus.has(key)));
     });
     legendEl.querySelectorAll<HTMLButtonElement>('.pgm-legend-pill').forEach((pill) => {
       const key = pill.dataset.key || '';
+      const active = !focus || focus.has(key);
+      pill.classList.toggle('is-dimmed', !active);
       pill.classList.toggle('is-pinned', pinnedKeys.has(key));
-      pill.classList.toggle('is-dimmed', Boolean(focus && !focus.has(key)));
+      pill.setAttribute('aria-pressed', String(pinnedKeys.has(key)));
     });
   }
 
-  function showTooltip(entry: CurveEntry, pt: CurvePoint, px: number, py: number): void {
+  function hideTooltip(): void {
+    tooltip.classList.remove('is-visible');
+  }
+
+  function showTooltip(
+    entry: CurveEntry,
+    pt: CurvePoint,
+    px: number,
+    py: number,
+    tierInfo?: { label: string; selectionMode: string }
+  ): void {
+    const color = colors.get(entry.bucketKey) || '#34d399';
+    const t = labels.tooltip;
     tooltip.textContent = '';
+
     const head = document.createElement('div');
     head.className = 'pgm-tooltip-head';
     const dot = document.createElement('span');
     dot.className = 'pgm-dot';
-    dot.style.backgroundColor = colors.get(entry.bucketKey) || '#34d399';
+    dot.style.backgroundColor = color;
     const title = document.createElement('span');
-    title.textContent = `${entry.displayName} (${pt.targetPct}%)`;
+    title.textContent = tierInfo ? `${entry.displayName} (${tierInfo.label})` : entry.displayName;
     head.append(dot, title);
 
     const grid = document.createElement('div');
     grid.className = 'pgm-tooltip-grid';
     const rows: Array<[string, string]> = [
-      ['Throughput', `${pt.actualGhps.toFixed(3)} GH/s`],
-      ['Board Power', `${pt.powerMedianW.toFixed(1)} W`],
-      ['Yield', `${pt.mhpw.toFixed(2)} MH/W`],
-      ['Core / Mem', pt.grClockMhz ? `${pt.grClockMhz} / ${pt.memClockMhz ?? '-'} MHz` : '-'],
-      ['Temp / P-State', `${pt.tempC !== null ? `${pt.tempC} C` : '-'} · ${pt.pstate ?? '-'}`],
-      ['60s Stability', `${entry.stability60s.meanGhps.toFixed(2)} GH/s (CV ${entry.stability60s.cvPercent.toFixed(2)}%)`],
-      ['Backend', `${entry.gpu.backend} · n=${entry.sampleCount}`],
+      [t.power, `${pt.powerMedianW.toFixed(1)} W`],
+      [t.throughput, `${pt.actualGhps.toFixed(2)} GH/s`],
+      [t.efficiency, `${pt.mhpw.toFixed(1)} MH/W`],
+      [t.load, `${pt.targetPct}%`],
+      [t.clock, pt.grClockMhz ? `${pt.grClockMhz} MHz` : '-'],
+      [t.temp, pt.tempC !== null ? `${pt.tempC} C` : '-'],
+      [t.pstate, pt.pstate || '-'],
+      [t.steady, `${entry.stability60s.meanGhps.toFixed(2)} GH/s (${entry.stability60s.cvPercent.toFixed(2)}%)`],
     ];
+    if (tierInfo) {
+      rows.push([t.tierMode, tierInfo.selectionMode]);
+    }
     for (const [k, v] of rows) {
       const kEl = document.createElement('span');
       kEl.textContent = k;
@@ -247,26 +419,41 @@ export function initCurveExplorer(root: HTMLElement): void {
     tooltip.append(head, grid);
     tooltip.classList.add('is-visible');
 
-    const rect = stage.getBoundingClientRect();
-    const tw = tooltip.offsetWidth || 240;
-    const th = tooltip.offsetHeight || 160;
-    const left = px + 16 + tw > rect.width ? Math.max(8, px - tw - 16) : px + 16;
-    const top = Math.min(Math.max(8, py - th / 2), Math.max(8, rect.height - th - 8));
+    const stageRect = stage.getBoundingClientRect();
+    const tipRect = tooltip.getBoundingClientRect();
+    let left = px + 14;
+    if (left + tipRect.width > stageRect.width - 8) left = px - tipRect.width - 14;
+    left = Math.max(8, Math.min(stageRect.width - tipRect.width - 8, left));
+    let top = py - tipRect.height / 2;
+    top = Math.max(8, Math.min(stageRect.height - tipRect.height - 8, top));
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${top}px`;
   }
 
-  function hideTooltip(): void {
-    tooltip.classList.remove('is-visible');
-  }
-
   function renderChart(): void {
     if (!dataset) return;
-    const activeEntries = dataset.entries.filter((e) => visibleKeys.has(e.bucketKey));
     svg.textContent = '';
+    hideTooltip();
 
-    const width = 980;
-    const height = root.classList.contains('is-fullscreen') ? 540 : 450;
+    const activeEntries = dataset.entries.filter((e) => visibleKeys.has(e.bucketKey));
+    const stageWidth = Math.max(320, stage.clientWidth || 980);
+    const isFullscreen = root.classList.contains('is-fullscreen');
+    const isMobile = !isFullscreen && stageWidth < 640;
+
+    let width: number;
+    let height: number;
+    if (isFullscreen) {
+      const stageHeight = Math.max(360, stage.clientHeight || 620);
+      width = Math.max(760, Math.round(stageWidth));
+      height = Math.max(360, Math.round(stageHeight));
+    } else if (isMobile) {
+      width = 500;
+      height = 370;
+    } else {
+      width = 980;
+      height = 445;
+    }
+
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
     if (activeEntries.length === 0) {
@@ -275,112 +462,146 @@ export function initCurveExplorer(root: HTMLElement): void {
         y: height / 2,
         'text-anchor': 'middle',
         fill: 'var(--pgm-text-secondary)',
-        'font-size': 15,
+        'font-size': isMobile ? 13 : 14,
       });
       msg.textContent = labels.empty;
       svg.appendChild(msg);
       return;
     }
 
-    const pad = { top: 26, right: 176, bottom: 52, left: 70 };
-    const plotW = width - pad.left - pad.right;
-    const plotH = height - pad.top - pad.bottom;
+    const pad = isMobile
+      ? { top: 24, right: 20, bottom: 48, left: 52 }
+      : { top: 24, right: 196, bottom: 52, left: 68 };
+    const plotW = Math.max(120, width - pad.left - pad.right);
+    const plotH = Math.max(120, height - pad.top - pad.bottom);
 
-    let rawMaxX = 0;
-    let rawMaxY = 0;
-    for (const entry of activeEntries) {
-      for (const pt of entry.curve) {
-        if (pt.targetPct === 0) continue;
-        if (pt.powerMedianW > rawMaxX) rawMaxX = pt.powerMedianW;
+    let rawMaxW = 100;
+    let rawMaxY = 10;
+    let rawMinPosY = Infinity;
+    for (const e of activeEntries) {
+      for (const pt of e.curve) {
+        if (pt.targetPct <= 0) continue;
+        if (pt.powerMedianW > rawMaxW) rawMaxW = pt.powerMedianW;
         const yv = getY(pt);
         if (yv > rawMaxY) rawMaxY = yv;
+        if (yv > 0 && yv < rawMinPosY) rawMinPosY = yv;
       }
     }
+    if (!Number.isFinite(rawMinPosY)) rawMinPosY = 1;
 
-    const xStep = niceStep(rawMaxX * 1.06 * xZoomFactor, 6);
-    const maxX = Math.max(xStep, Math.ceil((rawMaxX * 1.06 * xZoomFactor) / xStep) * xStep);
-    const yStep = niceStep(rawMaxY * 1.1 * yZoomFactor, 6);
-    const maxY = Math.max(yStep, Math.ceil((rawMaxY * 1.1 * yZoomFactor) / yStep) * yStep);
-    const minLogY = metricMode === 'ghps' ? 0.5 : 5;
+    const xTight = niceTightScale(rawMaxW, isMobile ? 4 : 6);
+    const yTight = niceTightScale(rawMaxY, isMobile ? 4 : 5);
+    const xMax = Math.max(50, xTight.max * xZoomFactor);
+    const yMax = Math.max(1, yTight.max * yZoomFactor);
+    const yMinLog = Math.max(0.5, Math.min(rawMinPosY * 0.75, yMax * 0.05));
 
-    zoomXVal.textContent = `${Math.round(maxX)} W`;
-    zoomYVal.textContent = metricMode === 'ghps' ? `${maxY.toFixed(0)} GH/s` : `${maxY.toFixed(0)} MH/W`;
+    zoomXVal.textContent = `${Math.round(xMax)} W`;
+    zoomYVal.textContent = metricMode === 'ghps' ? `${yMax.toFixed(1)} GH/s` : `${Math.round(yMax)} MH/W`;
 
-    const mapX = (w: number): number => pad.left + (Math.min(Math.max(w, 0), maxX) / maxX) * plotW;
+    const mapX = (w: number): number => pad.left + (w / xMax) * plotW;
     const mapY = (v: number): number => {
       if (scaleMode === 'log') {
-        const clamped = Math.max(minLogY, Math.min(v, maxY));
-        const norm = (Math.log10(clamped) - Math.log10(minLogY)) / Math.max(0.01, Math.log10(maxY) - Math.log10(minLogY));
-        return pad.top + plotH - norm * plotH;
+        const clamped = Math.max(yMinLog, v);
+        const ratio = (Math.log10(clamped) - Math.log10(yMinLog)) / Math.max(0.01, Math.log10(yMax) - Math.log10(yMinLog));
+        return pad.top + plotH - ratio * plotH;
       }
-      return pad.top + plotH - (Math.min(Math.max(v, 0), maxY) / maxY) * plotH;
+      return pad.top + plotH - (v / yMax) * plotH;
     };
 
-    // Clip region for zoomed curves
     const defs = createSvg('defs');
-    const clip = createSvg('clipPath', { id: 'pgm-plot-clip' });
+    const clip = createSvg('clipPath', { id: clipId });
     clip.appendChild(createSvg('rect', { x: pad.left, y: pad.top, width: plotW, height: plotH }));
     defs.appendChild(clip);
     svg.appendChild(defs);
 
-    // Horizontal gridlines & Y ticks
     const gridGroup = createSvg('g');
-    const yTicks: number[] = [];
-    if (scaleMode === 'log') {
-      const candidates = [0.5, 1, 2, 5, 10, 20, 40, 80, 150, 250, 500];
-      for (const t of candidates) {
-        if (t >= minLogY && t <= maxY) yTicks.push(t);
+    const tickFontSize = isMobile ? 10.5 : 11;
+
+    // Horizontal grid & Y ticks
+    if (scaleMode === 'linear') {
+      const yStep = niceTightScale(yMax / 1.07, isMobile ? 4 : 5).step;
+      for (let y = 0; y <= yMax + 1e-6; y += yStep) {
+        const py = mapY(y);
+        if (py < pad.top - 1 || py > pad.top + plotH + 1) continue;
+        gridGroup.appendChild(createSvg('line', {
+          x1: pad.left,
+          x2: pad.left + plotW,
+          y1: py,
+          y2: py,
+          stroke: 'var(--pgm-grid)',
+          'stroke-width': 1,
+        }));
+        const txt = createSvg('text', {
+          x: pad.left - 8,
+          y: py + 4,
+          'text-anchor': 'end',
+          fill: 'var(--pgm-text-dim)',
+          'font-size': tickFontSize,
+          'font-family': 'var(--sl-font-mono)',
+        });
+        txt.textContent = metricMode === 'ghps' ? String(Number(y.toFixed(1))) : String(Math.round(y));
+        gridGroup.appendChild(txt);
       }
-      if (yTicks.length === 0) yTicks.push(minLogY, maxY);
     } else {
-      for (let y = 0; y <= maxY + 1e-6; y += yStep) yTicks.push(Number(y.toFixed(2)));
+      const logTicks = [0.5, 1, 2, 5, 10, 20, 40, 80, 150, 300, 600, 1000].filter((v) => v >= yMinLog * 0.9 && v <= yMax * 1.02);
+      for (const y of logTicks) {
+        const py = mapY(y);
+        if (py < pad.top - 1 || py > pad.top + plotH + 1) continue;
+        gridGroup.appendChild(createSvg('line', {
+          x1: pad.left,
+          x2: pad.left + plotW,
+          y1: py,
+          y2: py,
+          stroke: 'var(--pgm-grid)',
+          'stroke-width': 1,
+        }));
+        const txt = createSvg('text', {
+          x: pad.left - 8,
+          y: py + 4,
+          'text-anchor': 'end',
+          fill: 'var(--pgm-text-dim)',
+          'font-size': tickFontSize,
+          'font-family': 'var(--sl-font-mono)',
+        });
+        txt.textContent = String(y);
+        gridGroup.appendChild(txt);
+      }
     }
 
-    for (const tick of yTicks) {
-      const py = mapY(tick);
-      gridGroup.appendChild(createSvg('line', {
-        x1: pad.left,
-        x2: pad.left + plotW,
-        y1: py,
-        y2: py,
-        stroke: tick === 0 ? 'var(--pgm-grid-strong)' : 'var(--pgm-grid)',
-        'stroke-width': tick === 0 ? 1.2 : 1,
-      }));
-      const lbl = createSvg('text', {
-        x: pad.left - 10,
-        y: py + 4,
-        'text-anchor': 'end',
-        fill: 'var(--pgm-text-dim)',
-        'font-size': 11.5,
-        'font-family': 'var(--sl-font-mono)',
-      });
-      lbl.textContent = String(tick);
-      gridGroup.appendChild(lbl);
-    }
-
-    // Vertical X ticks
-    for (let x = 0; x <= maxX + 1e-6; x += xStep) {
+    // Vertical grid & X ticks
+    const xStep = niceTightScale(xMax / 1.07, isMobile ? 4 : 6).step;
+    for (let x = 0; x <= xMax + 1e-6; x += xStep) {
       const px = mapX(x);
+      if (px < pad.left - 1 || px > pad.left + plotW + 1) continue;
       gridGroup.appendChild(createSvg('line', {
         x1: px,
         x2: px,
-        y1: pad.top + plotH,
-        y2: pad.top + plotH + 5,
-        stroke: 'var(--pgm-grid-strong)',
+        y1: pad.top,
+        y2: pad.top + plotH,
+        stroke: 'var(--pgm-grid)',
+        'stroke-width': 1,
       }));
-      const lbl = createSvg('text', {
+      const txt = createSvg('text', {
         x: px,
-        y: pad.top + plotH + 20,
+        y: pad.top + plotH + 17,
         'text-anchor': 'middle',
         fill: 'var(--pgm-text-dim)',
-        'font-size': 11.5,
+        'font-size': tickFontSize,
         'font-family': 'var(--sl-font-mono)',
       });
-      lbl.textContent = `${Math.round(x)} W`;
-      gridGroup.appendChild(lbl);
+      txt.textContent = `${Math.round(x)}W`;
+      gridGroup.appendChild(txt);
     }
 
-    // Y axis spine & titles
+    // Axes & titles
+    gridGroup.appendChild(createSvg('line', {
+      x1: pad.left,
+      x2: pad.left + plotW,
+      y1: pad.top + plotH,
+      y2: pad.top + plotH,
+      stroke: 'var(--pgm-grid-strong)',
+      'stroke-width': 1.2,
+    }));
     gridGroup.appendChild(createSvg('line', {
       x1: pad.left,
       x2: pad.left,
@@ -395,30 +616,31 @@ export function initCurveExplorer(root: HTMLElement): void {
       y: height - 10,
       'text-anchor': 'middle',
       fill: 'var(--pgm-text-secondary)',
-      'font-size': 12,
+      'font-size': isMobile ? 11.5 : 12,
       'font-weight': 600,
     });
     xTitle.textContent = labels.xLabel;
     gridGroup.appendChild(xTitle);
 
     const yTitle = createSvg('text', {
-      x: 16,
+      x: isMobile ? 15 : 18,
       y: pad.top + plotH / 2,
       'text-anchor': 'middle',
+      transform: `rotate(-90 ${isMobile ? 15 : 18} ${pad.top + plotH / 2})`,
       fill: 'var(--pgm-text-secondary)',
-      'font-size': 12,
+      'font-size': isMobile ? 11.5 : 12,
       'font-weight': 600,
-      transform: `rotate(-90 16 ${pad.top + plotH / 2})`,
     });
     yTitle.textContent = metricMode === 'ghps' ? labels.yLabelGhps : labels.yLabelMhpw;
     gridGroup.appendChild(yTitle);
 
-    // Upper-left directional efficiency indicator (clean geometric badge)
-    const dirG = createSvg('g', { transform: `translate(${pad.left + 14}, ${pad.top + 12})` });
+    // Direction badge ("Upper-Left Better")
+    const dirG = createSvg('g', { transform: `translate(${pad.left + 12}, ${pad.top + 10})` });
+    const dirW = isMobile ? 112 : 124;
     dirG.appendChild(createSvg('rect', {
       x: 0,
       y: 0,
-      width: 126,
+      width: dirW,
       height: 24,
       rx: 6,
       fill: 'var(--pgm-accent-bg)',
@@ -426,7 +648,7 @@ export function initCurveExplorer(root: HTMLElement): void {
       'stroke-opacity': 0.35,
     }));
     dirG.appendChild(createSvg('path', {
-      d: 'M 14 16 L 14 8 L 22 8 M 14 8 L 22 16',
+      d: 'M 12 16 L 12 8 L 20 8 M 12 8 L 20 16',
       fill: 'none',
       stroke: 'var(--pgm-accent)',
       'stroke-width': 1.8,
@@ -434,10 +656,10 @@ export function initCurveExplorer(root: HTMLElement): void {
       'stroke-linejoin': 'round',
     }));
     const dirTxt = createSvg('text', {
-      x: 29,
+      x: 27,
       y: 16,
       fill: 'var(--pgm-accent-text)',
-      'font-size': 11,
+      'font-size': isMobile ? 10.5 : 11,
       'font-weight': 600,
     });
     dirTxt.textContent = labels.upperLeftBetter;
@@ -445,119 +667,151 @@ export function initCurveExplorer(root: HTMLElement): void {
     gridGroup.appendChild(dirG);
     svg.appendChild(gridGroup);
 
-    // Crosshair lines (updated on mousemove)
     const crossV = createSvg('line', {
       x1: 0, x2: 0, y1: pad.top, y2: pad.top + plotH,
-      stroke: 'var(--pgm-text-dim)', 'stroke-dasharray': '3 3', 'stroke-opacity': 0.55, visibility: 'hidden',
+      stroke: 'var(--pgm-text-dim)', 'stroke-dasharray': '3 3', 'stroke-opacity': 0.6, visibility: 'hidden',
     });
     const crossH = createSvg('line', {
       x1: pad.left, x2: pad.left + plotW, y1: 0, y2: 0,
-      stroke: 'var(--pgm-text-dim)', 'stroke-dasharray': '3 3', 'stroke-opacity': 0.55, visibility: 'hidden',
+      stroke: 'var(--pgm-text-dim)', 'stroke-dasharray': '3 3', 'stroke-opacity': 0.6, visibility: 'hidden',
     });
     const crossDot = createSvg('circle', {
       cx: 0, cy: 0, r: 5, fill: 'var(--pgm-accent)', stroke: 'var(--pgm-bg)', 'stroke-width': 2, visibility: 'hidden',
     });
 
-    // Compute curve geometry and end-of-curve label collision positions
-    const labelSpecs: Array<{ entry: CurveEntry; x: number; y: number; color: string }> = [];
-    const hitPoints: Array<{ entry: CurveEntry; pt: CurvePoint; x: number; y: number }> = [];
+    interface HitPoint {
+      entry: CurveEntry;
+      pt: CurvePoint;
+      x: number;
+      y: number;
+      tierInfo?: { label: string; selectionMode: string };
+    }
 
+    const labelSpecs: Array<{ entry: CurveEntry; x: number; y: number; color: string }> = [];
+    const hitPoints: HitPoint[] = [];
     const curvesLayer = createSvg('g');
+
     for (const entry of activeEntries) {
       const color = colors.get(entry.bucketKey) || '#34d399';
-      const sortedPts = entry.curve
-        .filter((p) => p.targetPct > 0 && p.powerMedianW > 0 && getY(p) > 0)
-        .sort((a, b) => a.targetPct - b.targetPct);
-      if (sortedPts.length === 0) continue;
+      const envPts = buildPowerEnvelopePoints(entry.curve, getY);
+      if (envPts.length === 0) continue;
 
-      const coords = sortedPts.map((p) => {
-        const cx = mapX(p.powerMedianW);
-        const cy = mapY(getY(p));
-        hitPoints.push({ entry, pt: p, x: cx, y: cy });
-        return { x: cx, y: cy, raw: p };
+      const coords = envPts.map((ep) => {
+        const sx = mapX(ep.x);
+        const sy = mapY(ep.y);
+        hitPoints.push({ entry, pt: ep.raw, x: sx, y: sy });
+        return { x: sx, y: sy, raw: ep.raw };
       });
 
       const g = createSvg('g', { class: 'pgm-curve-group', 'data-key': entry.bucketKey });
-      const clipped = createSvg('g', { 'clip-path': 'url(#pgm-plot-clip)' });
+      const clipped = createSvg('g', { 'clip-path': `url(#${clipId})` });
 
+      // Silky-smooth monotone cubic curve (intermediate sample dots hidden for clean readability)
       clipped.appendChild(createSvg('path', {
         class: 'pgm-curve-path',
-        d: buildSmoothPath(coords),
+        d: buildMonotoneCubicPath(coords),
         fill: 'none',
         stroke: color,
-        'stroke-width': 2.4,
+        'stroke-width': isMobile ? 2.5 : 2.7,
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round',
       }));
 
-      for (const c of coords) {
-        clipped.appendChild(createSvg('circle', {
-          cx: c.x.toFixed(1),
-          cy: c.y.toFixed(1),
-          r: c.raw.targetPct === 100 ? 4.2 : 2.3,
-          fill: color,
-          stroke: 'var(--pgm-surface-code)',
-          'stroke-width': 1,
-        }));
-      }
+      // Endpoint dot at 100% peak
+      const peak = coords[coords.length - 1];
+      clipped.appendChild(createSvg('circle', {
+        cx: peak.x.toFixed(1),
+        cy: peak.y.toFixed(1),
+        r: isMobile ? 4 : 4.4,
+        fill: color,
+        stroke: 'var(--pgm-surface-code)',
+        'stroke-width': 1.6,
+      }));
 
+      // All 4 operating tier markers (Eco, Balanced, Efficiency, Max) when toggled on
       if (showTiers) {
+        const minActiveW = Math.min(...envPts.map((p) => p.x));
         const tiers: Array<[string, TierPoint]> = [
-          ['Eco', entry.recommendedTiers.eco],
-          ['Bal', entry.recommendedTiers.balanced],
-          ['Eff', entry.recommendedTiers.efficiency],
+          [labels.tierTags.eco, entry.recommendedTiers.eco],
+          [labels.tierTags.balanced, entry.recommendedTiers.balanced],
+          [labels.tierTags.efficiency, entry.recommendedTiers.efficiency],
+          [labels.tierTags.max, entry.recommendedTiers.max],
         ];
-        for (const [tag, t] of tiers) {
-          if (t.watts <= 0) continue;
-          const tx = mapX(t.watts);
-          const ty = mapY(metricMode === 'ghps' ? t.ghps : t.mhpw);
+        let prevTierX = -999;
+        let prevTierY = -999;
+        for (const [tag, tp] of tiers) {
+          if (!tp || tp.watts <= 0) continue;
+          const clampedW = tp.selectionMode === 'synthetic-eco' ? Math.max(tp.watts, minActiveW) : tp.watts;
+          const clampedMhpw = clampedW > 0 ? (tp.ghps * 1000) / clampedW : tp.mhpw;
+          const tx = mapX(clampedW);
+          const ty = mapY(metricMode === 'ghps' ? tp.ghps : clampedMhpw);
+          const isSynthetic = tp.selectionMode.startsWith('synthetic');
+
           clipped.appendChild(createSvg('rect', {
-            x: tx - 4,
-            y: ty - 4,
+            x: (tx - 4).toFixed(1),
+            y: (ty - 4).toFixed(1),
             width: 8,
             height: 8,
             rx: 2,
             fill: 'var(--pgm-bg)',
             stroke: color,
             'stroke-width': 2,
+            'stroke-dasharray': isSynthetic ? '2 1.5' : 'none',
           }));
+
+          // Offset label vertically if two tier markers are close horizontally
+          const yOffset = Math.hypot(tx - prevTierX, ty - prevTierY) < 26 ? 16 : -9;
+          prevTierX = tx;
+          prevTierY = ty;
+
           const tLbl = createSvg('text', {
-            x: tx,
-            y: ty - 8,
+            x: tx.toFixed(1),
+            y: (ty + yOffset).toFixed(1),
             'text-anchor': 'middle',
             fill: color,
-            'font-size': 9.5,
+            'font-size': isMobile ? 9 : 10,
             'font-family': 'var(--sl-font-mono)',
             'font-weight': 700,
           });
           tLbl.textContent = tag;
           clipped.appendChild(tLbl);
+
+          // Add hit target for tier tooltip (with selectionMode)
+          const nearestRaw = entry.curve.reduce((a, b) =>
+            Math.abs(b.targetPct / 100 - tp.rateFraction) < Math.abs(a.targetPct / 100 - tp.rateFraction) ? b : a
+          );
+          hitPoints.push({
+            entry,
+            pt: {
+              ...nearestRaw,
+              targetPct: Math.round(tp.rateFraction * 100),
+              actualGhps: tp.ghps,
+              powerMedianW: clampedW,
+              mhpw: clampedMhpw,
+            },
+            x: tx,
+            y: ty,
+            tierInfo: { label: tag, selectionMode: tp.selectionMode },
+          });
         }
       }
 
       g.appendChild(clipped);
-      g.addEventListener('mouseenter', () => {
-        hoveredKey = entry.bucketKey;
-        updateFocusClasses();
-      });
-      g.addEventListener('mouseleave', () => {
-        hoveredKey = null;
-        updateFocusClasses();
-      });
-      g.addEventListener('click', () => {
-        togglePin(entry.bucketKey);
-      });
-
       curvesLayer.appendChild(g);
-      const peak = coords[coords.length - 1];
-      labelSpecs.push({ entry, x: Math.min(peak.x + 8, pad.left + plotW + 8), y: peak.y, color });
+      labelSpecs.push({
+        entry,
+        x: isMobile ? Math.min(peak.x - 6, pad.left + plotW - 4) : Math.min(peak.x + 10, pad.left + plotW + 10),
+        y: isMobile ? peak.y - 10 : peak.y,
+        color,
+      });
     }
 
-    // End-of-curve vertical collision avoidance (minimum 16px separation)
+    // End-of-curve collision avoidance
     labelSpecs.sort((a, b) => a.y - b.y);
+    const minSep = isMobile ? 15 : 18;
     for (let i = 1; i < labelSpecs.length; i++) {
-      if (labelSpecs[i].y - labelSpecs[i - 1].y < 16) {
-        labelSpecs[i].y = labelSpecs[i - 1].y + 16;
+      if (labelSpecs[i].y - labelSpecs[i - 1].y < minSep) {
+        labelSpecs[i].y = labelSpecs[i - 1].y + minSep;
       }
     }
 
@@ -565,11 +819,12 @@ export function initCurveExplorer(root: HTMLElement): void {
       const g = curvesLayer.querySelector<SVGGElement>(`.pgm-curve-group[data-key="${CSS.escape(spec.entry.bucketKey)}"]`);
       if (!g) continue;
       const lbl = createSvg('text', {
-        x: spec.x,
-        y: Math.min(pad.top + plotH - 4, Math.max(pad.top + 12, spec.y + 4)),
+        x: spec.x.toFixed(1),
+        y: Math.min(pad.top + plotH - 6, Math.max(pad.top + 14, spec.y + 4)).toFixed(1),
+        'text-anchor': isMobile ? 'end' : 'start',
         fill: spec.color,
-        'font-size': 11.5,
-        'font-weight': 600,
+        'font-size': isMobile ? 10 : 11.5,
+        'font-weight': 700,
         'font-family': 'var(--sl-font-mono)',
       });
       lbl.textContent = spec.entry.displayName;
@@ -579,36 +834,36 @@ export function initCurveExplorer(root: HTMLElement): void {
     svg.appendChild(curvesLayer);
     svg.append(crossV, crossH, crossDot);
 
-    // Interactive nearest-point crosshair overlay
+    // Interactive nearest-point crosshair + curve hover highlight + click/tap pinning
     const overlay = createSvg('rect', {
       x: pad.left,
       y: pad.top,
       width: plotW,
       height: plotH,
       fill: 'transparent',
+      style: 'cursor: crosshair;',
     });
-    overlay.addEventListener('mousemove', (ev) => {
+
+    const findNearest = (clientX: number, clientY: number, respectFocus: boolean): HitPoint | null => {
       const rect = svg.getBoundingClientRect();
-      const sx = ((ev.clientX - rect.left) / rect.width) * width;
-      const sy = ((ev.clientY - rect.top) / rect.height) * height;
-      const focus = getActiveFocusKeys();
-      let best: { entry: CurveEntry; pt: CurvePoint; x: number; y: number } | null = null;
-      let bestDist = 42;
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const sx = ((clientX - rect.left) / rect.width) * width;
+      const sy = ((clientY - rect.top) / rect.height) * height;
+      const focus = respectFocus && pinnedKeys.size > 0 ? pinnedKeys : null;
+      let best: HitPoint | null = null;
+      let bestDist = isMobile ? 54 : 44;
       for (const hp of hitPoints) {
         if (focus && !focus.has(hp.entry.bucketKey)) continue;
-        const d = Math.hypot(hp.x - sx, hp.y - sy);
-        if (d < bestDist) {
-          bestDist = d;
+        const dist = Math.hypot(hp.x - sx, hp.y - sy);
+        if (dist < bestDist) {
+          bestDist = dist;
           best = hp;
         }
       }
-      if (!best) {
-        crossV.setAttribute('visibility', 'hidden');
-        crossH.setAttribute('visibility', 'hidden');
-        crossDot.setAttribute('visibility', 'hidden');
-        hideTooltip();
-        return;
-      }
+      return best;
+    };
+
+    const showCrosshairFor = (best: HitPoint, clientX: number, clientY: number): void => {
       crossV.setAttribute('x1', String(best.x));
       crossV.setAttribute('x2', String(best.x));
       crossV.setAttribute('visibility', 'visible');
@@ -621,14 +876,55 @@ export function initCurveExplorer(root: HTMLElement): void {
       crossDot.setAttribute('visibility', 'visible');
 
       const stageRect = stage.getBoundingClientRect();
-      showTooltip(best.entry, best.pt, ev.clientX - stageRect.left, ev.clientY - stageRect.top);
-    });
-    overlay.addEventListener('mouseleave', () => {
+      showTooltip(best.entry, best.pt, clientX - stageRect.left, clientY - stageRect.top, best.tierInfo);
+    };
+
+    const clearHover = (): void => {
       crossV.setAttribute('visibility', 'hidden');
       crossH.setAttribute('visibility', 'hidden');
       crossDot.setAttribute('visibility', 'hidden');
       hideTooltip();
+      if (hoveredKey !== null) {
+        hoveredKey = null;
+        updateFocusClasses();
+      }
+    };
+
+    overlay.addEventListener('pointermove', (ev) => {
+      const best = findNearest(ev.clientX, ev.clientY, false);
+      if (!best) {
+        clearHover();
+        return;
+      }
+      if (hoveredKey !== best.entry.bucketKey) {
+        hoveredKey = best.entry.bucketKey;
+        updateFocusClasses();
+      }
+      showCrosshairFor(best, ev.clientX, ev.clientY);
     });
+
+    overlay.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse') return;
+      const best = findNearest(ev.clientX, ev.clientY, false);
+      if (!best) {
+        clearHover();
+        return;
+      }
+      hoveredKey = best.entry.bucketKey;
+      updateFocusClasses();
+      showCrosshairFor(best, ev.clientX, ev.clientY);
+    });
+
+    overlay.addEventListener('click', (ev) => {
+      const best = findNearest(ev.clientX, ev.clientY, false);
+      if (!best) return;
+      togglePin(best.entry.bucketKey);
+    });
+
+    overlay.addEventListener('pointerleave', () => {
+      clearHover();
+    });
+
     svg.appendChild(overlay);
     updateFocusClasses();
   }
@@ -648,6 +944,7 @@ export function initCurveExplorer(root: HTMLElement): void {
       btn.type = 'button';
       btn.className = 'pgm-legend-pill';
       btn.dataset.key = entry.bucketKey;
+      btn.setAttribute('aria-pressed', String(pinnedKeys.has(entry.bucketKey)));
       const dot = document.createElement('span');
       dot.className = 'pgm-dot';
       dot.style.backgroundColor = colors.get(entry.bucketKey) || '#34d399';
@@ -689,9 +986,7 @@ export function initCurveExplorer(root: HTMLElement): void {
         if (isNum) td.className = 'num';
         if (idx === 0) {
           const wrap = document.createElement('span');
-          wrap.style.display = 'inline-flex';
-          wrap.style.alignItems = 'center';
-          wrap.style.gap = '8px';
+          wrap.className = 'pgm-table-gpu';
           const dot = document.createElement('span');
           dot.className = 'pgm-dot';
           dot.style.backgroundColor = colors.get(entry.bucketKey) || '#34d399';
@@ -720,7 +1015,7 @@ export function initCurveExplorer(root: HTMLElement): void {
     for (const e of dataset.entries) {
       const hay = `${e.displayName} ${e.gpu.model} ${e.gpu.backend} ${e.gpu.powerCapBucket} ${e.environment.osFamily}`.toLowerCase();
       if (q && !hay.includes(q)) continue;
-      const groupKey = e.gpu.count > 1 ? 'Multi-GPU' : e.gpu.vendor;
+      const groupKey = e.gpu.count > 1 ? labels.multiGpuGroup : e.gpu.vendor;
       if (!byVendor.has(groupKey)) byVendor.set(groupKey, []);
       byVendor.get(groupKey)!.push(e);
     }
@@ -756,9 +1051,7 @@ export function initCurveExplorer(root: HTMLElement): void {
         lbl.append(cb, dot, name);
 
         const meta = document.createElement('span');
-        meta.style.fontFamily = 'var(--sl-font-mono)';
-        meta.style.fontSize = '0.75rem';
-        meta.style.color = 'var(--pgm-text-dim)';
+        meta.className = 'pgm-filter-meta';
         meta.textContent = `${e.peakGhps.toFixed(1)} GH/s`;
 
         row.append(lbl, meta);
@@ -769,9 +1062,51 @@ export function initCurveExplorer(root: HTMLElement): void {
   }
 
   function renderAll(): void {
+    if (!dataset) return;
+    colors = assignColors(dataset.entries);
     renderChart();
     renderLegend();
     renderTable();
+  }
+
+  // Accessible modal/drawer open & close with focus trap and focus restore
+  function closeDrawer(): void {
+    if (!drawerBackdrop.classList.contains('is-open')) return;
+    drawerBackdrop.classList.remove('is-open');
+    lastTriggerEl?.focus();
+    lastTriggerEl = null;
+  }
+
+  function closeGuide(): void {
+    if (!modalBackdrop.classList.contains('is-open')) return;
+    modalBackdrop.classList.remove('is-open');
+    lastTriggerEl?.focus();
+    lastTriggerEl = null;
+  }
+
+  function setFullscreen(active: boolean): void {
+    root.classList.toggle('is-fullscreen', active);
+    document.body.classList.toggle('pgm-fs-lock', active);
+    if (fsBtn) {
+      fsBtn.textContent = active ? labels.exitFullscreenBtn : labels.fullscreenBtn;
+      fsBtn.setAttribute('aria-pressed', String(active));
+    }
+    requestAnimationFrame(() => renderChart());
+  }
+
+  function trapFocus(ev: KeyboardEvent, dialog: HTMLElement): void {
+    if (ev.key !== 'Tab') return;
+    const focusables = getFocusableElements(dialog);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (ev.shiftKey && document.activeElement === first) {
+      ev.preventDefault();
+      last.focus();
+    } else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      first.focus();
+    }
   }
 
   // Wire toolbar controls
@@ -806,6 +1141,9 @@ export function initCurveExplorer(root: HTMLElement): void {
   zoomBtn?.addEventListener('click', () => {
     const open = zoomBar.classList.toggle('is-open');
     zoomBtn.setAttribute('aria-pressed', String(open));
+    if (root.classList.contains('is-fullscreen')) {
+      requestAnimationFrame(() => renderChart());
+    }
   });
 
   zoomXInput.addEventListener('input', () => {
@@ -824,24 +1162,22 @@ export function initCurveExplorer(root: HTMLElement): void {
     renderChart();
   });
 
-  const fsBtn = root.querySelector<HTMLButtonElement>('[data-toggle-fullscreen]');
   fsBtn?.addEventListener('click', () => {
-    const active = root.classList.toggle('is-fullscreen');
-    fsBtn.textContent = active ? labels.exitFullscreenBtn : labels.fullscreenBtn;
-    if (active) zoomBar.classList.add('is-open');
-    renderChart();
+    const next = !root.classList.contains('is-fullscreen');
+    setFullscreen(next);
   });
 
-  root.querySelector<HTMLButtonElement>('[data-open-drawer]')?.addEventListener('click', () => {
+  openDrawerBtn?.addEventListener('click', () => {
+    lastTriggerEl = openDrawerBtn;
     renderDrawer(drawerSearch.value);
     drawerBackdrop.classList.add('is-open');
+    drawerSearch.focus();
   });
-  root.querySelector<HTMLButtonElement>('[data-close-drawer]')?.addEventListener('click', () => {
-    drawerBackdrop.classList.remove('is-open');
-  });
+  root.querySelector<HTMLButtonElement>('[data-close-drawer]')?.addEventListener('click', closeDrawer);
   drawerBackdrop.addEventListener('click', (e) => {
-    if (e.target === drawerBackdrop) drawerBackdrop.classList.remove('is-open');
+    if (e.target === drawerBackdrop) closeDrawer();
   });
+  drawerDialog.addEventListener('keydown', (ev) => trapFocus(ev, drawerDialog));
   drawerSearch.addEventListener('input', () => renderDrawer(drawerSearch.value));
 
   root.querySelector<HTMLButtonElement>('[data-show-all]')?.addEventListener('click', () => {
@@ -857,17 +1193,61 @@ export function initCurveExplorer(root: HTMLElement): void {
     renderAll();
   });
 
-  root.querySelector<HTMLButtonElement>('[data-open-guide]')?.addEventListener('click', () => {
+  openGuideBtn?.addEventListener('click', () => {
+    lastTriggerEl = openGuideBtn;
     modalBackdrop.classList.add('is-open');
+    (closeGuideBtn ?? modalDialog).focus();
   });
-  root.querySelector<HTMLButtonElement>('[data-close-guide]')?.addEventListener('click', () => {
-    modalBackdrop.classList.remove('is-open');
-  });
+  closeGuideBtn?.addEventListener('click', closeGuide);
   modalBackdrop.addEventListener('click', (e) => {
-    if (e.target === modalBackdrop) modalBackdrop.classList.remove('is-open');
+    if (e.target === modalBackdrop) closeGuide();
+  });
+  modalDialog.addEventListener('keydown', (ev) => trapFocus(ev, modalDialog));
+
+  // Global Escape handler for dialogs and fullscreen
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (modalBackdrop.classList.contains('is-open')) {
+      ev.preventDefault();
+      closeGuide();
+    } else if (drawerBackdrop.classList.contains('is-open')) {
+      ev.preventDefault();
+      closeDrawer();
+    } else if (root.classList.contains('is-fullscreen')) {
+      ev.preventDefault();
+      setFullscreen(false);
+      fsBtn?.focus();
+    }
   });
 
-  // Load static same-origin /data/curves.json (zero GitHub API 429 risk!)
+  // React to Dark/Light theme switches immediately with accessible palette repaint
+  const onThemeChange = () => {
+    if (dataset) {
+      renderAll();
+      if (drawerBackdrop.classList.contains('is-open')) renderDrawer(drawerSearch.value);
+    }
+  };
+  window.addEventListener('pgm-theme-change', onThemeChange);
+  const themeObserver = new MutationObserver(onThemeChange);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // Re-render responsively when crossing desktop/mobile or resizing fullscreen viewport
+  let lastStageW = stage.clientWidth;
+  let lastStageH = stage.clientHeight;
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      if (Math.abs(w - lastStageW) > 12 || (root.classList.contains('is-fullscreen') && Math.abs(h - lastStageH) > 12)) {
+        lastStageW = w;
+        lastStageH = h;
+        renderChart();
+      }
+    });
+    ro.observe(stage);
+  }
+
+  // Load static same-origin /data/curves.json (zero runtime GitHub API calls)
   fetch(dataUrl)
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -875,19 +1255,21 @@ export function initCurveExplorer(root: HTMLElement): void {
     })
     .then((data) => {
       dataset = data;
-      colors = assignColors(data.entries);
-      for (const e of data.entries) visibleKeys.add(e.bucketKey);
-      if (metaEl) {
-        metaEl.textContent = `${data.uniqueGpuBuckets} GPUs · ${data.totalSubmissions} verified runs · SHA-256 ${data.datasetSha256.slice(0, 16)}... · ${data.generatedAtUtc.slice(0, 10)}`;
-      }
+      const featured = data.entries.filter((e) => e.featured !== false);
+      const initial = featured.length > 0 ? featured : data.entries;
+      for (const e of initial) visibleKeys.add(e.bucketKey);
       renderAll();
     })
     .catch((err) => {
       svg.textContent = '';
       const msg = createSvg('text', {
-        x: 490, y: 220, 'text-anchor': 'middle', fill: 'var(--pgm-text-secondary)', 'font-size': 14,
+        x: 490,
+        y: 220,
+        'text-anchor': 'middle',
+        fill: 'var(--pgm-text-secondary)',
+        'font-size': 14,
       });
-      msg.textContent = `Failed to load curves dataset: ${err.message}`;
+      msg.textContent = (labels.loadError || 'Failed to load curve dataset: {0}').replace('{0}', String(err.message || err));
       svg.appendChild(msg);
     });
 }

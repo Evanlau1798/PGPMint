@@ -15,4 +15,4 @@ description: 標準化 21 點功耗曲線、60 秒滿載穩定度、GPU 占用�
 
 ## 分桶去重與代表曲線挑選
 
-所有投稿會獨立提交至 `benchmark-data` 分支的 `submissions/<gpu-slug>/<file>.json`。合併後由 CI 按「顯卡型號 + 張數 + 後端 + 功耗牆區間（如原廠 vs 限流 450W）」分桶，優先取最新主版本、零干擾、無溫控降頻的樣本，並以穩定度 (`CV%`) 與滿載算力／能效綜合評分選出每桶 1 條代表曲線彙整成單檔 `aggregated/curves.json`，避免官網讀取過多檔案觸發 GitHub 429 限流。
+所有投稿會獨立提交至 `benchmark-data` 分支的 `submissions/<gpu-slug>/<file>.json`。合併後由 CI 按「顯卡型號 + 張數 + 後端 + 功耗牆區間（如原廠 vs 功耗上限 450W）」分桶，優先取最新主版本、零干擾、無溫控降頻的樣本，並以穩定度 (`CV%`) 與滿載算力／能效綜合評分選出每桶 1 條代表曲線彙整成單檔 `aggregated/curves.json`，建置網站時直接靜態內嵌提供極速讀取。

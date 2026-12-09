@@ -19,19 +19,16 @@ export default defineConfig({
       },
       head: [
         {
-          tag: 'link',
-          attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+          tag: 'meta',
+          attrs: { property: 'og:image', content: 'https://pgpmint.evanlau1798.com/og-image.png' },
         },
         {
-          tag: 'link',
-          attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+          tag: 'meta',
+          attrs: { name: 'twitter:card', content: 'summary_large_image' },
         },
         {
-          tag: 'link',
-          attrs: {
-            rel: 'stylesheet',
-            href: 'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..700&family=Geist:wght@400..800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap',
-          },
+          tag: 'meta',
+          attrs: { name: 'twitter:image', content: 'https://pgpmint.evanlau1798.com/og-image.png' },
         },
       ],
       defaultLocale: 'root',
@@ -49,7 +46,11 @@ export default defineConfig({
         { icon: 'github', label: 'GitHub', href: 'https://github.com/Evanlau1798/PGPMint' },
         { icon: 'x.com', label: 'X', href: 'https://x.com/EvanLau1798' },
       ],
-      customCss: ['./src/styles/custom.css'],
+      customCss: [
+        '@fontsource-variable/geist',
+        '@fontsource-variable/geist-mono',
+        './src/styles/custom.css',
+      ],
       sidebar: [
         {
           label: 'Start Here',

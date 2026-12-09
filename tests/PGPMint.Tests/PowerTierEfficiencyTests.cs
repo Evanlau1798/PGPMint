@@ -291,6 +291,7 @@ public sealed partial class PowerTierEfficiencyTests
         Assert.True(profile.HasPowerSensor);
         Assert.True(profile.Eco.RateFraction < profile.Balanced.RateFraction);
         Assert.True(profile.Balanced.RateFraction < profile.Efficiency.RateFraction);
+        Assert.True(profile.Eco.EstimatedWatts >= 45.0, "Synthetic Eco wattage must never drop below measured minimum board power.");
     }
 
     [Fact]

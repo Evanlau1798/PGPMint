@@ -1,7 +1,7 @@
 ---
 import SiteChrome from '../components/SiteChrome.astro';
 import EfficiencyCurveExplorer from '../components/EfficiencyCurveExplorer.astro';
-import { COPY } from '../data/site-copy';
+import { COPY, withBase } from '../data/site-copy';
 
 const c = COPY.en;
 ---
@@ -9,20 +9,16 @@ const c = COPY.en;
 <SiteChrome
   locale="en"
   page="benchmarks"
-  title="GPU Efficiency Curves - PGPMint"
-  description={c.curveSection.sub}
+  title={c.benchmarksTitle}
+  description={c.benchmarksDescription}
 >
   <section class="pgm-section">
     <div class="pgm-container">
       <div class="pgm-section-head">
-        <div>
-          <h1 style="margin:0;font-size:2rem;letter-spacing:-0.03em;">{c.curveSection.heading}</h1>
-          <p>{c.curveSection.sub}</p>
-        </div>
-        <a class="pgm-btn" href="/docs/benchmarks-guide/">Measurement Protocol</a>
+        <h1 class="pgm-page-title">{c.curveSection.heading}</h1>
+        <a class="pgm-btn" href={withBase('/docs/benchmarks-guide/')}>{c.curveSection.protocolLabel}</a>
       </div>
       <EfficiencyCurveExplorer locale="en" showTable={true} />
-      <p style="margin-top:14px;font-size:0.88rem;color:var(--pgm-text-secondary);">{c.curveSection.contributeHint}</p>
     </div>
   </section>
 </SiteChrome>
