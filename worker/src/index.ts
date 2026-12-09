@@ -24,7 +24,8 @@ interface CurveDataPoint {
   grClockMhz: number | null;
   memClockMhz: number | null;
   tempC: number | null;
-  pstate: string | null;
+  pState?: string | null;
+  pstate?: string | null;
   throttleFlags: string | null;
 }
 
@@ -125,7 +126,7 @@ async function computeCanonicalSha256(doc: CurveSubmission): Promise<string> {
       `${pt.targetPct}|${Number(pt.actualGhps).toFixed(3)}|${Number(pt.powerMedianW).toFixed(2)}|` +
       `${Number(pt.mhpw).toFixed(2)}|${Number(pt.gpuUtilPct).toFixed(1)}|` +
       `${pt.grClockMhz ?? '-'}|${pt.memClockMhz ?? '-'}|` +
-      `${pt.tempC ?? '-'}|${pt.pstate ?? '-'}`
+      `${pt.tempC ?? '-'}|${pt.pState ?? pt.pstate ?? '-'}`
     );
   }
   const st = doc.stability60s;

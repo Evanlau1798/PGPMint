@@ -48,7 +48,7 @@ export function buildCanonicalDigestPayload(doc) {
       `${pt.targetPct}|${fmtFixed(pt.actualGhps, 3)}|${fmtFixed(pt.powerMedianW, 2)}|` +
       `${fmtFixed(pt.mhpw, 2)}|${fmtFixed(pt.gpuUtilPct, 1)}|` +
       `${pt.grClockMhz ?? '-'}|${pt.memClockMhz ?? '-'}|` +
-      `${pt.tempC ?? '-'}|${pt.pstate ?? '-'}`
+      `${pt.tempC ?? '-'}|${pt.pState ?? pt.pstate ?? '-'}`
     );
   }
 

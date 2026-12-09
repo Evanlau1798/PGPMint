@@ -9,7 +9,8 @@ interface CurvePoint {
   grClockMhz: number | null;
   memClockMhz: number | null;
   tempC: number | null;
-  pstate: string | null;
+  pState?: string | null;
+  pstate?: string | null;
   throttleFlags: string | null;
 }
 
@@ -402,7 +403,7 @@ export function initCurveExplorer(root: HTMLElement): void {
       [t.load, `${pt.targetPct}%`],
       [t.clock, pt.grClockMhz ? `${pt.grClockMhz} MHz` : '-'],
       [t.temp, pt.tempC !== null ? `${pt.tempC} C` : '-'],
-      [t.pstate, pt.pstate || '-'],
+      [t.pstate, pt.pState || pt.pstate || '-'],
       [t.steady, `${entry.stability60s.meanGhps.toFixed(2)} GH/s (${entry.stability60s.cvPercent.toFixed(2)}%)`],
     ];
     if (tierInfo) {
