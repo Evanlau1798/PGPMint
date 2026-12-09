@@ -20,7 +20,7 @@ English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [�
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="assets/screenshot-dashboard.png" alt="PGPMint on Windows 11 running at 23.61 GH/s" width="360" /><br />
+      <img src="assets/screenshot-dashboard.png" alt="PGPMint on Windows 11 running at 22.98 GH/s" width="360" /><br />
       <sub><strong>Windows 11 (WinUI 3 + Mica)</strong></sub>
     </td>
     <td align="center" width="33%">
@@ -28,7 +28,7 @@ English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [�
       <sub><strong>macOS (Native SwiftUI / AppKit)</strong></sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/screenshot-linux-dashboard.png" alt="PGPMint redesigned Avalonia app on Linux running on Intel UHD Vulkan" width="360" /><br />
+      <img src="assets/screenshot-linux-dashboard.png" alt="PGPMint Avalonia app on Linux running at 22.41 GH/s" width="360" /><br />
       <sub><strong>Linux (Avalonia 12.2.0 / X11)</strong></sub>
     </td>
   </tr>

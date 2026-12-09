@@ -5,11 +5,11 @@ description: Download PGPMint for Windows, macOS, or Linux and generate your fir
 
 ## Download
 
-Grab the latest native package from [GitHub Releases](https://github.com/Evanlau1798/PGPMint/releases/latest):
+Grab the latest native package from the [Download section](/#download) or [GitHub Releases](https://github.com/Evanlau1798/PGPMint/releases/latest):
 
-- **Windows 10/11 (x64 / ARM64)**: Standalone WinUI 3 app + `pgpmint.exe` CLI (DPAPI vault encryption).
-- **macOS (Apple Silicon `arm64`)**: Signed `.dmg` / `.app` bundle with native Metal backend and Login Keychain vault unlock.
-- **Linux (x64)**: Self-contained Avalonia desktop app + `pgpmint` CLI (Vulkan / OpenCL + Argon2id vault).
+- **Windows 10/11 (x64 / ARM64)**: Single-file WinUI 3 desktop app (DPAPI vault encryption) plus standalone CLI binaries (`PGPMint-cli-win-*.exe`).
+- **macOS (Apple Silicon `arm64` / Intel `x64`)**: Native `PGPMint.app` bundle with Metal compute, Login Keychain unlock, and bundled `pgpmint` CLI.
+- **Linux (x64 / ARM64)**: Self-contained Avalonia desktop app with Vulkan / OpenCL, Argon2id vault, and bundled `pgpmint` CLI.
 
 ## Quick CLI Commands
 

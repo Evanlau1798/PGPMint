@@ -13,14 +13,14 @@
 [![.NET 10](https://img.shields.io/badge/.NET%2010%20%2B%20SwiftUI%20%2B%20Avalonia-512BD4.svg)](#システム要件とビルド)
 [![X](https://img.shields.io/badge/X-@EvanLau1798-000000?logo=x&logoColor=white)](https://x.com/EvanLau1798)
 
-[ダウンロード](#ダウンロード) · [主な機能](#主な機能) · [ベンチマーク](#ベンチマーク) · [クイックスタート](#クイックスタート) · [Git 署名](#git-署名での利用) · [対応プラットフォームと CLI](#対応プラットフォームと-cli) · [システム要件とビルド](#システム要件とビルド)
+[公式サイト](https://pgpmint.evanlau1798.com/ja/) · [ダウンロード](#ダウンロード) · [主な機能](#主な機能) · [ベンチマーク](#ベンチマーク) · [クイックスタート](#クイックスタート) · [Git 署名](#git-署名での利用) · [対応プラットフォームと CLI](#対応プラットフォームと-cli) · [システム要件とビルド](#システム要件とビルド)
 
 <br />
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="assets/screenshot-dashboard.png" alt="Windows 11 で 23.61 GH/s で動作中の PGPMint" width="360" /><br />
+      <img src="assets/screenshot-dashboard.png" alt="Windows 11 で 22.98 GH/s で動作中の PGPMint" width="360" /><br />
       <sub><strong>Windows 11 (WinUI 3 + Mica)</strong></sub>
     </td>
     <td align="center" width="33%">
@@ -28,7 +28,7 @@
       <sub><strong>macOS (ネイティブ SwiftUI / AppKit)</strong></sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/screenshot-linux-dashboard.png" alt="Linux Avalonia 12.2.0 が Intel UHD Vulkan 上で動作中の PGPMint" width="360" /><br />
+      <img src="assets/screenshot-linux-dashboard.png" alt="Linux Avalonia 12.2.0 で 22.41 GH/s で動作中の PGPMint" width="360" /><br />
       <sub><strong>Linux (Avalonia 12.2.0 / X11)</strong></sub>
     </td>
   </tr>

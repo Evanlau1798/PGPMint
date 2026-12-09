@@ -5,11 +5,11 @@ description: 下載 Windows、macOS 或 Linux 版本 PGPMint 並產生你的第�
 
 ## 下載安裝
 
-前往 [GitHub Releases](https://github.com/Evanlau1798/PGPMint/releases/latest) 下載對應平台的原生套件：
+前往 [下載區塊](/zh-tw/#download) 或 [GitHub Releases](https://github.com/Evanlau1798/PGPMint/releases/latest) 下載對應平台的原生套件：
 
-- **Windows 10/11 (x64 / ARM64)**：獨立 WinUI 3 桌面應用與 `pgpmint.exe` CLI（使用 DPAPI 金鑰庫加密）。
-- **macOS (Apple Silicon `arm64`)**：原生 SwiftUI / Metal `.app` 套件，透過系統登入鑰匙圈自動解鎖金鑰庫。
-- **Linux (x64)**：自包含 Avalonia 桌面應用與 `pgpmint` CLI（支援 Vulkan / OpenCL 與 Argon2id 金鑰庫）。
+- **Windows 10/11 (x64 / ARM64)**：單一執行檔 WinUI 3 桌面應用（DPAPI 金鑰庫加密）與獨立 CLI 執行檔（`PGPMint-cli-win-*.exe`）。
+- **macOS (Apple Silicon `arm64` / Intel `x64`)**：原生 SwiftUI / Metal `PGPMint.app` 套件（登入鑰匙圈自動解鎖）與內建 `pgpmint` CLI。
+- **Linux (x64 / ARM64)**：自包含 Avalonia 桌面應用（Vulkan / OpenCL 與 Argon2id 金鑰庫）與內建 `pgpmint` CLI。
 
 ## 常用 CLI 指令
 

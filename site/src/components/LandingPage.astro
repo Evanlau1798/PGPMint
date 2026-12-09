@@ -1,7 +1,8 @@
 ---
 import SiteChrome from './SiteChrome.astro';
+import DownloadSection from './DownloadSection.astro';
 import EfficiencyCurveExplorer from './EfficiencyCurveExplorer.astro';
-import { COPY, ECOSYSTEM, withBase, type SiteLocale } from '../data/site-copy';
+import { COPY, localePath, withBase, type SiteLocale } from '../data/site-copy';
 
 interface Props {
   locale: SiteLocale;
@@ -9,8 +10,8 @@ interface Props {
 
 const { locale } = Astro.props;
 const c = COPY[locale];
-const benchHref = withBase(locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/');
-const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
+const benchHref = withBase(localePath(locale, '/benchmarks/'));
+const docsHref = withBase(localePath(locale, '/docs/'));
 ---
 
 <SiteChrome locale={locale} page="home">
@@ -19,23 +20,11 @@ const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
       <h1>{c.hero.headline}</h1>
       <p class="pgm-hero-lead">{c.hero.lead}</p>
       <div class="pgm-cta-row">
-        <a class="pgm-btn pgm-btn-primary" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener noreferrer">
+        <a class="pgm-btn pgm-btn-primary" href="#download">
           {c.hero.ctaDownload}
         </a>
         <a class="pgm-btn" href={benchHref}>{c.hero.ctaCurves}</a>
         <a class="pgm-btn" href={docsHref}>{c.hero.ctaDocs}</a>
-      </div>
-      <div class="pgm-cli-strip">
-        <code>pgpmint curve</code>
-        <button
-          type="button"
-          class="pgm-icon-btn"
-          data-copy-cmd="pgpmint curve"
-          data-copied={c.hero.copiedLabel}
-          data-failed={c.hero.copyFailedLabel}
-        >
-          {c.hero.copyLabel}
-        </button>
       </div>
     </div>
   </section>
@@ -58,6 +47,8 @@ const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
       </div>
     </div>
   </section>
+
+  <DownloadSection locale={locale} />
 
   <section class="pgm-section" id="benchmarks">
     <div class="pgm-container">
@@ -84,31 +75,4 @@ const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
       </div>
     </div>
   </section>
-
-  <script is:inline>
-    document.querySelectorAll('[data-copy-cmd]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const cmd = btn.getAttribute('data-copy-cmd') || '';
-        const orig = btn.textContent;
-        const copied = btn.getAttribute('data-copied') || 'Copied';
-        const failed = btn.getAttribute('data-failed') || 'Copy failed';
-        try {
-          if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-          await navigator.clipboard.writeText(cmd);
-          btn.textContent = copied;
-        } catch {
-          const codeEl = btn.parentElement?.querySelector('code');
-          if (codeEl && window.getSelection) {
-            const range = document.createRange();
-            range.selectNodeContents(codeEl);
-            const sel = window.getSelection();
-            sel?.removeAllRanges();
-            sel?.addRange(range);
-          }
-          btn.textContent = failed;
-        }
-        setTimeout(() => { btn.textContent = orig; }, 1600);
-      });
-    });
-  </script>
 </SiteChrome>

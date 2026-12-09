@@ -1,4 +1,21 @@
-export type SiteLocale = 'en' | 'zh-TW';
+export type SiteLocale = 'en' | 'zh-TW' | 'ja';
+
+export const LOCALE_PREFIX: Record<SiteLocale, string> = {
+  en: '',
+  'zh-TW': '/zh-tw',
+  ja: '/ja',
+};
+
+export const LOCALE_META: ReadonlyArray<{
+  locale: SiteLocale;
+  label: string;
+  hreflang: string;
+  ogLocale: string;
+}> = [
+  { locale: 'en', label: 'English', hreflang: 'en', ogLocale: 'en_US' },
+  { locale: 'zh-TW', label: '繁體中文', hreflang: 'zh-TW', ogLocale: 'zh_TW' },
+  { locale: 'ja', label: '日本語', hreflang: 'ja', ogLocale: 'ja_JP' },
+];
 
 export const ECOSYSTEM = {
   siteOrigin: 'https://pgpmint.evanlau1798.com',
@@ -7,6 +24,8 @@ export const ECOSYSTEM = {
   wpfMcpUrl: 'https://wpf-mcptools.evanlau1798.com/',
   repoUrl: 'https://github.com/Evanlau1798/PGPMint',
   releasesUrl: 'https://github.com/Evanlau1798/PGPMint/releases/latest',
+  latestDownloadBase: 'https://github.com/Evanlau1798/PGPMint/releases/latest/download',
+  latestReleaseApi: 'https://api.github.com/repos/Evanlau1798/PGPMint/releases/latest',
   xUrl: 'https://x.com/EvanLau1798',
   benchmarkBranchUrl: 'https://github.com/Evanlau1798/PGPMint/tree/benchmark-data',
 } as const;
@@ -17,35 +36,75 @@ export function withBase(path: string): string {
   return `${base}${clean}` || '/';
 }
 
+export function localePath(
+  locale: SiteLocale,
+  subPath: '/' | '/benchmarks/' | '/docs/' | '/docs/benchmarks-guide/' | '/#download'
+): string {
+  const prefix = LOCALE_PREFIX[locale];
+  if (subPath === '/#download') {
+    return prefix ? `${prefix}/#download` : '/#download';
+  }
+  return prefix ? `${prefix}${subPath}` : subPath;
+}
+
+export function releaseAssetUrl(filename: string): string {
+  return `${ECOSYSTEM.latestDownloadBase}/${filename}`;
+}
+
+export interface PlatformDownloadSpec {
+  id: 'windows' | 'macos' | 'linux';
+  primaryFile: string;
+  secondaryFile: string;
+}
+
+export const DOWNLOAD_SPECS: ReadonlyArray<PlatformDownloadSpec> = [
+  {
+    id: 'windows',
+    primaryFile: 'PGPMint-win-x64.exe',
+    secondaryFile: 'PGPMint-win-arm64.exe',
+  },
+  {
+    id: 'macos',
+    primaryFile: 'PGPMint-macos-arm64.tar.gz',
+    secondaryFile: 'PGPMint-macos-x64.tar.gz',
+  },
+  {
+    id: 'linux',
+    primaryFile: 'PGPMint-linux-x64.tar.gz',
+    secondaryFile: 'PGPMint-linux-arm64.tar.gz',
+  },
+];
+
+export const CLI_FILES = {
+  winX64: 'PGPMint-cli-win-x64.exe',
+  winArm64: 'PGPMint-cli-win-arm64.exe',
+  checksums: 'SHA256SUMS.txt',
+} as const;
+
 export const COPY = {
   en: {
     title: 'PGPMint - Hardware GPU OpenPGP Vanity Key ID Generator',
-    description: 'Native Windows, macOS, and Linux GPU generator for OpenPGP v4 (Ed25519) vanity Key IDs with adaptive 4-tier power pacing and real hardware efficiency curves.',
+    description: 'Native Windows, macOS, and Linux GPU desktop apps and CLI for OpenPGP v4 (Ed25519) vanity Key IDs with adaptive 4-tier power pacing and hardware efficiency curves.',
     benchmarksTitle: 'GPU Efficiency Curves - PGPMint',
     benchmarksDescription: 'Interactive 21-point GPU power-efficiency curves (GH/s and MH/W) and 60-second stability metrics measured on real hardware.',
     nav: {
       primaryAria: 'Primary navigation',
       menuAria: 'Toggle navigation menu',
+      download: 'Download',
       benchmarks: 'Efficiency Curves',
       docs: 'Docs',
-      releases: 'Releases',
       github: 'GitHub',
-      langLabel: '繁中',
-      langHref: '/zh-tw/',
-      benchLangHref: '/zh-tw/benchmarks/',
-      themeToLight: 'Light',
-      themeToDark: 'Dark',
+      langAria: 'Select language',
+      themeToLight: 'Switch to light mode',
+      themeToDark: 'Switch to dark mode',
       themeAria: 'Switch color theme',
     },
     hero: {
       headline: 'Mint custom OpenPGP Key IDs at tens of billions of hashes per second.',
-      lead: 'Zero Python or CUDA setup. Native Windows, macOS, and Linux apps plus a cross-platform CLI with encrypted vaults and 4-tier GPU power control.',
-      ctaDownload: 'Download',
+      lead: 'Zero Python or CUDA setup. Native Windows, macOS, and Linux desktop applications with encrypted vaults, 4-tier GPU power control, and a full cross-platform CLI.',
+      ctaDownload: 'Download PGPMint',
       ctaCurves: 'Efficiency Curves',
       ctaDocs: 'Docs',
-      copyLabel: 'Copy',
-      copiedLabel: 'Copied',
-      copyFailedLabel: 'Copy failed',
     },
     platforms: {
       heading: 'Native across Windows, macOS, and Linux',
@@ -67,6 +126,42 @@ export const COPY = {
         },
       ],
     },
+    download: {
+      heading: 'Download',
+      latestLabel: 'Latest Release',
+      detectedBadge: 'Your OS',
+      platforms: {
+        windows: {
+          title: 'Windows',
+          subtitle: 'WinUI 3 · Vulkan / OpenCL / DirectCompute',
+          primaryLabel: 'Download for Windows (x64)',
+          secondaryLabel: 'ARM64 (.exe)',
+          note: 'Single-file desktop app. No installer or CUDA runtime required.',
+        },
+        macos: {
+          title: 'macOS',
+          subtitle: 'SwiftUI + AppKit · Metal Compute',
+          primaryLabel: 'Download for Apple Silicon',
+          secondaryLabel: 'Intel x64 (.tar.gz)',
+          note: 'Includes native PGPMint.app and the pgpmint CLI binary.',
+        },
+        linux: {
+          title: 'Linux',
+          subtitle: 'Avalonia Desktop · Vulkan / OpenCL',
+          primaryLabel: 'Download for Linux (x64)',
+          secondaryLabel: 'ARM64 (.tar.gz)',
+          note: 'Includes Avalonia desktop app and the pgpmint CLI binary.',
+        },
+      },
+      cli: {
+        title: 'Standalone CLI & Verification',
+        desc: 'macOS and Linux archives already include the pgpmint CLI. On Windows, download the standalone CLI binary directly or verify checksums.',
+        winX64Label: 'Windows CLI (x64)',
+        winArm64Label: 'Windows CLI (ARM64)',
+        checksumsLabel: 'SHA256SUMS.txt',
+        releasesLabel: 'Release Notes',
+      },
+    },
     curveSection: {
       heading: 'GPU Efficiency Curves',
       openFull: 'Full Explorer',
@@ -76,7 +171,7 @@ export const COPY = {
       heading: 'Built for Speed and Efficiency',
       items: [
         {
-          title: '78+ GH/s on Consumer GPUs',
+          title: '75+ GH/s on Consumer GPUs',
           desc: 'Zero-spill 4-key SHA-1 compute kernels with Ampere IMAD offload, multi-GPU scaling, and mandatory CPU SHA-1 verification.',
         },
         {
@@ -88,8 +183,8 @@ export const COPY = {
           desc: 'Private seeds stay encrypted via DPAPI, macOS Keychain, or Argon2id+AES-256-GCM. Export standard .asc keypairs with Cv25519 subkeys.',
         },
         {
-          title: 'Standardized Hardware Benchmarks',
-          desc: 'One-command 21-point power sweep plus 60-second stability test with automatic 3D-contention guard and community curve comparison.',
+          title: 'Built-In Hardware Curve Profiling',
+          desc: 'Run standardized 21-point power sweeps and 60-second stability tests directly from desktop Settings or CLI with automatic 3D-contention guards.',
         },
       ],
     },
@@ -170,26 +265,21 @@ export const COPY = {
     nav: {
       primaryAria: '主導覽列',
       menuAria: '切換導覽選單',
+      download: '下載',
       benchmarks: '能效曲線',
       docs: '文件',
-      releases: '下載',
       github: 'GitHub',
-      langLabel: 'EN',
-      langHref: '/',
-      benchLangHref: '/benchmarks/',
-      themeToLight: '淺色',
-      themeToDark: '深色',
+      langAria: '選擇顯示語言',
+      themeToLight: '切換為淺色模式',
+      themeToDark: '切換為深色模式',
       themeAria: '切換深淺色主題',
     },
     hero: {
       headline: '以每秒數百億次算力，打造專屬 OpenPGP Key ID。',
-      lead: '免裝 Python 與 CUDA Toolkit。原生 Windows、macOS 與 Linux 桌面介面搭配跨平台 CLI，內建加密金鑰庫與四檔 GPU 智慧能效控制。',
-      ctaDownload: '下載最新版本',
+      lead: '免裝 Python 與 CUDA Toolkit。原生 Windows、macOS 與 Linux 桌面應用程式，內建加密金鑰庫、四檔 GPU 智慧能效控制與完整跨平台 CLI。',
+      ctaDownload: '下載 PGPMint',
       ctaCurves: '能效曲線',
       ctaDocs: '技術文件',
-      copyLabel: '複製',
-      copiedLabel: '已複製',
-      copyFailedLabel: '複製失敗',
     },
     platforms: {
       heading: 'Windows、macOS 與 Linux 原生體驗',
@@ -211,6 +301,42 @@ export const COPY = {
         },
       ],
     },
+    download: {
+      heading: '下載',
+      latestLabel: '最新版本',
+      detectedBadge: '目前系統',
+      platforms: {
+        windows: {
+          title: 'Windows',
+          subtitle: 'WinUI 3 · Vulkan / OpenCL / DirectCompute',
+          primaryLabel: '下載 Windows 版 (x64)',
+          secondaryLabel: 'ARM64 (.exe)',
+          note: '單一可執行檔桌面程式，免安裝與免 CUDA 環境。',
+        },
+        macos: {
+          title: 'macOS',
+          subtitle: 'SwiftUI + AppKit · Metal 原生運算',
+          primaryLabel: '下載 Apple Silicon 版',
+          secondaryLabel: 'Intel x64 (.tar.gz)',
+          note: '內含原生 PGPMint.app 與 pgpmint CLI 執行檔。',
+        },
+        linux: {
+          title: 'Linux',
+          subtitle: 'Avalonia 桌面版 · Vulkan / OpenCL',
+          primaryLabel: '下載 Linux 版 (x64)',
+          secondaryLabel: 'ARM64 (.tar.gz)',
+          note: '內含 Avalonia 桌面程式與 pgpmint CLI 執行檔。',
+        },
+      },
+      cli: {
+        title: '獨立命令列工具（CLI）與校驗檔',
+        desc: 'macOS 與 Linux 壓縮檔已內建 pgpmint CLI；Windows 使用者可直接下載獨立 CLI 執行檔或核對 SHA-256 校驗碼。',
+        winX64Label: 'Windows CLI (x64)',
+        winArm64Label: 'Windows CLI (ARM64)',
+        checksumsLabel: 'SHA256SUMS.txt',
+        releasesLabel: '版本更新紀錄',
+      },
+    },
     curveSection: {
       heading: '顯卡能效曲線',
       openFull: '完整檢視',
@@ -220,7 +346,7 @@ export const COPY = {
       heading: '兼顧極致算力與真實能效',
       items: [
         {
-          title: '消費級顯卡突破 78+ GH/s',
+          title: '消費級顯卡突破 75+ GH/s',
           desc: '零溢位 4-Key SHA-1 運算核心、Ampere IMAD 雙管線卸載、多卡擴展，每次命中皆經 CPU SHA-1 逐筆複驗。',
         },
         {
@@ -232,8 +358,8 @@ export const COPY = {
           desc: '私鑰透過 DPAPI、macOS 鑰匙圈或 Argon2id+AES-256-GCM 加密保管，一鍵匯出含 Cv25519 子金鑰的標準 .asc。',
         },
         {
-          title: '標準化硬體能效實測',
-          desc: '一行指令完成 21 點功耗掃描與 60 秒滿載穩定度測量，內建外部 3D 占用阻擋並可與社群顯卡同場比較。',
+          title: '內建標準化硬體能效實測',
+          desc: '可直接由桌面版設定或 CLI 執行 21 點功耗掃描與 60 秒滿載穩定度測量，內建外部 3D 占用阻擋並可對比社群數據。',
         },
       ],
     },
@@ -304,6 +430,181 @@ export const COPY = {
     },
     footer: {
       tagline: 'MIT 授權 · Evan Lau (@Evanlau1798)',
+    },
+  },
+  ja: {
+    title: 'PGPMint - GPU 高速化 OpenPGP カスタム Key ID ジェネレーター',
+    description: 'Windows・macOS・Linux 向けのネイティブデスクトップアプリおよび CLI。毎秒数百億回の GPU ハッシュ演算、4 段階電力制御、実測 GPU 電力効率カーブを搭載。',
+    benchmarksTitle: 'GPU 電力効率カーブ - PGPMint',
+    benchmarksDescription: '実機で計測した標準 21 点の GPU 消費電力・ハッシュレート曲線（GH/s・MH/W）と 60 秒連続負荷の安定性データ。',
+    nav: {
+      primaryAria: 'メインナビゲーション',
+      menuAria: 'ナビゲーションメニューを切り替え',
+      download: 'ダウンロード',
+      benchmarks: '電力効率カーブ',
+      docs: 'ドキュメント',
+      github: 'GitHub',
+      langAria: '表示言語を選択',
+      themeToLight: 'ライトモードに切り替え',
+      themeToDark: 'ダークモードに切り替え',
+      themeAria: 'カラーテーマを切り替え',
+    },
+    hero: {
+      headline: '毎秒数百億ハッシュで、理想の OpenPGP Key ID を生成。',
+      lead: 'Python や CUDA の導入は不要。暗号化ボールトと 4 段階 GPU 電力制御を備えた Windows・macOS・Linux ネイティブデスクトップアプリとクロスプラットフォーム CLI。',
+      ctaDownload: 'PGPMint をダウンロード',
+      ctaCurves: '電力効率カーブ',
+      ctaDocs: 'ドキュメント',
+    },
+    platforms: {
+      heading: 'Windows・macOS・Linux でネイティブ動作',
+      cards: [
+        {
+          title: 'Windows 11',
+          desc: 'WinUI 3 + Mica UI、Vulkan / OpenCL / DirectCompute バックエンド、DPAPI 暗号化ボールト、フローティング Mini HUD に対応。',
+          img: '/images/screenshot-windows.png',
+        },
+        {
+          title: 'macOS',
+          desc: 'SwiftUI + AppKit による Apple Silicon Metal ネイティブ演算、ログインキーチェーン自動ロック解除、メニューバー表示に対応。',
+          img: '/images/screenshot-macos.png',
+        },
+        {
+          title: 'Linux',
+          desc: 'Avalonia デスクトップ UI、Vulkan / OpenCL 演算、NVML / DRM テレメトリ、Argon2id ボールト、ヘッドレス CLI に対応。',
+          img: '/images/screenshot-linux.png',
+        },
+      ],
+    },
+    download: {
+      heading: 'ダウンロード',
+      latestLabel: '最新リリース',
+      detectedBadge: 'お使いの環境',
+      platforms: {
+        windows: {
+          title: 'Windows',
+          subtitle: 'WinUI 3 · Vulkan / OpenCL / DirectCompute',
+          primaryLabel: 'Windows 版をダウンロード (x64)',
+          secondaryLabel: 'ARM64 (.exe)',
+          note: '単一実行ファイルのデスクトップアプリ。インストーラーや CUDA 環境は不要です。',
+        },
+        macos: {
+          title: 'macOS',
+          subtitle: 'SwiftUI + AppKit · Metal 演算',
+          primaryLabel: 'Apple Silicon 版をダウンロード',
+          secondaryLabel: 'Intel x64 (.tar.gz)',
+          note: 'ネイティブ PGPMint.app と pgpmint CLI バイナリを同梱しています。',
+        },
+        linux: {
+          title: 'Linux',
+          subtitle: 'Avalonia デスクトップ · Vulkan / OpenCL',
+          primaryLabel: 'Linux 版をダウンロード (x64)',
+          secondaryLabel: 'ARM64 (.tar.gz)',
+          note: 'Avalonia デスクトップアプリと pgpmint CLI バイナリを同梱しています。',
+        },
+      },
+      cli: {
+        title: 'スタンドアロン CLI・チェックサム検証',
+        desc: 'macOS・Linux アーカイブには pgpmint CLI が含まれています。Windows ではスタンドアロン CLI を直接ダウンロードでき、SHA-256 で検証可能です。',
+        winX64Label: 'Windows CLI (x64)',
+        winArm64Label: 'Windows CLI (ARM64)',
+        checksumsLabel: 'SHA256SUMS.txt',
+        releasesLabel: 'リリースノート',
+      },
+    },
+    curveSection: {
+      heading: 'GPU 電力効率カーブ',
+      openFull: 'フル画面で開く',
+      protocolLabel: '計測仕様',
+    },
+    features: {
+      heading: '最高速と高効率の両立',
+      items: [
+        {
+          title: 'コンシューマー GPU で 75+ GH/s',
+          desc: 'ゼロスピル 4-Key SHA-1 カーネル、Ampere IMAD オフロード、マルチ GPU 拡張に加え、すべての候補を CPU の SHA-1 で必ず再検証します。',
+        },
+        {
+          title: '4 段階アダプティブ電力制御',
+          desc: '各 GPU の実測カーブから Eco・Balanced・Efficiency・Max 動作点を自動決定し、ゲームや 3D アプリ起動時は滑らかに譲歩します。',
+        },
+        {
+          title: '暗号化ボールトと Git 署名エクスポート',
+          desc: '秘密シードは DPAPI・macOS キーチェーン・Argon2id+AES-256-GCM で保護。Cv25519 サブキー付き標準 .asc 形式でそのまま書き出せます。',
+        },
+        {
+          title: '標準化ハードウェア効率プロファイリング',
+          desc: 'デスクトップ設定画面や CLI から 21 点消費電力スイープと 60 秒安定性計測を実行可能。外部 3D 競合の自動検知を備えています。',
+        },
+      ],
+    },
+    explorerUi: {
+      metricAria: 'グラフ指標',
+      scaleAria: '縦軸スケール',
+      chartAria: 'PGPMint GPU 電力効率カーブグラフ',
+      modeThroughput: 'スループット (GH/s)',
+      modeEfficiency: 'ワット効率 (MH/W)',
+      scaleLinear: 'リニア',
+      scaleLog: '対数',
+      tiersBtn: '4 段階ポイント',
+      guideBtn: '見方',
+      zoomBtn: 'ズーム',
+      fullscreenBtn: '全画面',
+      exitFullscreenBtn: '全画面を終了',
+      filterBtn: 'GPU 絞り込み',
+      upperLeftBetter: '左上ほど高効率',
+      xLabel: 'ボード消費電力 (W)',
+      yLabelGhps: '持続スループット (GH/s)',
+      yLabelMhpw: 'ワット効率 (MH/W)',
+      drawerTitle: 'GPU を選択',
+      searchPlaceholder: 'GPU 名・バックエンド・電力制限で検索...',
+      showAll: 'すべて表示',
+      hideAll: 'すべて非表示',
+      selectedCount: '{0}/{1} 表示中',
+      multiGpuGroup: 'マルチ GPU',
+      zoomXLabel: '最大電力 (W)',
+      zoomYLabel: '縦軸上限',
+      resetZoom: 'リセット',
+      tableCols: {
+        gpu: 'GPU / 構成',
+        backend: 'バックエンド',
+        peakGhps: '100% 速度',
+        peakW: '100% 電力',
+        peakMhpw: '電力効率',
+        steady: '60秒平均',
+        cv: '60秒 CV',
+        samples: '件数',
+      },
+      tooltip: {
+        power: '消費電力',
+        throughput: '実測速度',
+        efficiency: 'ワット効率',
+        load: '負荷ステップ',
+        clock: 'コアクロック',
+        temp: '温度',
+        pstate: 'P-State',
+        steady: '60秒平均 / CV',
+        tierMode: '選定モード',
+      },
+      tierTags: {
+        eco: 'Eco',
+        balanced: 'Bal',
+        efficiency: 'Eff',
+        max: 'Max',
+      },
+      guideTitle: 'グラフの読み方',
+      guideBullets: [
+        '横軸はボード消費電力 (W)、縦軸は持続スループット (GH/s) またはワット効率 (MH/W) を示します。',
+        '左上に近い曲線ほど、より低い消費電力で高いハッシュレートを達成しています。',
+        'カーブにカーソルを合わせるかタップすると実測テレメトリを確認でき、クリックで複数 GPU を固定比較できます。',
+        '「4 段階ポイント」を有効にすると、PGPMint が自動設定する Eco・Balanced・Efficiency・Max 動作点が表示されます。',
+      ],
+      closeLabel: '閉じる',
+      loadError: 'カーブデータの読み込みに失敗しました: {0}',
+      empty: 'GPU が選択されていません。「GPU 絞り込み」から曲線を有効にしてください。',
+    },
+    footer: {
+      tagline: 'MIT ライセンス · Evan Lau (@Evanlau1798)',
     },
   },
 } as const;

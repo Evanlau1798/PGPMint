@@ -13,14 +13,14 @@
 [![.NET 10](https://img.shields.io/badge/.NET%2010%20%2B%20SwiftUI%20%2B%20Avalonia-512BD4.svg)](#系統需求與建置)
 [![X](https://img.shields.io/badge/X-@EvanLau1798-000000?logo=x&logoColor=white)](https://x.com/EvanLau1798)
 
-[立即下載](#立即下載) · [核心特色](#核心特色) · [效能與功耗基準](#效能與功耗基準) · [快速上手](#快速上手) · [Git 簽章](#搭配-git-簽章) · [支援平台與 CLI](#支援平台與-cli) · [系統需求與建置](#系統需求與建置)
+[官方網站](https://pgpmint.evanlau1798.com/zh-tw/) · [立即下載](#立即下載) · [核心特色](#核心特色) · [效能與功耗基準](#效能與功耗基準) · [快速上手](#快速上手) · [Git 簽章](#搭配-git-簽章) · [支援平台與 CLI](#支援平台與-cli) · [系統需求與建置](#系統需求與建置)
 
 <br />
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="assets/screenshot-dashboard.png" alt="PGPMint 於 Windows 11 執行達 23.61 GH/s" width="360" /><br />
+      <img src="assets/screenshot-dashboard.png" alt="PGPMint 於 Windows 11 執行達 22.98 GH/s" width="360" /><br />
       <sub><strong>Windows 11（WinUI 3 + Mica）</strong></sub>
     </td>
     <td align="center" width="33%">
@@ -28,7 +28,7 @@
       <sub><strong>macOS（原生 SwiftUI / AppKit）</strong></sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/screenshot-linux-dashboard.png" alt="PGPMint Linux Avalonia 12.2.0 於 Intel UHD Vulkan 實機執行" width="360" /><br />
+      <img src="assets/screenshot-linux-dashboard.png" alt="PGPMint Linux Avalonia 12.2.0 執行達 22.41 GH/s" width="360" /><br />
       <sub><strong>Linux（Avalonia 12.2.0 / X11）</strong></sub>
     </td>
   </tr>

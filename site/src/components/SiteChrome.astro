@@ -1,7 +1,14 @@
 ---
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
-import { COPY, ECOSYSTEM, withBase, type SiteLocale } from '../data/site-copy';
+import {
+  COPY,
+  ECOSYSTEM,
+  LOCALE_META,
+  localePath,
+  withBase,
+  type SiteLocale,
+} from '../data/site-copy';
 import '../styles/custom.css';
 
 interface Props {
@@ -13,20 +20,25 @@ interface Props {
 
 const { locale, page, title, description } = Astro.props;
 const c = COPY[locale];
-const homeHref = withBase(locale === 'zh-TW' ? '/zh-tw/' : '/');
-const benchHref = withBase(locale === 'zh-TW' ? '/zh-tw/benchmarks/' : '/benchmarks/');
-const docsHref = withBase(locale === 'zh-TW' ? '/zh-tw/docs/' : '/docs/');
-const switchLangHref = withBase(page === 'benchmarks' ? c.nav.benchLangHref : c.nav.langHref);
+const currentMeta = LOCALE_META.find((m) => m.locale === locale) ?? LOCALE_META[0];
+const subPage: '/' | '/benchmarks/' = page === 'benchmarks' ? '/benchmarks/' : '/';
+
+const homeHref = withBase(localePath(locale, '/'));
+const downloadHref = withBase(localePath(locale, '/#download'));
+const benchHref = withBase(localePath(locale, '/benchmarks/'));
+const docsHref = withBase(localePath(locale, '/docs/'));
 const faviconHref = withBase('/favicon.svg');
 
 const pageTitle = title ?? c.title;
 const pageDesc = description ?? c.description;
-const enRel = page === 'benchmarks' ? '/benchmarks/' : '/';
-const zhRel = page === 'benchmarks' ? '/zh-tw/benchmarks/' : '/zh-tw/';
-const canonicalUrl = `${ECOSYSTEM.siteOrigin}${locale === 'zh-TW' ? zhRel : enRel}`;
-const enUrl = `${ECOSYSTEM.siteOrigin}${enRel}`;
-const zhUrl = `${ECOSYSTEM.siteOrigin}${zhRel}`;
+const canonicalUrl = `${ECOSYSTEM.siteOrigin}${localePath(locale, subPage)}`;
 const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
+const alternates = LOCALE_META.map((m) => ({
+  ...m,
+  href: withBase(localePath(m.locale, subPage)),
+  absUrl: `${ECOSYSTEM.siteOrigin}${localePath(m.locale, subPage)}`,
+}));
+const defaultUrl = `${ECOSYSTEM.siteOrigin}${localePath('en', subPage)}`;
 ---
 
 <!doctype html>
@@ -37,16 +49,17 @@ const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
     <title>{pageTitle}</title>
     <meta name="description" content={pageDesc} />
     <link rel="canonical" href={canonicalUrl} />
-    <link rel="alternate" hreflang="en" href={enUrl} />
-    <link rel="alternate" hreflang="zh-TW" href={zhUrl} />
-    <link rel="alternate" hreflang="x-default" href={enUrl} />
+    {alternates.map((alt) => (
+      <link rel="alternate" hreflang={alt.hreflang} href={alt.absUrl} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={defaultUrl} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="PGPMint" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDesc} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:image" content={ogImageUrl} />
-    <meta property="og:locale" content={locale === 'zh-TW' ? 'zh_TW' : 'en_US'} />
+    <meta property="og:locale" content={currentMeta.ogLocale} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={pageDesc} />
@@ -69,18 +82,72 @@ const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
           <span>PGPMint</span>
         </a>
 
+        <nav id="pgm-primary-nav" class="pgm-nav-links" aria-label={c.nav.primaryAria} data-nav-menu>
+          <a class="pgm-nav-link" href={downloadHref}>{c.nav.download}</a>
+          <a class="pgm-nav-link" href={benchHref} aria-current={page === 'benchmarks' ? 'page' : undefined}>
+            {c.nav.benchmarks}
+          </a>
+          <a class="pgm-nav-link" href={docsHref}>{c.nav.docs}</a>
+          <a class="pgm-nav-link" href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener noreferrer">{c.nav.github}</a>
+        </nav>
+
         <div class="pgm-nav-actions">
-          <a class="pgm-icon-btn" href={switchLangHref}>{c.nav.langLabel}</a>
+          <div class="pgm-lang-menu" data-lang-menu>
+            <button
+              type="button"
+              class="pgm-icon-btn pgm-lang-trigger"
+              data-lang-trigger
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-label={c.nav.langAria}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M2.8 12h18.4" />
+                <path d="M12 2.5a14 14 0 0 1 0 19a14 14 0 0 1 0-19Z" />
+              </svg>
+              <span>{currentMeta.label}</span>
+              <svg class="pgm-lang-caret" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6.2 8 10.2 12 6.2" />
+              </svg>
+            </button>
+            <div class="pgm-lang-popover" role="menu" data-lang-popover>
+              {alternates.map((alt) => (
+                <a
+                  href={alt.href}
+                  role="menuitem"
+                  class:list={['pgm-lang-option', { 'is-active': alt.locale === locale }]}
+                  aria-current={alt.locale === locale ? 'true' : undefined}
+                >
+                  <span>{alt.label}</span>
+                  {alt.locale === locale && (
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3.2 8.4 6.4 11.6 12.8 4.8" />
+                    </svg>
+                  )}
+                </a>
+              ))}
+            </div>
+          </div>
+
           <button
             type="button"
-            class="pgm-icon-btn"
+            class="pgm-icon-btn pgm-theme-btn"
             data-theme-toggle
             data-to-light={c.nav.themeToLight}
             data-to-dark={c.nav.themeToDark}
             aria-label={c.nav.themeAria}
+            title={c.nav.themeAria}
           >
-            {c.nav.themeToLight}
+            <svg class="pgm-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+            </svg>
+            <svg class="pgm-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6a8.8 8.8 0 1 0 11.2 11.2Z" />
+            </svg>
           </button>
+
           <button
             type="button"
             class="pgm-icon-btn pgm-nav-burger"
@@ -94,15 +161,6 @@ const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
             </svg>
           </button>
         </div>
-
-        <nav id="pgm-primary-nav" class="pgm-nav-links" aria-label={c.nav.primaryAria} data-nav-menu>
-          <a class="pgm-nav-link" href={benchHref} aria-current={page === 'benchmarks' ? 'page' : undefined}>
-            {c.nav.benchmarks}
-          </a>
-          <a class="pgm-nav-link" href={docsHref}>{c.nav.docs}</a>
-          <a class="pgm-nav-link" href={ECOSYSTEM.releasesUrl} target="_blank" rel="noopener noreferrer">{c.nav.releases}</a>
-          <a class="pgm-nav-link" href={ECOSYSTEM.repoUrl} target="_blank" rel="noopener noreferrer">{c.nav.github}</a>
-        </nav>
       </div>
     </header>
 
@@ -125,23 +183,41 @@ const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
 
     <script is:inline>
       (() => {
-        const btn = document.querySelector('[data-theme-toggle]');
-        const sync = () => {
+        const themeBtn = document.querySelector('[data-theme-toggle]');
+        const syncTheme = () => {
           const t = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-          if (btn) {
-            btn.textContent = t === 'dark'
-              ? (btn.getAttribute('data-to-light') || 'Light')
-              : (btn.getAttribute('data-to-dark') || 'Dark');
+          if (themeBtn) {
+            const label = t === 'dark'
+              ? (themeBtn.getAttribute('data-to-light') || 'Switch to light mode')
+              : (themeBtn.getAttribute('data-to-dark') || 'Switch to dark mode');
+            themeBtn.setAttribute('aria-label', label);
+            themeBtn.setAttribute('title', label);
           }
         };
-        sync();
-        btn?.addEventListener('click', () => {
+        syncTheme();
+        themeBtn?.addEventListener('click', () => {
           const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
           document.documentElement.dataset.theme = next;
           localStorage.setItem('starlight-theme', next);
           localStorage.setItem('pgm-theme', next);
-          sync();
+          syncTheme();
           window.dispatchEvent(new CustomEvent('pgm-theme-change', { detail: { theme: next } }));
+        });
+
+        const langMenu = document.querySelector('[data-lang-menu]');
+        const langTrigger = document.querySelector('[data-lang-trigger]');
+        const setLangOpen = (open) => {
+          langMenu?.classList.toggle('is-open', open);
+          langTrigger?.setAttribute('aria-expanded', String(open));
+        };
+        langTrigger?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setLangOpen(!langMenu?.classList.contains('is-open'));
+        });
+        document.addEventListener('click', (e) => {
+          if (langMenu?.classList.contains('is-open') && !langMenu.contains(e.target)) {
+            setLangOpen(false);
+          }
         });
 
         const burger = document.querySelector('[data-nav-toggle]');
@@ -150,11 +226,26 @@ const ogImageUrl = `${ECOSYSTEM.siteOrigin}/og-image.png`;
           const open = menu?.classList.toggle('is-open') ?? false;
           burger.setAttribute('aria-expanded', String(open));
         });
+        menu?.querySelectorAll('a').forEach((link) => {
+          link.addEventListener('click', () => {
+            if (menu.classList.contains('is-open')) {
+              menu.classList.remove('is-open');
+              burger?.setAttribute('aria-expanded', 'false');
+            }
+          });
+        });
+
         document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && menu?.classList.contains('is-open')) {
-            menu.classList.remove('is-open');
-            burger?.setAttribute('aria-expanded', 'false');
-            burger?.focus();
+          if (e.key === 'Escape') {
+            if (langMenu?.classList.contains('is-open')) {
+              setLangOpen(false);
+              langTrigger?.focus();
+            }
+            if (menu?.classList.contains('is-open')) {
+              menu.classList.remove('is-open');
+              burger?.setAttribute('aria-expanded', 'false');
+              burger?.focus();
+            }
           }
         });
       })();

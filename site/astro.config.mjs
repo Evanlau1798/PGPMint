@@ -10,6 +10,7 @@ export default defineConfig({
       title: {
         en: 'PGPMint',
         'zh-TW': 'PGPMint',
+        ja: 'PGPMint',
       },
       description: 'Hardware GPU OpenPGP v4 (Ed25519) vanity Key ID generator with native Windows, macOS, and Linux apps.',
       favicon: '/favicon.svg',
@@ -41,6 +42,10 @@ export default defineConfig({
           label: '繁體中文',
           lang: 'zh-TW',
         },
+        ja: {
+          label: '日本語',
+          lang: 'ja',
+        },
       },
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/Evanlau1798/PGPMint' },
@@ -54,26 +59,26 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Start Here',
-          translations: { 'zh-TW': '快速開始' },
+          translations: { 'zh-TW': '快速開始', ja: 'はじめに' },
           items: [
-            { label: 'Overview', translations: { 'zh-TW': '專案總覽' }, slug: 'docs' },
-            { label: 'Install & Quick Start', translations: { 'zh-TW': '安裝與快速上手' }, slug: 'docs/getting-started' },
-            { label: 'Efficiency Curve Methodology', translations: { 'zh-TW': '能效曲線測量規範' }, slug: 'docs/benchmarks-guide' },
+            { label: 'Overview', translations: { 'zh-TW': '專案總覽', ja: '概要' }, slug: 'docs' },
+            { label: 'Install & Quick Start', translations: { 'zh-TW': '安裝與快速上手', ja: 'インストールとクイックスタート' }, slug: 'docs/getting-started' },
+            { label: 'Efficiency Curve Methodology', translations: { 'zh-TW': '能效曲線測量規範', ja: '電力効率カーブ計測仕様' }, slug: 'docs/benchmarks-guide' },
           ],
         },
         {
           label: 'Reference',
-          translations: { 'zh-TW': '技術參考' },
+          translations: { 'zh-TW': '技術參考', ja: 'リファレンス' },
           items: [
-            { label: 'Platforms & CLI', translations: { 'zh-TW': '跨平台與 CLI 指令' }, slug: 'docs/platforms-and-cli' },
-            { label: 'Security & Zero-Trust PGP', translations: { 'zh-TW': '安全性與 Zero-Trust 簽章' }, slug: 'docs/security-and-zero-trust' },
+            { label: 'Platforms & CLI', translations: { 'zh-TW': '跨平台與 CLI 指令', ja: '対応プラットフォームと CLI' }, slug: 'docs/platforms-and-cli' },
+            { label: 'Security & Zero-Trust PGP', translations: { 'zh-TW': '安全性與 Zero-Trust 簽章', ja: 'セキュリティと検証' }, slug: 'docs/security-and-zero-trust' },
           ],
         },
         {
           label: 'Interactive Tools',
-          translations: { 'zh-TW': '互動工具與站群' },
+          translations: { 'zh-TW': '互動工具與站群', ja: 'ツール・リンク' },
           items: [
-            { label: 'GPU Efficiency Explorer', translations: { 'zh-TW': '互動式顯卡能效曲線' }, link: '/benchmarks/' },
+            { label: 'GPU Efficiency Explorer', translations: { 'zh-TW': '互動式顯卡能效曲線', ja: 'GPU 電力効率カーブ' }, link: '/benchmarks/' },
             { label: 'evanlau1798.com', link: 'https://evanlau1798.com/' },
             { label: 'NBTExplorerCLI', link: 'https://nbtcli.evanlau1798.com/' },
           ],

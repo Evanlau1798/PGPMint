@@ -1,0 +1,24 @@
+---
+import SiteChrome from '../../components/SiteChrome.astro';
+import EfficiencyCurveExplorer from '../../components/EfficiencyCurveExplorer.astro';
+import { COPY, withBase } from '../../data/site-copy';
+
+const c = COPY.ja;
+---
+
+<SiteChrome
+  locale="ja"
+  page="benchmarks"
+  title={c.benchmarksTitle}
+  description={c.benchmarksDescription}
+>
+  <section class="pgm-section">
+    <div class="pgm-container">
+      <div class="pgm-section-head">
+        <h1 class="pgm-page-title">{c.curveSection.heading}</h1>
+        <a class="pgm-btn" href={withBase('/ja/docs/benchmarks-guide/')}>{c.curveSection.protocolLabel}</a>
+      </div>
+      <EfficiencyCurveExplorer locale="ja" showTable={true} />
+    </div>
+  </section>
+</SiteChrome>
