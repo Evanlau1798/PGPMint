@@ -496,6 +496,8 @@ public sealed partial class SettingsWindow : Window
             // Hide all PGPMint windows completely during measurement to eliminate UI GPU load
             AppWindow.Hide();
             _hideAllWindowsForBenchmark?.Invoke();
+            // Let DWM/Mica teardown settle before pre-flight contention and 0% idle sampling
+            await Task.Delay(500);
 
             CurveBenchmarkRunResult? runResult = null;
             GpuContentionAbortedException? contentionAbort = null;

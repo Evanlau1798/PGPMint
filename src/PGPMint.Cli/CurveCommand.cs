@@ -23,6 +23,7 @@ internal static class CurveCommand
 
         int settleSec = options.Number("settle-seconds", 3);
         int measureSec = options.Number("measure-seconds", 5);
+        int warmupSec = options.Number("warmup-seconds", 5);
         int stabilitySec = options.Number("stability-seconds", 60);
         int cooldownSec = options.Has("no-cooldown") ? 0 : options.Number("cooldown-seconds", 30);
         int cooldownTempC = options.Number("cooldown-temp", 55);
@@ -47,7 +48,7 @@ internal static class CurveCommand
             Console.WriteLine($"PGPMint Efficiency Curve Benchmark");
             Console.WriteLine($"  Target GPU : {gpuSummary}");
             Console.WriteLine($"  Workload   : {pattern.CanonicalMask} (sliding={pattern.MatchAnywhereInKeyId})");
-            Console.WriteLine($"  Phases     : Pre-flight contention check + Cooldown -> 21-point curve (0%, 100%..5%) -> {stabilitySec}s full-load stability");
+            Console.WriteLine($"  Phases     : Pre-flight contention check + Cooldown -> 0% idle -> {warmupSec}s warmup + {stabilitySec}s full-load stability (100% baseline) -> 95%..5% curve sweep");
             Console.WriteLine($"  Notice     : Estimated duration ~4 minutes. Do not interact with the PC or run other GPU apps during measurement.");
             Console.WriteLine();
 
@@ -58,6 +59,7 @@ internal static class CurveCommand
                 CooldownTargetTempC = cooldownTempC,
                 SettleSeconds = settleSec,
                 MeasureSeconds = measureSec,
+                StabilityWarmupSeconds = warmupSec,
                 StabilitySeconds = stabilitySec,
                 UiIsolated = true
             };

@@ -104,7 +104,7 @@ public static class Program
                           [--structure none|twin|pal] [--mode find-one|enumerate-all] [--timestamps COUNT]
         pgpmint curve [--device KEY|all] [--out PATH] [--upload github|anonymous | --no-upload]
                       [--backend NAME] [--workgroup 64|128|256] [--out-csv PATH]
-                      [--no-cooldown] [--settle-seconds 3] [--measure-seconds 5] [--stability-seconds 60]
+                      [--no-cooldown] [--warmup-seconds 5] [--settle-seconds 3] [--measure-seconds 5] [--stability-seconds 60]
         pgpmint diag [--backend NAME] [--device KEY] [--workgroup 64|128|256]
                      [--pattern HEX[,HEX...]] [--anywhere] [--structure none|twin|pal]
                      [--ladder] [--use-desktop-config]

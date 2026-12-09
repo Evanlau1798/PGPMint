@@ -97,6 +97,15 @@ public sealed class EfficiencyCurveTests
         string tempFile = Path.Combine(Path.GetTempPath(), $"pgpmint-curve-test-{Guid.NewGuid():N}.json");
         try
         {
+            var observedPhases = new List<CurveBenchmarkPhase>();
+            var progress = new SyncProgress<CurveBenchmarkProgress>(p =>
+            {
+                if (observedPhases.Count == 0 || observedPhases[^1] != p.Phase)
+                {
+                    observedPhases.Add(p.Phase);
+                }
+            });
+
             using var runner = new EfficiencyCurveRunner(fakeBackend, fakeSensor, null, cleanDetector);
             CurveBenchmarkRunResult res = await runner.RunAsync(
                 [FakeNvidiaGpu],
@@ -105,10 +114,22 @@ public sealed class EfficiencyCurveTests
                     CooldownMaxSeconds = 0,
                     SettleSeconds = 0,
                     MeasureSeconds = 0,
+                    StabilityWarmupSeconds = 0,
                     StabilitySeconds = 5,
                     UiIsolated = true
                 },
-                outputJsonPath: tempFile);
+                outputJsonPath: tempFile,
+                progress: progress);
+
+            Assert.Equal(
+                [
+                    CurveBenchmarkPhase.Preflight,
+                    CurveBenchmarkPhase.IdleBaseline,
+                    CurveBenchmarkPhase.Stability60s,
+                    CurveBenchmarkPhase.CurveSweep,
+                    CurveBenchmarkPhase.Completed
+                ],
+                observedPhases);
 
             Assert.True(File.Exists(tempFile));
             string rawJson = await File.ReadAllTextAsync(tempFile);
@@ -128,6 +149,7 @@ public sealed class EfficiencyCurveTests
             Assert.Equal(21, roundTrip.Curve.Count);
             Assert.Equal(0, roundTrip.Curve[0].TargetPct);
             Assert.Equal(100, roundTrip.Curve[1].TargetPct);
+            Assert.True(roundTrip.Curve[1].ActualGhps > 0.0);
             Assert.Equal(5, roundTrip.Curve[^1].TargetPct);
             Assert.True(roundTrip.ContentionAudit.PreflightClean);
             Assert.True(roundTrip.ContentionAudit.MidrunClean);
@@ -169,6 +191,7 @@ public sealed class EfficiencyCurveTests
                         CooldownMaxSeconds = 0,
                         SettleSeconds = 0,
                         MeasureSeconds = 0,
+                        StabilityWarmupSeconds = 0,
                         StabilitySeconds = 10
                     },
                     outputJsonPath: tempFile));
@@ -321,6 +344,11 @@ public sealed class EfficiencyCurveTests
         }
 
         public void Dispose() { }
+    }
+
+    private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
     }
 
     private sealed class MockSubmissionHttpHandler : HttpMessageHandler

@@ -164,9 +164,41 @@ function assignColors(entries: CurveEntry[]): Map<string, string> {
 }
 
 /**
- * Builds a physically monotonic power-space envelope from 20 active load steps:
- * eliminates horizontal backtracking / power-wall cliffs and lightly smooths NVML ripple
- * while preserving exact start and peak (100%) endpoints.
+ * Pool Adjacent Violators Algorithm (PAVA): exact L2-optimal non-decreasing
+ * projection that removes minor NVML sensor backtracking at a power wall
+ * while keeping all 20 active load steps (5%..100%) intact and hoverable.
+ */
+function isotonicNonDecreasing(values: number[]): number[] {
+  const blocks: Array<{ sum: number; count: number }> = [];
+  for (let i = 0; i < values.length; i++) {
+    blocks.push({ sum: values[i], count: 1 });
+    while (blocks.length >= 2) {
+      const curr = blocks[blocks.length - 1];
+      const prev = blocks[blocks.length - 2];
+      if (prev.sum / prev.count > curr.sum / curr.count) {
+        prev.sum += curr.sum;
+        prev.count += curr.count;
+        blocks.pop();
+      } else {
+        break;
+      }
+    }
+  }
+  const out = new Array<number>(values.length);
+  let idx = 0;
+  for (const b of blocks) {
+    const mean = b.sum / b.count;
+    for (let k = 0; k < b.count; k++) {
+      out[idx++] = mean;
+    }
+  }
+  return out;
+}
+
+/**
+ * Retains every active measured load step (5%..100%) in ascending load order
+ * with isotonic non-decreasing power coordinates so high-load power-wall points
+ * (80%..100%) stay visible on the curve and inspectable via hover/tap.
  */
 function buildPowerEnvelopePoints(
   points: CurvePoint[],
@@ -175,68 +207,24 @@ function buildPowerEnvelopePoints(
   const valid = points
     .filter((p) => p.targetPct > 0 && p.powerMedianW > 0 && getY(p) > 0)
     .sort((a, b) => a.targetPct - b.targetPct);
-  if (valid.length <= 2) {
-    return valid.map((p) => ({ x: p.powerMedianW, y: getY(p), raw: p }));
+  if (valid.length === 0) return [];
+  if (valid.length === 1) {
+    return [{ x: valid[0].powerMedianW, y: getY(valid[0]), raw: valid[0] }];
   }
 
-  const peakPower = Math.max(...valid.map((p) => p.powerMedianW));
-  const minGapW = Math.max(3.5, peakPower * 0.012);
-
-  const keptRev: CurvePoint[] = [valid[valid.length - 1]];
-  let frontierW = valid[valid.length - 1].powerMedianW;
-  for (let i = valid.length - 2; i >= 0; i--) {
-    const pt = valid[i];
-    if (pt.powerMedianW <= frontierW - minGapW) {
-      keptRev.push(pt);
-      frontierW = pt.powerMedianW;
-    }
-  }
-  const lowest = valid[0];
-  if (keptRev[keptRev.length - 1] !== lowest && lowest.powerMedianW < frontierW - 0.5) {
-    keptRev.push(lowest);
-  }
-
-  const envelope = keptRev.reverse().map((p) => ({
-    x: p.powerMedianW,
+  const isoX = isotonicNonDecreasing(valid.map((p) => p.powerMedianW));
+  return valid.map((p, i) => ({
+    x: isoX[i],
     y: getY(p),
     raw: p,
   }));
-
-  if (envelope.length <= 3) return envelope;
-
-  const smoothed: EnvelopePoint[] = [envelope[0]];
-  for (let i = 1; i < envelope.length - 1; i++) {
-    const prev = envelope[i - 1];
-    const curr = envelope[i];
-    const next = envelope[i + 1];
-    const sx = prev.x * 0.2 + curr.x * 0.6 + next.x * 0.2;
-    const sy = prev.y * 0.2 + curr.y * 0.6 + next.y * 0.2;
-    const clampedX = Math.max(smoothed[smoothed.length - 1].x + 0.5, Math.min(next.x - 0.5, sx));
-    smoothed.push({ x: clampedX, y: sy, raw: curr.raw });
-  }
-  smoothed.push(envelope[envelope.length - 1]);
-  return smoothed;
 }
 
-/**
- * Fritsch-Carlson monotone cubic Hermite (PCHIP) SVG path generator:
- * produces C1-continuous smooth curves with zero overshoot or ringing.
- */
-function buildMonotoneCubicPath(pts: Array<{ x: number; y: number }>): string {
-  const n = pts.length;
-  if (n === 0) return '';
-  if (n === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-  if (n === 2) {
-    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
-  }
-
-  const dx = new Array<number>(n - 1);
-  const dy = new Array<number>(n - 1);
+function computeFritschCarlsonTangents(vals: number[], ds: number[]): number[] {
+  const n = vals.length;
   const slopes = new Array<number>(n - 1);
   for (let i = 0; i < n - 1; i++) {
-    dx[i] = Math.max(0.001, pts[i + 1].x - pts[i].x);
-    dy[i] = pts[i + 1].y - pts[i].y;
-    slopes[i] = dy[i] / dx[i];
+    slopes[i] = (vals[i + 1] - vals[i]) / ds[i];
   }
 
   const tangents = new Array<number>(n).fill(0);
@@ -247,8 +235,8 @@ function buildMonotoneCubicPath(pts: Array<{ x: number; y: number }>): string {
     if (slopes[i - 1] * slopes[i] <= 0) {
       tangents[i] = 0;
     } else {
-      const w1 = 2 * dx[i] + dx[i - 1];
-      const w2 = dx[i] + 2 * dx[i - 1];
+      const w1 = 2 * ds[i] + ds[i - 1];
+      const w2 = ds[i] + 2 * ds[i - 1];
       tangents[i] = (w1 + w2) / (w1 / slopes[i - 1] + w2 / slopes[i]);
     }
   }
@@ -269,15 +257,45 @@ function buildMonotoneCubicPath(pts: Array<{ x: number; y: number }>): string {
     }
   }
 
-  const d: string[] = [`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`];
+  return tangents;
+}
+
+/**
+ * Parametric chord-length Fritsch-Carlson monotone cubic Hermite (PCHIP) SVG
+ * path generator: produces C1-continuous smooth curves through all 20 load
+ * steps, handles vertical power-wall climbs smoothly, and prevents overshoot.
+ */
+function buildMonotoneCubicPath(pts: Array<{ x: number; y: number }>): string {
+  const n = pts.length;
+  if (n === 0) return '';
+  if (n === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  if (n === 2) {
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+  }
+
+  const ds = new Array<number>(n - 1);
+  const xs = new Array<number>(n);
+  const ys = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    xs[i] = pts[i].x;
+    ys[i] = pts[i].y;
+  }
   for (let i = 0; i < n - 1; i++) {
-    const h = dx[i] / 3;
-    const cp1x = pts[i].x + h;
-    const cp1y = pts[i].y + tangents[i] * h;
-    const cp2x = pts[i + 1].x - h;
-    const cp2y = pts[i + 1].y - tangents[i + 1] * h;
+    ds[i] = Math.max(0.001, Math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i]));
+  }
+
+  const tx = computeFritschCarlsonTangents(xs, ds);
+  const ty = computeFritschCarlsonTangents(ys, ds);
+
+  const d: string[] = [`M ${xs[0].toFixed(1)} ${ys[0].toFixed(1)}`];
+  for (let i = 0; i < n - 1; i++) {
+    const h = ds[i] / 3;
+    const cp1x = xs[i] + tx[i] * h;
+    const cp1y = ys[i] + ty[i] * h;
+    const cp2x = xs[i + 1] - tx[i + 1] * h;
+    const cp2y = ys[i + 1] - ty[i + 1] * h;
     d.push(
-      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${pts[i + 1].x.toFixed(1)} ${pts[i + 1].y.toFixed(1)}`
+      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${xs[i + 1].toFixed(1)} ${ys[i + 1].toFixed(1)}`
     );
   }
   return d.join(' ');

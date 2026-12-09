@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { computeCanonicalDigest, validateSubmission } from './curve-schema.mjs';
+import { buildMonotoneCubicPath, buildPowerEnvelopePoints } from './curve-smoothing.mjs';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgpmint-bench-test-'));
 try {
@@ -44,6 +45,21 @@ try {
   assert.ok(darkSvg.includes('RTX 5090') && darkSvg.includes('<path d="M '));
   assert.ok(lightSvg.includes('RTX 3090') && lightSvg.includes('#047857'));
 
+  // 3b. Parametric all-point curve smoothing: must retain all 20 active load steps (including 85%/90%/95% at power wall)
+  const rtx5090Entry = agg.entries.find((e) => e.gpu.slug === 'nvidia-geforce-rtx-5090');
+  const env5090 = buildPowerEnvelopePoints(rtx5090Entry.curve, (p) => p.actualGhps);
+  assert.equal(env5090.length, 20, 'all 20 active load steps (5%..100%) must be retained');
+  assert.deepEqual(
+    env5090.map((p) => p.raw.targetPct),
+    [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
+  );
+  for (let i = 1; i < env5090.length; i++) {
+    assert.ok(env5090[i].x >= env5090[i - 1].x - 1e-9, 'isotonic power X must be non-decreasing');
+  }
+  const path5090 = buildMonotoneCubicPath(env5090.map((p) => ({ x: p.x, y: 400 - p.y * 4 })));
+  assert.ok(!path5090.includes('NaN'), 'parametric PCHIP path must contain no NaN');
+  assert.equal((path5090.match(/ C /g) || []).length, 19, 'parametric path must have 19 smooth cubic segments across 20 points');
+
   // 4. Negative Zero-Trust tests: tamper, contamination, sliding, PII leak, throughput regression
   const tampered = structuredClone(baseDoc);
   tampered.stability60s.meanGhps += 10;
@@ -72,7 +88,7 @@ try {
   regressed.contentSha256 = computeCanonicalDigest(regressed);
   assert.equal(validateSubmission(regressed).valid, false);
 
-  console.log('ALL ZERO-TRUST BENCHMARK PIPELINE TESTS PASSED (7/7).');
+  console.log('ALL ZERO-TRUST BENCHMARK PIPELINE TESTS PASSED (8/8).');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

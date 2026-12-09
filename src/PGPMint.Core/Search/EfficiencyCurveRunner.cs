@@ -32,6 +32,7 @@ public sealed record CurveBenchmarkOptions
     public double CooldownTargetTempC { get; init; } = 55.0;
     public int SettleSeconds { get; init; } = 3;
     public int MeasureSeconds { get; init; } = 5;
+    public int StabilityWarmupSeconds { get; init; } = 5;
     public int StabilitySeconds { get; init; } = 60;
     public bool UiIsolated { get; init; } = true;
     public IReadOnlySet<int>? IgnoredContentionPids { get; init; }
@@ -45,14 +46,16 @@ public sealed record CurveBenchmarkRunResult(
 /// <summary>
 /// Standardized full-phase GPU efficiency curve benchmark shared by PGPMint CLI and all Desktop GUIs:
 /// Phase 0: Pre-flight GPU contention check + thermal cooldown.
-/// Phase 1: 0% idle baseline.
-/// Phase 2: 20-point curve sweep from 100% down to 5% (5% steps, 3s settle + 5s measure, single non-sliding target).
-/// Phase 3: 60s sustained FullSpeed stability measurement (mean, median, CV%, thermal/power-cap tracking).
+/// Phase 1: 0% idle baseline (3s settle + 5s measure).
+/// Phase 2: 5s full-load warmup + 60s sustained FullSpeed stability (mean, median, CV%, thermal/power-cap tracking),
+///          capturing the settled final 10s at 10 Hz as the canonical 100% baseline curve point.
+/// Phase 3: 19-point descending curve sweep from 95% down to 5% (5% steps, 3s settle + 5s measure, single non-sliding target)
+///          anchored to the thermally settled 100% full-load baseline.
 /// Continuously monitors external GPU 3D/Compute contention off the worker thread and aborts immediately on interference.
 /// </summary>
 public sealed class EfficiencyCurveRunner : IDisposable
 {
-    private const int TotalProgressSteps = 23; // 0: cooldown, 1: idle, 2..21: 100%..5%, 22: 60s stability
+    private const int TotalProgressSteps = 22; // 0: cooldown, 1: idle, 2: warmup + 60s stability (100%), 3..21: 95%..5%, 22: completed
     private const int ConsecutiveContentionTicksToAbort = 2;
 
     private readonly IGpuBackend _backend;
@@ -213,28 +216,56 @@ public sealed class EfficiencyCurveRunner : IDisposable
                     BuildCurvePoint(0, 0.0, idleTicks)
                 };
 
-                // Phase 2: 100% down to 5% in 5% increments
-                double fullSpeedBaselineHps = 0.0;
-                double fullLoadWatts = 0.0;
-                double fullLoadUtil = 0.0;
-                var tierSamples = new List<EfficiencyCurveSample>(20);
+                // Phase 2: Full-load warmup + 60s Sustained FullSpeed Stability (thermal soak + settled 100% baseline)
+                ThrowIfContended();
+                progress?.Report(new CurveBenchmarkProgress(
+                    CurveBenchmarkPhase.Stability60s, 2, TotalProgressSteps, 0.08,
+                    options.StabilityWarmupSeconds > 0
+                        ? $"Warming up GPU ({options.StabilityWarmupSeconds}s) before {options.StabilitySeconds}s stability..."
+                        : $"Measuring {options.StabilitySeconds}s sustained full-load stability..."));
+
+                (CurveStabilitySummary stability, CurveDataPoint fullPoint, double fullSpeedBaselineHps) =
+                    await RunStabilityPhaseAsync(
+                        workers,
+                        targetDevices,
+                        nvmlIndices,
+                        options,
+                        progress,
+                        runCts.Token).ConfigureAwait(false);
+                ThrowIfContended();
+
+                curvePoints.Add(fullPoint);
+                double fullLoadWatts = fullPoint.PowerMedianW;
+                double fullLoadUtil = fullPoint.GpuUtilPct;
+
+                progress?.Report(new CurveBenchmarkProgress(
+                    CurveBenchmarkPhase.Stability60s,
+                    2,
+                    TotalProgressSteps,
+                    0.36,
+                    $"Load 100% (settled): {fullPoint.ActualGhps:F3} GH/s @ {fullPoint.PowerMedianW:F1} W ({fullPoint.Mhpw:F1} MH/W)",
+                    fullPoint.ActualGhps,
+                    fullPoint.PowerMedianW,
+                    fullPoint.TempC));
+
+                // Phase 3: Descending curve sweep from 95% down to 5% in 5% increments (anchored to thermally settled 100%)
+                var tierSamples = new List<EfficiencyCurveSample>(19);
 
                 int stepOrdinal = 0;
-                for (int pct = 100; pct >= 5; pct -= 5)
+                for (int pct = 95; pct >= 5; pct -= 5)
                 {
                     ThrowIfContended();
                     stepOrdinal++;
                     double frac = pct / 100.0;
-                    bool isFull = pct == 100;
 
                     progress?.Report(new CurveBenchmarkProgress(
                         CurveBenchmarkPhase.CurveSweep,
-                        1 + stepOrdinal,
+                        2 + stepOrdinal,
                         TotalProgressSteps,
-                        0.08 + (stepOrdinal / 20.0) * 0.64,
-                        $"Measuring load step {pct}% ({stepOrdinal}/20)..."));
+                        0.36 + ((stepOrdinal - 1) / 19.0) * 0.62,
+                        $"Measuring load step {pct}% ({stepOrdinal}/19)..."));
 
-                    long stepTargetTotalHps = !isFull && fullSpeedBaselineHps > 0.0
+                    long stepTargetTotalHps = fullSpeedBaselineHps > 0.0
                         ? Math.Max(1L, (long)Math.Round(fullSpeedBaselineHps * frac, MidpointRounding.AwayFromZero))
                         : RateControl.FullSpeedSentinel;
 
@@ -243,12 +274,12 @@ public sealed class EfficiencyCurveRunner : IDisposable
                     for (int i = 0; i < workers.Count; i++)
                     {
                         int idx = i;
-                        long perWorkerTarget = isFull
-                            ? RateControl.FullSpeedSentinel
-                            : Math.Max(1L, (long)Math.Round(stepTargetTotalHps / (double)workers.Count, MidpointRounding.AwayFromZero));
-                        RateDirective dir = isFull
-                            ? new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel)
-                            : new RateDirective(RateMode.Capped, perWorkerTarget);
+                        long perWorkerTarget = stepTargetTotalHps != RateControl.FullSpeedSentinel
+                            ? Math.Max(1L, (long)Math.Round(stepTargetTotalHps / (double)workers.Count, MidpointRounding.AwayFromZero))
+                            : RateControl.FullSpeedSentinel;
+                        RateDirective dir = perWorkerTarget != RateControl.FullSpeedSentinel
+                            ? new RateDirective(RateMode.Capped, perWorkerTarget)
+                            : new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel);
 
                         tasks[idx] = Task.Run(() =>
                         {
@@ -277,42 +308,21 @@ public sealed class EfficiencyCurveRunner : IDisposable
                     CurveDataPoint pt = BuildCurvePoint(pct, actualHps / 1e9, ticks);
                     curvePoints.Add(pt);
 
-                    if (isFull)
-                    {
-                        fullSpeedBaselineHps = actualHps;
-                        fullLoadWatts = pt.PowerMedianW;
-                        fullLoadUtil = pt.GpuUtilPct;
-                    }
-                    else if (frac <= EfficiencyCurveSelector.RampStartFraction + 0.031)
+                    if (frac <= EfficiencyCurveSelector.RampStartFraction + 0.031)
                     {
                         tierSamples.Add(new EfficiencyCurveSample(frac, actualHps, pt.PowerMedianW, pt.GpuUtilPct));
                     }
 
                     progress?.Report(new CurveBenchmarkProgress(
                         CurveBenchmarkPhase.CurveSweep,
-                        1 + stepOrdinal,
+                        2 + stepOrdinal,
                         TotalProgressSteps,
-                        0.08 + (stepOrdinal / 20.0) * 0.64,
+                        0.36 + (stepOrdinal / 19.0) * 0.62,
                         $"Load {pct}%: {pt.ActualGhps:F3} GH/s @ {pt.PowerMedianW:F1} W ({pt.Mhpw:F1} MH/W)",
                         pt.ActualGhps,
                         pt.PowerMedianW,
                         pt.TempC));
                 }
-
-                // Phase 3: 60s Sustained FullSpeed Stability Phase
-                ThrowIfContended();
-                progress?.Report(new CurveBenchmarkProgress(
-                    CurveBenchmarkPhase.Stability60s, 22, TotalProgressSteps, 0.74,
-                    $"Measuring {options.StabilitySeconds}s sustained full-load stability..."));
-
-                CurveStabilitySummary stability = await RunStabilityPhaseAsync(
-                    workers,
-                    targetDevices,
-                    nvmlIndices,
-                    options,
-                    progress,
-                    runCts.Token).ConfigureAwait(false);
-                ThrowIfContended();
 
                 // Stop guard cleanly before building output
                 try { runCts.Cancel(); } catch { }
@@ -418,7 +428,7 @@ public sealed class EfficiencyCurveRunner : IDisposable
         }
     }
 
-    private async Task<CurveStabilitySummary> RunStabilityPhaseAsync(
+    private async Task<(CurveStabilitySummary Summary, CurveDataPoint SettledFullPoint, double SettledFullHps)> RunStabilityPhaseAsync(
         IReadOnlyList<WorkerState> workers,
         IReadOnlyList<GpuDeviceInfo> targetDevices,
         int[] nvmlIndices,
@@ -426,7 +436,9 @@ public sealed class EfficiencyCurveRunner : IDisposable
         IProgress<CurveBenchmarkProgress>? progress,
         CancellationToken ct)
     {
+        int warmupSec = Math.Max(0, options.StabilityWarmupSeconds);
         int durationSec = Math.Max(5, options.StabilitySeconds);
+        int tailWindowSec = Math.Min(10, durationSec);
         long[] liveCounters = new long[workers.Count];
         using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -443,19 +455,72 @@ public sealed class EfficiencyCurveRunner : IDisposable
         var secGhps = new List<double>(durationSec);
         var secPower = new List<double>(durationSec);
         var secTemps = new List<double>(durationSec);
+        var tail10HzTicks = new List<AggregatedTick>(tailWindowSec * 12);
         int thermalThrottleSamples = 0;
         int powerCapSamples = 0;
+        long tailStartCands = 0;
+        long tailStartStamp = 0;
+        long tailEndCands = 0;
+        long tailEndStamp = 0;
+        bool tailStarted = false;
 
         try
         {
-            // Short 1s ramp-in so stability starts cleanly at FullSpeed
-            await Task.Delay(1000, phaseCts.Token).ConfigureAwait(false);
+            // Warmup lets AdaptiveBatchSizer and GPU P-state/clocks converge before stability CV% starts.
+            if (warmupSec > 0)
+            {
+                for (int w = 1; w <= warmupSec; w++)
+                {
+                    await Task.Delay(1000, phaseCts.Token).ConfigureAwait(false);
+                    AggregatedTick wTick = SampleOnce(targetDevices, nvmlIndices);
+                    progress?.Report(new CurveBenchmarkProgress(
+                        CurveBenchmarkPhase.Stability60s,
+                        2,
+                        TotalProgressSteps,
+                        0.08 + (w / (double)warmupSec) * 0.02,
+                        $"Warming up 100% ({w}/{warmupSec}s) @ {wTick.PowerWatts:F1} W",
+                        LatestPowerW: wTick.PowerWatts,
+                        LatestTempC: wTick.TempC));
+                }
+            }
+            else
+            {
+                await Task.Delay(200, phaseCts.Token).ConfigureAwait(false);
+            }
+
             long prevTotal = SumInterlocked(liveCounters);
             long prevStamp = Stopwatch.GetTimestamp();
 
             for (int sec = 1; sec <= durationSec; sec++)
             {
-                await Task.Delay(1000, phaseCts.Token).ConfigureAwait(false);
+                bool inTail = sec > durationSec - tailWindowSec;
+                if (inTail && !tailStarted)
+                {
+                    tailStarted = true;
+                    tailStartCands = prevTotal;
+                    tailStartStamp = prevStamp;
+                }
+
+                AggregatedTick tick;
+                if (inTail)
+                {
+                    var secondSubTicks = new List<AggregatedTick>(10);
+                    for (int sub = 0; sub < 10; sub++)
+                    {
+                        await Task.Delay(100, phaseCts.Token).ConfigureAwait(false);
+                        AggregatedTick subTick = SampleOnce(targetDevices, nvmlIndices);
+                        tail10HzTicks.Add(subTick);
+                        secondSubTicks.Add(subTick);
+                    }
+
+                    tick = SummarizeSecondTicks(secondSubTicks);
+                }
+                else
+                {
+                    await Task.Delay(1000, phaseCts.Token).ConfigureAwait(false);
+                    tick = SampleOnce(targetDevices, nvmlIndices);
+                }
+
                 long nowStamp = Stopwatch.GetTimestamp();
                 long curTotal = SumInterlocked(liveCounters);
                 double dt = Math.Max(0.001, Stopwatch.GetElapsedTime(prevStamp, nowStamp).TotalSeconds);
@@ -463,7 +528,6 @@ public sealed class EfficiencyCurveRunner : IDisposable
                 prevTotal = curTotal;
                 prevStamp = nowStamp;
 
-                AggregatedTick tick = SampleOnce(targetDevices, nvmlIndices);
                 secGhps.Add(ghps);
                 if (tick.PowerWatts > 0.0) secPower.Add(tick.PowerWatts);
                 if (tick.TempC is { } tc) secTemps.Add(tc);
@@ -472,14 +536,17 @@ public sealed class EfficiencyCurveRunner : IDisposable
 
                 progress?.Report(new CurveBenchmarkProgress(
                     CurveBenchmarkPhase.Stability60s,
-                    22,
+                    2,
                     TotalProgressSteps,
-                    0.74 + (sec / (double)durationSec) * 0.24,
-                    $"60s stability ({sec}/{durationSec}s): {ghps:F3} GH/s @ {tick.PowerWatts:F1} W",
+                    0.10 + (sec / (double)durationSec) * 0.26,
+                    $"{durationSec}s stability ({sec}/{durationSec}s): {ghps:F3} GH/s @ {tick.PowerWatts:F1} W",
                     ghps,
                     tick.PowerWatts,
                     tick.TempC));
             }
+
+            tailEndCands = prevTotal;
+            tailEndStamp = prevStamp;
         }
         finally
         {
@@ -500,7 +567,15 @@ public sealed class EfficiencyCurveRunner : IDisposable
         int? tempEnd = secTemps.Count > 0 ? (int)Math.Round(secTemps[^1], MidpointRounding.AwayFromZero) : null;
         int? tempMax = secTemps.Count > 0 ? (int)Math.Round(secTemps.Max(), MidpointRounding.AwayFromZero) : null;
 
-        return new CurveStabilitySummary(
+        double tailElapsedSec = tailStarted
+            ? Math.Max(0.001, Stopwatch.GetElapsedTime(tailStartStamp, tailEndStamp).TotalSeconds)
+            : 1.0;
+        double settledFullHps = tailStarted
+            ? Math.Max(0.0, (tailEndCands - tailStartCands) / tailElapsedSec)
+            : meanGhps * 1e9;
+        CurveDataPoint settledFullPoint = BuildCurvePoint(100, settledFullHps / 1e9, tail10HzTicks);
+
+        var summary = new CurveStabilitySummary(
             DurationSeconds: durationSec,
             MeanGhps: Math.Round(meanGhps, 3),
             MedianGhps: Math.Round(medianGhps, 3),
@@ -514,6 +589,46 @@ public sealed class EfficiencyCurveRunner : IDisposable
             TempMaxC: tempMax,
             ThermalThrottleSamples: thermalThrottleSamples,
             PowerCapSamples: powerCapSamples);
+
+        return (summary, settledFullPoint, settledFullHps);
+    }
+
+    private static AggregatedTick SummarizeSecondTicks(IReadOnlyList<AggregatedTick> ticks)
+    {
+        if (ticks.Count == 0)
+        {
+            return default;
+        }
+
+        List<double> watts = ticks.Where(t => t.PowerWatts > 0.0).Select(t => t.PowerWatts).ToList();
+        List<double> utils = ticks.Select(t => t.GpuUtilPct).ToList();
+        List<double> grClocks = ticks.Where(t => t.GrClockMhz.HasValue).Select(t => t.GrClockMhz!.Value).ToList();
+        List<double> memClocks = ticks.Where(t => t.MemClockMhz.HasValue).Select(t => t.MemClockMhz!.Value).ToList();
+        List<double> temps = ticks.Where(t => t.TempC.HasValue).Select(t => t.TempC!.Value).ToList();
+
+        uint? pstate = ticks
+            .Where(t => t.PState.HasValue)
+            .GroupBy(t => t.PState!.Value)
+            .OrderByDescending(g => g.Count())
+            .Select(g => (uint?)g.Key)
+            .FirstOrDefault();
+
+        ulong throttleMask = ticks
+            .GroupBy(t => t.ThrottleMask)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefault();
+
+        return new AggregatedTick(
+            PowerWatts: Median(watts),
+            GpuUtilPct: Median(utils),
+            GrClockMhz: grClocks.Count > 0 ? Median(grClocks) : null,
+            MemClockMhz: memClocks.Count > 0 ? Median(memClocks) : null,
+            TempC: temps.Count > 0 ? temps.Max() : null,
+            PState: pstate,
+            ThrottleMask: throttleMask,
+            IsThermalThrottled: ticks.Any(t => t.IsThermalThrottled),
+            IsPowerCapped: ticks.Count(t => t.IsPowerCapped) * 2 >= ticks.Count);
     }
 
     private CurveSubmissionDocument BuildSanitizedDocument(
