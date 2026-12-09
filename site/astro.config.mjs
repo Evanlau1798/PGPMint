@@ -76,11 +76,10 @@ export default defineConfig({
         },
         {
           label: 'Interactive Tools',
-          translations: { 'zh-TW': '互動工具與站群', ja: 'ツール・リンク' },
+          translations: { 'zh-TW': '互動工具與主站', ja: 'ツール・リンク' },
           items: [
             { label: 'GPU Efficiency Explorer', translations: { 'zh-TW': '互動式顯卡能效曲線', ja: 'GPU 電力効率カーブ' }, link: '/benchmarks/' },
             { label: 'evanlau1798.com', link: 'https://evanlau1798.com/' },
-            { label: 'NBTExplorerCLI', link: 'https://nbtcli.evanlau1798.com/' },
           ],
         },
       ],

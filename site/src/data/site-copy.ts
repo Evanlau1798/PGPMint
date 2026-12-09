@@ -20,8 +20,6 @@ export const LOCALE_META: ReadonlyArray<{
 export const ECOSYSTEM = {
   siteOrigin: 'https://pgpmint.evanlau1798.com',
   hubUrl: 'https://evanlau1798.com/',
-  nbtcliUrl: 'https://nbtcli.evanlau1798.com/',
-  wpfMcpUrl: 'https://wpf-mcptools.evanlau1798.com/',
   repoUrl: 'https://github.com/Evanlau1798/PGPMint',
   releasesUrl: 'https://github.com/Evanlau1798/PGPMint/releases/latest',
   latestDownloadBase: 'https://github.com/Evanlau1798/PGPMint/releases/latest/download',
@@ -100,7 +98,7 @@ export const COPY = {
       themeAria: 'Switch color theme',
     },
     hero: {
-      headline: 'Craft a signature OpenPGP Key ID with your idle GPU.',
+      headline: 'Put your idle GPU to work on a one-of-a-kind digital signature.',
       lead: 'Zero Python or CUDA setup. Native Windows, macOS, and Linux desktop applications with encrypted vaults, 4-tier GPU power control, and a full cross-platform CLI.',
       ctaDownload: 'Download PGPMint',
       ctaCurves: 'Efficiency Curves',
@@ -275,7 +273,7 @@ export const COPY = {
       themeAria: '切換深淺色主題',
     },
     hero: {
-      headline: '用你的閒置算力打造專屬的個性化簽名',
+      headline: '用閒置顯卡算力，打造獨一無二的數位簽名。',
       lead: '免裝 Python 與 CUDA Toolkit。原生 Windows、macOS 與 Linux 桌面應用程式，內建加密金鑰庫、四檔 GPU 智慧能效控制與完整跨平台 CLI。',
       ctaDownload: '下載 PGPMint',
       ctaCurves: '能效曲線',
@@ -450,7 +448,7 @@ export const COPY = {
       themeAria: 'カラーテーマを切り替え',
     },
     hero: {
-      headline: '余剰 GPU 演算力で、あなただけの署名用 Key ID を。',
+      headline: '余剰 GPU の力で、世界にひとつのデジタル署名を。',
       lead: 'Python や CUDA の導入は不要。暗号化ボールトと 4 段階 GPU 電力制御を備えた Windows・macOS・Linux ネイティブデスクトップアプリとクロスプラットフォーム CLI。',
       ctaDownload: 'PGPMint をダウンロード',
       ctaCurves: '電力効率カーブ',

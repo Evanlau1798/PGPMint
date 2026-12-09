@@ -32,6 +32,22 @@ const docsHref = withBase(localePath(locale, '/docs/'));
   <section class="pgm-section">
     <div class="pgm-container">
       <div class="pgm-section-head">
+        <h2>{c.features.heading}</h2>
+      </div>
+      <div class="pgm-grid-2">
+        {c.features.items.map((item) => (
+          <article class="pgm-card">
+            <h3>{item.title}</h3>
+            <p>{item.desc}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="pgm-section">
+    <div class="pgm-container">
+      <div class="pgm-section-head">
         <h2>{c.platforms.heading}</h2>
       </div>
       <div class="pgm-grid-3">
@@ -48,8 +64,6 @@ const docsHref = withBase(localePath(locale, '/docs/'));
     </div>
   </section>
 
-  <DownloadSection locale={locale} />
-
   <section class="pgm-section" id="benchmarks">
     <div class="pgm-container">
       <div class="pgm-section-head">
@@ -60,19 +74,5 @@ const docsHref = withBase(localePath(locale, '/docs/'));
     </div>
   </section>
 
-  <section class="pgm-section">
-    <div class="pgm-container">
-      <div class="pgm-section-head">
-        <h2>{c.features.heading}</h2>
-      </div>
-      <div class="pgm-grid-2">
-        {c.features.items.map((item) => (
-          <article class="pgm-card">
-            <h3>{item.title}</h3>
-            <p>{item.desc}</p>
-          </article>
-        ))}
-      </div>
-    </div>
-  </section>
+  <DownloadSection locale={locale} />
 </SiteChrome>
