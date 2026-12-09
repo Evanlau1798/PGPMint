@@ -160,7 +160,7 @@
   flex-shrink: 0;
 }
 
-.pgm-nav-burger {
+.pgm-icon-btn.pgm-nav-burger {
   display: none;
 }
 
@@ -841,7 +841,7 @@
     padding: 0 16px;
   }
 
-  .pgm-nav-burger {
+  .pgm-icon-btn.pgm-nav-burger {
     display: inline-flex;
   }
 

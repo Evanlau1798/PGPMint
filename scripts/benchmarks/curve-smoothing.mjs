@@ -128,7 +128,7 @@ export function niceTightMax(maxVal, targetTicks = 5) {
   const rough = padded / Math.max(1, targetTicks);
   const mag = 10 ** Math.floor(Math.log10(rough));
   const norm = rough / mag;
-  const mult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  const mult = norm <= 1.3 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
   const step = mult * mag;
   return { step, max: Math.ceil(padded / step) * step };
 }
