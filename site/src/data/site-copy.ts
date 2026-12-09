@@ -100,7 +100,7 @@ export const COPY = {
       themeAria: 'Switch color theme',
     },
     hero: {
-      headline: 'Mint custom OpenPGP Key IDs at tens of billions of hashes per second.',
+      headline: 'Craft a signature OpenPGP Key ID with your idle GPU.',
       lead: 'Zero Python or CUDA setup. Native Windows, macOS, and Linux desktop applications with encrypted vaults, 4-tier GPU power control, and a full cross-platform CLI.',
       ctaDownload: 'Download PGPMint',
       ctaCurves: 'Efficiency Curves',
@@ -275,7 +275,7 @@ export const COPY = {
       themeAria: '切換深淺色主題',
     },
     hero: {
-      headline: '以每秒數百億次算力，打造專屬 OpenPGP Key ID。',
+      headline: '用你的閒置算力打造專屬的個性化簽名',
       lead: '免裝 Python 與 CUDA Toolkit。原生 Windows、macOS 與 Linux 桌面應用程式，內建加密金鑰庫、四檔 GPU 智慧能效控制與完整跨平台 CLI。',
       ctaDownload: '下載 PGPMint',
       ctaCurves: '能效曲線',
@@ -450,7 +450,7 @@ export const COPY = {
       themeAria: 'カラーテーマを切り替え',
     },
     hero: {
-      headline: '毎秒数百億ハッシュで、理想の OpenPGP Key ID を生成。',
+      headline: '余剰 GPU 演算力で、あなただけの署名用 Key ID を。',
       lead: 'Python や CUDA の導入は不要。暗号化ボールトと 4 段階 GPU 電力制御を備えた Windows・macOS・Linux ネイティブデスクトップアプリとクロスプラットフォーム CLI。',
       ctaDownload: 'PGPMint をダウンロード',
       ctaCurves: '電力効率カーブ',
