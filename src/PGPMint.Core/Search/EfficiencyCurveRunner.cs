@@ -970,27 +970,34 @@ public sealed class EfficiencyCurveRunner : IDisposable
         CancellationToken ct)
     {
         var fullDirective = new RateDirective(RateMode.FullSpeed, RateControl.FullSpeedSentinel);
-        while (!ct.IsCancellationRequested)
+        try
         {
-            if (w.Cursor >= w.End)
+            while (!ct.IsCancellationRequested)
             {
-                w.RotateKeys(ct);
+                if (w.Cursor >= w.End)
+                {
+                    w.RotateKeys(ct);
+                }
+
+                uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, fullDirective, w.End - w.Cursor);
+                long before = Stopwatch.GetTimestamp();
+                SearchBatchResult res = w.Device.ScanBatch(w.PubKeys, w.Cursor, stamps, pattern, capacity: 1, resultMode: SearchResultMode.FindOne);
+                double wallMs = res.DispatchWallMilliseconds ?? Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+                if (!res.HashRangeFullyProcessed || !res.ResultsComplete)
+                {
+                    throw new InvalidOperationException($"GPU returned incomplete batch on {w.Device.Info.Name}.");
+                }
+
+                uint completedStamps = (uint)Math.Clamp(res.UniqueCandidatesCompleted / Math.Max(1, w.Device.KeysPerBatch), 0, stamps);
+                w.Sizer.Observe(Math.Max(1u, completedStamps), wallMs);
+                Interlocked.Add(ref counters[index], res.UniqueCandidatesCompleted);
+
+                AdvanceOrRotate(w, stamps, pattern, res, ct);
             }
-
-            uint stamps = RateControl.ComputeBatchTimestamps(w.Sizer.NextCandidateLimit, w.Device.KeysPerBatch, fullDirective, w.End - w.Cursor);
-            long before = Stopwatch.GetTimestamp();
-            SearchBatchResult res = w.Device.ScanBatch(w.PubKeys, w.Cursor, stamps, pattern, capacity: 1, resultMode: SearchResultMode.FindOne);
-            double wallMs = res.DispatchWallMilliseconds ?? Stopwatch.GetElapsedTime(before).TotalMilliseconds;
-            if (!res.HashRangeFullyProcessed || !res.ResultsComplete)
-            {
-                throw new InvalidOperationException($"GPU returned incomplete batch on {w.Device.Info.Name}.");
-            }
-
-            uint completedStamps = (uint)Math.Clamp(res.UniqueCandidatesCompleted / Math.Max(1, w.Device.KeysPerBatch), 0, stamps);
-            w.Sizer.Observe(Math.Max(1u, completedStamps), wallMs);
-            Interlocked.Add(ref counters[index], res.UniqueCandidatesCompleted);
-
-            AdvanceOrRotate(w, stamps, pattern, res, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Normal phase completion or cancellation
         }
     }
 
@@ -1010,12 +1017,28 @@ public sealed class EfficiencyCurveRunner : IDisposable
                 throw new InvalidOperationException("GPU hit verification failed CPU SHA-1 oracle.");
             }
 
+            if (ct.IsCancellationRequested)
+            {
+                w.Cursor = w.End;
+                return;
+            }
+
             w.RotateKeys(ct);
             return;
         }
 
         ulong next = (ulong)w.Cursor + stamps;
-        if (next >= w.End) w.RotateKeys(ct);
+        if (next >= w.End)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                w.Cursor = w.End;
+            }
+            else
+            {
+                w.RotateKeys(ct);
+            }
+        }
         else w.Cursor = (uint)next;
     }
 
@@ -1090,10 +1113,8 @@ public sealed class EfficiencyCurveRunner : IDisposable
 
         public void RotateKeys(CancellationToken ct)
         {
-            KeySchedulePool.ZeroKeys(Keys);
-            Keys = Array.Empty<Ed25519KeyPair>();
-
             PreparedKeyGroup next = _keyPool.TakeNext(ct);
+            KeySchedulePool.ZeroKeys(Keys);
             Keys = next.Keys;
             PubKeys = next.PublicKeys;
 

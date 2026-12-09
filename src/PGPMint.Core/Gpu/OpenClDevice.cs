@@ -86,10 +86,20 @@ public sealed unsafe class OpenClDevice : IGpuSearchDevice
 
         Array.Copy(Sha1ScheduleHelper.PhaseConstants, 0, _scheduleParamHost, FourKeyCount * Sha1ScheduleHelper.ScheduleRounds, 4);
 
-        // Keep a coarse device ceiling above the adaptive batch limit.
-        MaxCandidatesPerBatch = info.DedicatedVideoMemoryBytes >= 6UL * 1024UL * 1024UL * 1024UL
+        ulong batchMemoryBytes = info.DedicatedVideoMemoryBytes;
+        if (batchMemoryBytes < 6UL * 1024UL * 1024UL * 1024UL)
+        {
+            ulong queriedGlobal = 0;
+            if (OpenClNative.clGetDeviceInfo(deviceId, OpenClNative.ClDeviceGlobalMemSize, (nuint)sizeof(ulong), &queriedGlobal, null) == OpenClNative.ClSuccess)
+            {
+                batchMemoryBytes = Math.Max(batchMemoryBytes, queriedGlobal);
+            }
+        }
+
+        // Keep a coarse device ceiling above the adaptive batch limit (supports high-RAM unified-memory GPUs like GB10).
+        MaxCandidatesPerBatch = batchMemoryBytes >= 6UL * 1024UL * 1024UL * 1024UL
             ? (1L << 30)
-            : info.DedicatedVideoMemoryBytes >= 4UL * 1024UL * 1024UL * 1024UL
+            : batchMemoryBytes >= 4UL * 1024UL * 1024UL * 1024UL
                 ? (1L << 29)
                 : (1L << 27);
 
