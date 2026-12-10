@@ -71,7 +71,7 @@ export function renderFeaturedSvg(dataset, theme = 'dark') {
 
   const width = 980;
   const height = 430;
-  const pad = { top: 26, right: 196, bottom: 52, left: 68 };
+  const pad = { top: 26, right: 216, bottom: 52, left: 68 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -136,23 +136,53 @@ export function renderFeaturedSvg(dataset, theme = 'dark') {
     lines.push(`    <circle cx="${peak.x.toFixed(1)}" cy="${peak.y.toFixed(1)}" r="4.5" fill="${color}" stroke="${pal.bg}" stroke-width="1.8" />`);
     labelSpecs.push({
       name: e.displayName,
-      sub: `${e.peakGhps.toFixed(1)} GH/s`,
-      x: Math.min(peak.x + 10, pad.left + plotW + 10),
-      y: peak.y,
+      peakX: peak.x,
+      peakY: peak.y,
+      labelY: peak.y,
       color,
     });
   }
   lines.push('  </g>');
 
-  labelSpecs.sort((a, b) => a.y - b.y);
-  for (let i = 1; i < labelSpecs.length; i++) {
-    if (labelSpecs[i].y - labelSpecs[i - 1].y < 22) {
-      labelSpecs[i].y = labelSpecs[i - 1].y + 22;
+  // Bidirectional relaxation in right-margin label lane (keeps plot area 100% clear of text)
+  const minY = pad.top + 14;
+  const maxY = pad.top + plotH - 8;
+  labelSpecs.sort((a, b) => a.labelY - b.labelY);
+  const gap = labelSpecs.length > 1 ? Math.min(22, (maxY - minY) / (labelSpecs.length - 1)) : 22;
+  for (const lbl of labelSpecs) lbl.labelY = Math.max(minY, Math.min(maxY, lbl.labelY));
+  for (let iter = 0; iter < 12; iter++) {
+    for (let i = 1; i < labelSpecs.length; i++) {
+      const diff = labelSpecs[i].labelY - labelSpecs[i - 1].labelY;
+      if (diff < gap) {
+        const push = (gap - diff) / 2;
+        labelSpecs[i - 1].labelY -= push;
+        labelSpecs[i].labelY += push;
+      }
+    }
+    if (labelSpecs.length > 0 && labelSpecs[0].labelY < minY) labelSpecs[0].labelY = minY;
+    for (let i = 1; i < labelSpecs.length; i++) {
+      if (labelSpecs[i].labelY < labelSpecs[i - 1].labelY + gap) {
+        labelSpecs[i].labelY = labelSpecs[i - 1].labelY + gap;
+      }
+    }
+    const last = labelSpecs.length - 1;
+    if (last >= 0 && labelSpecs[last].labelY > maxY) labelSpecs[last].labelY = maxY;
+    for (let i = last - 1; i >= 0; i--) {
+      if (labelSpecs[i].labelY > labelSpecs[i + 1].labelY - gap) {
+        labelSpecs[i].labelY = labelSpecs[i + 1].labelY - gap;
+      }
     }
   }
+
+  const gutterStart = pad.left + plotW + 3;
+  const gutterEnd = pad.left + plotW + 14;
+  const dotX = pad.left + plotW + 19;
+  const textX = pad.left + plotW + 26;
   for (const lbl of labelSpecs) {
-    const y = Math.min(pad.top + plotH - 6, Math.max(pad.top + 14, lbl.y + 4));
-    lines.push(`  <text x="${lbl.x.toFixed(1)}" y="${y.toFixed(1)}" fill="${lbl.color}" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" font-weight="700">${esc(lbl.name)}</text>`);
+    const startX = Math.min(lbl.peakX + 6, gutterStart);
+    lines.push(`  <path d="M ${startX.toFixed(1)} ${lbl.peakY.toFixed(1)} L ${gutterStart.toFixed(1)} ${lbl.peakY.toFixed(1)} L ${gutterEnd.toFixed(1)} ${lbl.labelY.toFixed(1)}" fill="none" stroke="${lbl.color}" stroke-width="1.1" stroke-dasharray="2 3" stroke-opacity="0.34" />`);
+    lines.push(`  <circle cx="${dotX.toFixed(1)}" cy="${lbl.labelY.toFixed(1)}" r="3" fill="${lbl.color}" />`);
+    lines.push(`  <text x="${textX.toFixed(1)}" y="${(lbl.labelY + 3.8).toFixed(1)}" fill="${lbl.color}" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" font-weight="700">${esc(lbl.name)}</text>`);
   }
 
   lines.push('</svg>');

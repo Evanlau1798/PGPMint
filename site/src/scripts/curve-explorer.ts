@@ -312,6 +312,46 @@ function niceTightScale(maxVal: number, targetTicks: number): { step: number; ma
   return { step, max: Math.ceil(padded / step) * step };
 }
 
+function relaxLabelPositions<T extends { labelY: number }>(
+  items: T[],
+  minY: number,
+  maxY: number,
+  preferredGap: number
+): void {
+  if (items.length === 0) return;
+  items.sort((a, b) => a.labelY - b.labelY);
+  const gap = items.length > 1 ? Math.min(preferredGap, (maxY - minY) / (items.length - 1)) : preferredGap;
+  for (const item of items) {
+    item.labelY = Math.max(minY, Math.min(maxY, item.labelY));
+  }
+  for (let iter = 0; iter < 12; iter++) {
+    let moved = false;
+    for (let i = 1; i < items.length; i++) {
+      const diff = items[i].labelY - items[i - 1].labelY;
+      if (diff < gap) {
+        const push = (gap - diff) / 2;
+        items[i - 1].labelY -= push;
+        items[i].labelY += push;
+        moved = true;
+      }
+    }
+    if (items[0].labelY < minY) items[0].labelY = minY;
+    for (let i = 1; i < items.length; i++) {
+      if (items[i].labelY < items[i - 1].labelY + gap) {
+        items[i].labelY = items[i - 1].labelY + gap;
+      }
+    }
+    const last = items.length - 1;
+    if (items[last].labelY > maxY) items[last].labelY = maxY;
+    for (let i = last - 1; i >= 0; i--) {
+      if (items[i].labelY > items[i + 1].labelY - gap) {
+        items[i].labelY = items[i + 1].labelY - gap;
+      }
+    }
+    if (!moved) break;
+  }
+}
+
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(
@@ -489,8 +529,8 @@ export function initCurveExplorer(root: HTMLElement): void {
     }
 
     const pad = isMobile
-      ? { top: 24, right: 20, bottom: 48, left: 52 }
-      : { top: 24, right: 196, bottom: 52, left: 68 };
+      ? { top: 24, right: 18, bottom: 48, left: 52 }
+      : { top: 24, right: 216, bottom: 52, left: 68 };
     const plotW = Math.max(120, width - pad.left - pad.right);
     const plotH = Math.max(120, height - pad.top - pad.bottom);
 
@@ -706,7 +746,14 @@ export function initCurveExplorer(root: HTMLElement): void {
       tierInfo?: { label: string; selectionMode: string };
     }
 
-    const labelSpecs: Array<{ entry: CurveEntry; x: number; y: number; color: string }> = [];
+    const labelSpecs: Array<{
+      entry: CurveEntry;
+      peakX: number;
+      peakY: number;
+      labelY: number;
+      inPlot: boolean;
+      color: string;
+    }> = [];
     const hitPoints: HitPoint[] = [];
     const curvesLayer = createSvg('g');
 
@@ -784,6 +831,7 @@ export function initCurveExplorer(root: HTMLElement): void {
           prevTierY = ty;
 
           const tLbl = createSvg('text', {
+            class: 'pgm-tier-label',
             x: tx.toFixed(1),
             y: (ty + yOffset).toFixed(1),
             'text-anchor': 'middle',
@@ -817,37 +865,100 @@ export function initCurveExplorer(root: HTMLElement): void {
 
       g.appendChild(clipped);
       curvesLayer.appendChild(g);
+      const inPlot =
+        peak.x >= pad.left - 1 &&
+        peak.x <= pad.left + plotW + 1 &&
+        peak.y >= pad.top - 1 &&
+        peak.y <= pad.top + plotH + 1;
       labelSpecs.push({
         entry,
-        x: isMobile ? Math.min(peak.x - 6, pad.left + plotW - 4) : Math.min(peak.x + 10, pad.left + plotW + 10),
-        y: isMobile ? peak.y - 10 : peak.y,
+        peakX: peak.x,
+        peakY: peak.y,
+        labelY: peak.y,
+        inPlot,
         color,
       });
     }
 
-    // End-of-curve collision avoidance
-    labelSpecs.sort((a, b) => a.y - b.y);
-    const minSep = isMobile ? 15 : 18;
-    for (let i = 1; i < labelSpecs.length; i++) {
-      if (labelSpecs[i].y - labelSpecs[i - 1].y < minSep) {
-        labelSpecs[i].y = labelSpecs[i - 1].y + minSep;
-      }
-    }
+    // Desktop right-margin direct labeling (keeps plot area 100% unobstructed; mobile relies on legend pills below)
+    if (!isMobile) {
+      const marginMinY = pad.top + 12;
+      const marginMaxY = pad.top + plotH - 8;
+      relaxLabelPositions(labelSpecs, marginMinY, marginMaxY, 20);
 
-    for (const spec of labelSpecs) {
-      const g = curvesLayer.querySelector<SVGGElement>(`.pgm-curve-group[data-key="${CSS.escape(spec.entry.bucketKey)}"]`);
-      if (!g) continue;
-      const lbl = createSvg('text', {
-        x: spec.x.toFixed(1),
-        y: Math.min(pad.top + plotH - 6, Math.max(pad.top + 14, spec.y + 4)).toFixed(1),
-        'text-anchor': isMobile ? 'end' : 'start',
-        fill: spec.color,
-        'font-size': isMobile ? 10 : 11.5,
-        'font-weight': 700,
-        'font-family': 'var(--sl-font-mono)',
-      });
-      lbl.textContent = spec.entry.displayName;
-      g.appendChild(lbl);
+      const gutterStart = pad.left + plotW + 3;
+      const gutterEnd = pad.left + plotW + 14;
+      const dotX = pad.left + plotW + 19;
+      const textX = pad.left + plotW + 26;
+
+      for (const spec of labelSpecs) {
+        const g = curvesLayer.querySelector<SVGGElement>(
+          `.pgm-curve-group[data-key="${CSS.escape(spec.entry.bucketKey)}"]`
+        );
+        if (!g) continue;
+
+        if (spec.inPlot) {
+          const lineStartX = Math.min(spec.peakX + 6, gutterStart);
+          const leaderPath = `M ${lineStartX.toFixed(1)} ${spec.peakY.toFixed(1)} L ${gutterStart.toFixed(1)} ${spec.peakY.toFixed(1)} L ${gutterEnd.toFixed(1)} ${spec.labelY.toFixed(1)}`;
+          g.appendChild(createSvg('path', {
+            class: 'pgm-leader-line',
+            d: leaderPath,
+            fill: 'none',
+            stroke: spec.color,
+            'stroke-width': 1.1,
+            'stroke-dasharray': '2 3',
+            'stroke-opacity': 0.3,
+          }));
+        }
+
+        const labelHit = createSvg('g', {
+          class: 'pgm-end-label',
+          style: 'cursor: pointer;',
+        });
+        labelHit.appendChild(createSvg('rect', {
+          x: (gutterEnd - 2).toFixed(1),
+          y: (spec.labelY - 9).toFixed(1),
+          width: (pad.right - 12).toFixed(1),
+          height: 18,
+          fill: 'transparent',
+        }));
+        labelHit.appendChild(createSvg('circle', {
+          cx: dotX.toFixed(1),
+          cy: spec.labelY.toFixed(1),
+          r: 3,
+          fill: spec.color,
+        }));
+        const lbl = createSvg('text', {
+          x: textX.toFixed(1),
+          y: (spec.labelY + 3.8).toFixed(1),
+          'text-anchor': 'start',
+          fill: spec.color,
+          'font-size': 11,
+          'font-weight': 700,
+          'font-family': 'var(--sl-font-mono)',
+        });
+        lbl.textContent = spec.entry.displayName;
+        labelHit.appendChild(lbl);
+
+        const key = spec.entry.bucketKey;
+        labelHit.addEventListener('pointerenter', () => {
+          hoveredKey = key;
+          updateFocusClasses();
+        });
+        labelHit.addEventListener('pointerleave', () => {
+          if (hoveredKey === key) {
+            hoveredKey = null;
+            updateFocusClasses();
+          }
+        });
+        labelHit.addEventListener('click', () => {
+          if (pinnedKeys.has(key)) pinnedKeys.delete(key);
+          else pinnedKeys.add(key);
+          updateFocusClasses();
+        });
+
+        g.appendChild(labelHit);
+      }
     }
 
     svg.appendChild(curvesLayer);

@@ -796,6 +796,23 @@ header .right-group {
   stroke-width: 3.4;
 }
 
+.pgm-leader-line {
+  transition: stroke-opacity 0.16s ease, stroke-width 0.16s ease;
+}
+
+.pgm-curve-group.is-active .pgm-leader-line {
+  stroke-opacity: 0.85;
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+
+.pgm-tier-label {
+  paint-order: stroke;
+  stroke: var(--pgm-surface-code);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
 .pgm-tooltip {
   position: absolute;
   pointer-events: none;
