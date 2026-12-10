@@ -1100,55 +1100,139 @@ header .right-group {
   justify-content: flex-end;
 }
 
-/* Compute Credit Bar (Benchmarks Page) */
-.pgm-credit-bar {
-  margin-top: 20px;
-  padding: 16px 20px;
+/* Compute Credit & Anti-Mining Warning Card (Benchmarks Page) */
+.pgm-credit-card {
+  margin-top: 22px;
   border-radius: 12px;
   border: 1px solid var(--pgm-border);
   background: var(--pgm-surface);
+  overflow: hidden;
+}
+
+.pgm-credit-top {
+  padding: 18px 20px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 18px;
   flex-wrap: wrap;
 }
 
-.pgm-credit-info {
-  flex: 1 1 320px;
+.pgm-credit-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1 1 360px;
 }
 
-.pgm-credit-title {
+.pgm-credit-logo {
+  flex-shrink: 0;
+  display: inline-flex;
+  margin-top: 2px;
+  border-radius: 8px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.pgm-credit-logo:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.pgm-credit-info {
+  min-width: 0;
+}
+
+.pgm-credit-heading {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.pgm-credit-heading h2 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.3;
   color: var(--pgm-text);
 }
 
-.pgm-credit-title svg {
-  color: var(--pgm-accent-text);
-  flex-shrink: 0;
-}
-
-.pgm-credit-title h2 {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1.3;
+.pgm-credit-tagline {
+  font-size: 0.78rem;
+  font-family: var(--sl-font-mono);
+  color: var(--pgm-text-dim);
 }
 
 .pgm-credit-info p {
   margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.5;
+  font-size: 0.85rem;
+  line-height: 1.55;
   color: var(--pgm-text-secondary);
+}
+
+.pgm-credit-about {
+  margin-top: 6px !important;
+  font-size: 0.8rem !important;
+  color: var(--pgm-text-dim) !important;
 }
 
 .pgm-credit-link {
   flex-shrink: 0;
   font-size: 0.84rem;
   padding: 8px 14px;
+}
+
+.pgm-credit-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid rgba(245, 158, 11, 0.28);
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--pgm-text);
+}
+
+html[data-theme='light'] .pgm-credit-warning {
+  border-top-color: rgba(217, 119, 6, 0.28);
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.pgm-credit-warning-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #f59e0b;
+}
+
+html[data-theme='light'] .pgm-credit-warning-icon {
+  color: #b45309;
+}
+
+.pgm-credit-warning-body {
+  min-width: 0;
+  font-size: 0.83rem;
+  line-height: 1.58;
+}
+
+.pgm-credit-warning-body > strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  color: #fbbf24;
+}
+
+html[data-theme='light'] .pgm-credit-warning-body > strong {
+  color: #92400e;
+}
+
+.pgm-credit-warning-body p {
+  margin: 0;
+  color: var(--pgm-text-secondary);
+}
+
+.pgm-credit-warning-body p strong {
+  color: var(--pgm-text);
+  font-weight: 600;
 }
 
 /* Footer */
