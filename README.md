@@ -72,6 +72,7 @@ End-to-end sustained `Max`-tier throughput across physical GPUs (measured with t
 
 | Device / OS | Backend | Settled `100%` Speed | Power / Efficiency | 60s Stability & Notes |
 |---|---|---|---|---|
+| **RTX PRO 6000 WS (Linux x64, 500 W Cap)** | **OpenCL** (`v10`, `4x128`) | **87.53 GH/s** | `500.0 W` (**`175.05 MH/W`**) | 60s mean `89.10 GH/s` (`CV 1.39%`, 0/60 throttle, 78 C) |
 | **RTX 5090 (Linux x64, 450 W Cap)** | **OpenCL** (`v10`, `4x128`) | **75.67 GH/s** | `450.0 W` (**`168.15 MH/W`**) | 60s mean `76.30 GH/s` (`CV 0.87%`, 0/60 throttle) |
 | **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`v10`, `4x128`) | **45.05 GH/s** | `516.1 W` (`87.30 MH/W`) | Dual `300 W` cap; 60s mean `48.18 GH/s` (thermal-limited dual-slot) |
 | **RTX 5070 Ti (Windows 11 x64, 350 W OC)** | **OpenCL** (`v10`, `4x128`) | **36.75 GH/s** | `247.8 W` (**`148.32 MH/W`**) | 60s mean `36.63 GH/s` (`CV 1.43%`, 0/60 throttle, 65 C; community PR #1) |
@@ -206,7 +207,7 @@ SHA-1 GPU pipeline internals, calibration logic, `.pgpmint-sync` design, custom 
 
 ## Acknowledgements & Cloud GPU Usage Notice
 
-Special thanks to **[gputw.ai](https://gputw.ai)** for providing the GPU compute resources used for the RTX 5090, RTX 3090, RTX 3090 x2 NVLink, and DGX Spark 128GB (NVIDIA GB10) benchmark and power-efficiency curve testing in this repository.
+Special thanks to **[gputw.ai](https://gputw.ai)** for providing the GPU compute resources used for the RTX PRO 6000, RTX 5090, RTX 3090, RTX 3090 x2 NVLink, and DGX Spark 128GB (NVIDIA GB10) benchmark and power-efficiency curve testing in this repository.
 
 > [!WARNING]
 > **Cloud / Rented GPU Anti-Mining Risk Notice**: PGPMint performs sustained, compute-bound GPU SHA-1 hashing across its compute kernels. To cloud infrastructure telemetry and automated abuse-detection systems, its GPU utilization, clock profile, and continuous board power draw closely resemble cryptocurrency proof-of-work mining. **Do not start continuous PGPMint workloads on rented or cloud GPU instances without first reviewing the provider's Terms of Service / Acceptable Use Policy and obtaining explicit confirmation where required**, as unverified prolonged runs may trigger automated anti-mining enforcement and result in account suspension or termination.

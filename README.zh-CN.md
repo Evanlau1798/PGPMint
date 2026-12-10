@@ -72,6 +72,7 @@ PGPMint 利用显卡高速生成 **OpenPGP v4（`Ed25519Legacy`）** 密钥，�
 
 | 设备 / 操作系统 | 后端 | 100% 热稳态算力 | 功耗 / 每瓦能效 | 60 秒稳定度与备注 |
 |---|---|---|---|---|
+| **RTX PRO 6000 WS（Linux x64，500 W 上限）** | **OpenCL**（`v10`，`4x128`） | **87.53 GH/s** | `500.0 W`（**`175.05 MH/W`**） | 60 秒均值 `89.10 GH/s`（`CV 1.39%`，零热降频，78°C） |
 | **RTX 5090（Linux x64，450 W 上限）** | **OpenCL**（`v10`，`4x128`） | **75.67 GH/s** | `450.0 W`（**`168.15 MH/W`**） | 60 秒均值 `76.30 GH/s`（`CV 0.87%`，零热降频） |
 | **RTX 3090 x2 NVLink（Linux x64）** | **OpenCL**（`v10`，`4x128`） | **45.05 GH/s** | `516.1 W`（`87.30 MH/W`） | 双卡 `300 W` 上限；60 秒均值 `48.18 GH/s`（双槽高温限频环境） |
 | **RTX 5070 Ti（Windows 11 x64，350 W OC）** | **OpenCL**（`v10`，`4x128`） | **36.75 GH/s** | `247.8 W`（**`148.32 MH/W`**） | 60 秒均值 `36.63 GH/s`（`CV 1.43%`，零热降频，65°C；社区 PR #1） |
@@ -206,7 +207,7 @@ SHA-1 显卡流水线、30 秒校准与 `.pgpmint-sync` 机制、自定义翻译
 
 ## 致谢与云端 GPU 使用警示
 
-特别感谢 **[gputw.ai](https://gputw.ai)** 提供 RTX 5090、RTX 3090、RTX 3090 x2 NVLink 与 DGX Spark 128GB（NVIDIA GB10）性能基准测试与算力／每瓦效率曲线测量所需的 GPU 算力支持。
+特别感谢 **[gputw.ai](https://gputw.ai)** 提供 RTX PRO 6000、RTX 5090、RTX 3090、RTX 3090 x2 NVLink 与 DGX Spark 128GB（NVIDIA GB10）性能基准测试与算力／每瓦效率曲线测量所需的 GPU 算力支持。
 
 > [!WARNING]
 > **云端／租用 GPU 反挖矿检测风险提示**：PGPMint 在搜索 OpenPGP Key ID 时会进行长时间、高满载的 GPU SHA-1 哈希演算，其计算特征、GPU 占用与持续功耗表现与**加密货币挖矿（Proof-of-Work Mining）极为相似**。**在未提前确认服务商使用条款（Terms of Service / Acceptable Use Policy）或获得许可之前，请勿直接在租用或云端 GPU 实例上启动长时间计算**，否则可能触发后台的反挖矿检测机制并导致**账号被封禁或停用**。
