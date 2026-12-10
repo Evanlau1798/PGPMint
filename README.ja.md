@@ -74,6 +74,7 @@ PGPMint は 16 桁の 16 進数 Key ID が任意パターンに一致する **Op
 |---|---|---|---|---|
 | **RTX 5090 (Linux x64, 450 W 上限)** | **OpenCL** (`v10`, `4x128`) | **75.67 GH/s** | `450.0 W` (**`168.15 MH/W`**) | 60 秒平均 `76.30 GH/s` (`CV 0.87%`, サーマルスロットルなし) |
 | **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`v10`, `4x128`) | **45.05 GH/s** | `516.1 W` (`87.30 MH/W`) | デュアル `300 W` 上限；60 秒平均 `48.18 GH/s`（高熱密度環境） |
+| **RTX 5070 Ti (Windows 11 x64, 350 W OC)** | **OpenCL** (`v10`, `4x128`) | **36.75 GH/s** | `247.8 W` (**`148.32 MH/W`**) | 60 秒平均 `36.63 GH/s` (`CV 1.43%`, サーマルスロットルなし, 65°C; コミュニティ PR #1) |
 | **RTX 3090 (Linux x64, 300 W 上限)** | **OpenCL** (`v10` IMAD, `4x128`) | **27.71 GH/s** | `299.4 W` (`92.53 MH/W`) | 60 秒平均 `27.98 GH/s` (`CV 1.65%`, サーマルスロットルなし) |
 | **RTX 3080 (Windows 11 x64)** | **Vulkan** (`v10` IMAD, `4x128`) | **24.95 GH/s** | `348.7 W` (`71.56 MH/W`) | 60 秒平均 `24.94 GH/s` (`CV 0.62%`)；バランス `72.03 MH/W` (`68.2 W`) |
 | **NVIDIA GB10 / DGX Spark 128GB (Linux ARM64)** | **OpenCL** (`v10`, `4x128`) | **15.86 GH/s** | `50.1 W` (**`316.37 MH/W`**) | 60 秒平均 `15.85 GH/s` (`CV 1.39%`, サーマルスロットルなし, 64°C) |
@@ -81,7 +82,7 @@ PGPMint は 16 桁の 16 進数 Key ID が任意パターンに一致する **Op
 | **Intel Alder Lake UHD (Rocky 9.8)** | **Vulkan** | **566.99 MH/s** 最大 | — | キャリブレーション中央値 `561.90 MH/s` (Mesa 25.2.7) |
 
 <p align="center">
-  <a href="https://pgpmint.evanlau1798.com/benchmarks/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-dark.svg" /><img src="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-light.svg" alt="PGPMint 代表 GPU 電力効率カーブ（消費電力 W 対 探索速度 GH/s）— クリックしてインタラクティブ表示を開く" width="100%" /></picture></a>
+  <a href="https://pgpmint.evanlau1798.com/ja/benchmarks/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-dark.svg" /><img src="https://raw.githubusercontent.com/Evanlau1798/PGPMint/benchmark-data/aggregated/curves-light.svg" alt="PGPMint 代表 GPU 電力効率カーブ（消費電力 W 対 探索速度 GH/s）— クリックしてインタラクティブ表示を開く" width="100%" /></picture></a>
 </p>
 
 インタラクティブな電力効率グラフ（GH/s・MH/W・対数スケール・4 段階マーカー・コミュニティ GPU 比較）は **[pgpmint.evanlau1798.com/benchmarks](https://pgpmint.evanlau1798.com/benchmarks/)** から閲覧でき、詳細な実測ログは **[guides/benchmarks.md](guides/benchmarks.md)**（英語）にまとめています。

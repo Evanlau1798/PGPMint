@@ -29,11 +29,27 @@ try {
   assert.equal(validateSubmission(noisyDoc).valid, true);
   fs.writeFileSync(path.join(rtx3090Dir, '20261209-noisy-rtx3090.json'), JSON.stringify(noisyDoc, null, 2));
 
+  // 2b. Add an oc-350w RTX 5070 Ti sample to verify OC bucket display label formatting & featured match
+  const ocDoc = structuredClone(baseDoc);
+  ocDoc.gpu.model = 'NVIDIA GeForce RTX 5070 Ti';
+  ocDoc.gpu.slug = 'nvidia-geforce-rtx-5070-ti';
+  ocDoc.gpu.powerLimitEnforcedW = 350;
+  ocDoc.gpu.powerLimitDefaultW = 300;
+  ocDoc.gpu.powerCapBucket = 'oc-350w';
+  ocDoc.contentSha256 = computeCanonicalDigest(ocDoc);
+  assert.equal(validateSubmission(ocDoc).valid, true);
+  const rtx5070TiDir = path.join(subsDir, 'nvidia-geforce-rtx-5070-ti');
+  fs.mkdirSync(rtx5070TiDir, { recursive: true });
+  fs.writeFileSync(path.join(rtx5070TiDir, '20261210-rtx5070ti-oc.json'), JSON.stringify(ocDoc, null, 2));
+
   // 3. Aggregate and verify dedup, synthetic-eco wattage clamping, featured flags, and Dark/Light SVGs
   execFileSync(process.execPath, [path.resolve('scripts/benchmarks/aggregate-curves.mjs'), subsDir, aggFile], { stdio: 'pipe' });
   const agg = JSON.parse(fs.readFileSync(aggFile, 'utf8'));
-  assert.equal(agg.totalSubmissions, 4);
-  assert.equal(agg.uniqueGpuBuckets, 3);
+  assert.equal(agg.totalSubmissions, 5);
+  assert.equal(agg.uniqueGpuBuckets, 4);
+  const rtx5070TiEntry = agg.entries.find((e) => e.gpu.slug === 'nvidia-geforce-rtx-5070-ti');
+  assert.equal(rtx5070TiEntry.displayName, 'RTX 5070 Ti (350W OC)');
+  assert.equal(rtx5070TiEntry.featured, true);
   const rtx3090Entry = agg.entries.find((e) => e.gpu.slug === 'nvidia-geforce-rtx-3090' && e.gpu.count === 1);
   assert.equal(rtx3090Entry.sampleCount, 2);
   assert.equal(rtx3090Entry.stability60s.thermalThrottleSamples, 0);

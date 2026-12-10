@@ -74,6 +74,7 @@ End-to-end sustained `Max`-tier throughput across physical GPUs (measured with t
 |---|---|---|---|---|
 | **RTX 5090 (Linux x64, 450 W Cap)** | **OpenCL** (`v10`, `4x128`) | **75.67 GH/s** | `450.0 W` (**`168.15 MH/W`**) | 60s mean `76.30 GH/s` (`CV 0.87%`, 0/60 throttle) |
 | **RTX 3090 x2 NVLink (Linux x64)** | **OpenCL** (`v10`, `4x128`) | **45.05 GH/s** | `516.1 W` (`87.30 MH/W`) | Dual `300 W` cap; 60s mean `48.18 GH/s` (thermal-limited dual-slot) |
+| **RTX 5070 Ti (Windows 11 x64, 350 W OC)** | **OpenCL** (`v10`, `4x128`) | **36.75 GH/s** | `247.8 W` (**`148.32 MH/W`**) | 60s mean `36.63 GH/s` (`CV 1.43%`, 0/60 throttle, 65 C; community PR #1) |
 | **RTX 3090 (Linux x64, 300 W Cap)** | **OpenCL** (`v10` IMAD, `4x128`) | **27.71 GH/s** | `299.4 W` (`92.53 MH/W`) | 60s mean `27.98 GH/s` (`CV 1.65%`, 0/60 throttle) |
 | **RTX 3080 (Windows 11 x64)** | **Vulkan** (`v10` IMAD, `4x128`) | **24.95 GH/s** | `348.7 W` (`71.56 MH/W`) | 60s mean `24.94 GH/s` (`CV 0.62%`); Balanced `72.03 MH/W` (`68.2 W`) |
 | **NVIDIA GB10 / DGX Spark 128GB (Linux ARM64)** | **OpenCL** (`v10`, `4x128`) | **15.86 GH/s** | `50.1 W` (**`316.37 MH/W`**) | 60s mean `15.85 GH/s` (`CV 1.39%`, 0/60 throttle, 64 C) |

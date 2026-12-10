@@ -170,14 +170,21 @@ console.log(
   `Aggregated ${totalSubmissions} submissions into ${canonicalEntries.length} canonical buckets (${featuredCount} featured) -> ${outPath} + README SVGs`
 );
 
+function formatPowerBucketLabel(bucket) {
+  if (!bucket || bucket === 'stock') return '';
+  const capMatch = /^cap-(\d+)w$/i.exec(bucket);
+  if (capMatch) return ` (${capMatch[1]}W Cap)`;
+  const ocMatch = /^oc-(\d+)w$/i.exec(bucket);
+  if (ocMatch) return ` (${ocMatch[1]}W OC)`;
+  return ` (${bucket})`;
+}
+
 function buildDisplayLabel(gpu) {
   let shortModel = gpu.model
     .replace(/^NVIDIA GeForce\s+/i, '')
     .replace(/^AMD Radeon\s+/i, 'RX ')
     .replace(/^RX RX\s+/i, 'RX ');
   const count = gpu.count > 1 ? ` x${gpu.count}` : '';
-  const cap = gpu.powerCapBucket && gpu.powerCapBucket !== 'stock'
-    ? ` (${gpu.powerCapBucket.replace('cap-', '').replace('w', 'W Cap')})`
-    : '';
+  const cap = formatPowerBucketLabel(gpu.powerCapBucket);
   return `${shortModel}${count}${cap}`;
 }
