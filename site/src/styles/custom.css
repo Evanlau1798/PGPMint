@@ -1171,12 +1171,6 @@ header .right-group {
   color: var(--pgm-text-secondary);
 }
 
-.pgm-credit-about {
-  margin-top: 6px !important;
-  font-size: 0.8rem !important;
-  color: var(--pgm-text-dim) !important;
-}
-
 .pgm-credit-link {
   flex-shrink: 0;
   font-size: 0.84rem;
