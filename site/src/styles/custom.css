@@ -1100,6 +1100,57 @@ header .right-group {
   justify-content: flex-end;
 }
 
+/* Compute Credit Bar (Benchmarks Page) */
+.pgm-credit-bar {
+  margin-top: 20px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--pgm-border);
+  background: var(--pgm-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.pgm-credit-info {
+  flex: 1 1 320px;
+}
+
+.pgm-credit-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--pgm-text);
+}
+
+.pgm-credit-title svg {
+  color: var(--pgm-accent-text);
+  flex-shrink: 0;
+}
+
+.pgm-credit-title h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pgm-credit-info p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--pgm-text-secondary);
+}
+
+.pgm-credit-link {
+  flex-shrink: 0;
+  font-size: 0.84rem;
+  padding: 8px 14px;
+}
+
 /* Footer */
 .pgm-footer {
   margin-top: 44px;

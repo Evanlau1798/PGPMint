@@ -1,0 +1,36 @@
+---
+import { COPY, ECOSYSTEM, type SiteLocale } from '../data/site-copy';
+
+interface Props {
+  locale: SiteLocale;
+}
+
+const { locale } = Astro.props;
+const credit = COPY[locale].benchmarksCredit;
+---
+
+<aside class="pgm-credit-bar" aria-label={credit.ariaLabel}>
+  <div class="pgm-credit-info">
+    <div class="pgm-credit-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="4" y="4" width="16" height="16" rx="2" />
+        <rect x="9" y="9" width="6" height="6" />
+        <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 15h3M1 9h3M1 15h3" />
+      </svg>
+      <h2>{credit.title}</h2>
+    </div>
+    <p>{credit.desc}</p>
+  </div>
+  <a
+    class="pgm-btn pgm-credit-link"
+    href={ECOSYSTEM.gputwUrl}
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    <span>{credit.linkLabel}</span>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M7 17L17 7" />
+      <path d="M7 7h10v10" />
+    </svg>
+  </a>
+</aside>

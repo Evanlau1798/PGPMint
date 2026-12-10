@@ -1,6 +1,7 @@
 ---
 import SiteChrome from '../../components/SiteChrome.astro';
 import EfficiencyCurveExplorer from '../../components/EfficiencyCurveExplorer.astro';
+import ComputeCredit from '../../components/ComputeCredit.astro';
 import { COPY, withBase } from '../../data/site-copy';
 
 const c = COPY['zh-TW'];
@@ -19,6 +20,7 @@ const c = COPY['zh-TW'];
         <a class="pgm-btn" href={withBase('/zh-tw/docs/benchmarks-guide/')}>{c.curveSection.protocolLabel}</a>
       </div>
       <EfficiencyCurveExplorer locale="zh-TW" showTable={true} />
+      <ComputeCredit locale="zh-TW" />
     </div>
   </section>
 </SiteChrome>

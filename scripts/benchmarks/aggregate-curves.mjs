@@ -182,6 +182,8 @@ function formatPowerBucketLabel(bucket) {
 function buildDisplayLabel(gpu) {
   let shortModel = gpu.model
     .replace(/^NVIDIA GeForce\s+/i, '')
+    .replace(/^NVIDIA\s+(RTX PRO\s+\S+)\s+Blackwell Workstation Edition$/i, '$1 WS')
+    .replace(/^NVIDIA\s+(RTX PRO\s+\S+)\s+Workstation Edition$/i, '$1 WS')
     .replace(/^AMD Radeon\s+/i, 'RX ')
     .replace(/^RX RX\s+/i, 'RX ');
   const count = gpu.count > 1 ? ` x${gpu.count}` : '';

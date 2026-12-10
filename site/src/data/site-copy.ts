@@ -26,6 +26,7 @@ export const ECOSYSTEM = {
   latestReleaseApi: 'https://api.github.com/repos/Evanlau1798/PGPMint/releases/latest',
   xUrl: 'https://x.com/EvanLau1798',
   benchmarkBranchUrl: 'https://github.com/Evanlau1798/PGPMint/tree/benchmark-data',
+  gputwUrl: 'https://gputw.ai/',
 } as const;
 
 export function withBase(path: string): string {
@@ -254,6 +255,12 @@ export const COPY = {
     footer: {
       tagline: 'MIT Licensed · Built by Evan Lau (@Evanlau1798)',
     },
+    benchmarksCredit: {
+      ariaLabel: 'Compute credit',
+      title: 'Thank you to GPUtw.ai for GPU compute',
+      desc: 'Standardized efficiency curves for RTX PRO 6000, RTX 5090, RTX 3090, and DGX Spark were benchmarked on dedicated cloud GPUs provided by GPUtw.ai.',
+      linkLabel: 'Visit GPUtw.ai',
+    },
   },
   'zh-TW': {
     title: 'PGPMint - 硬體 GPU 加速 OpenPGP 客製化 Key ID 產生器',
@@ -429,6 +436,12 @@ export const COPY = {
     footer: {
       tagline: 'MIT 授權 · Evan Lau (@Evanlau1798)',
     },
+    benchmarksCredit: {
+      ariaLabel: '算力致謝',
+      title: '感謝 GPUtw.ai 提供顯示卡算力',
+      desc: '本頁 RTX PRO 6000、RTX 5090、RTX 3090 與 DGX Spark 等標準化能效曲線皆於 GPUtw.ai 台灣專屬 GPU 雲端主機實測完成。',
+      linkLabel: '造訪 GPUtw.ai',
+    },
   },
   ja: {
     title: 'PGPMint - GPU 高速化 OpenPGP カスタム Key ID ジェネレーター',
@@ -603,6 +616,12 @@ export const COPY = {
     },
     footer: {
       tagline: 'MIT ライセンス · Evan Lau (@Evanlau1798)',
+    },
+    benchmarksCredit: {
+      ariaLabel: '計算リソースの謝辞',
+      title: 'GPU 計算リソース提供への謝辞：GPUtw.ai',
+      desc: 'RTX PRO 6000・RTX 5090・RTX 3090・DGX Spark などの標準化電力効率カーブは、GPUtw.ai の専用クラウド GPU 環境にて実測しました。',
+      linkLabel: 'GPUtw.ai を開く',
     },
   },
 } as const;

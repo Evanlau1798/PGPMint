@@ -1,6 +1,7 @@
 ---
 import SiteChrome from '../../components/SiteChrome.astro';
 import EfficiencyCurveExplorer from '../../components/EfficiencyCurveExplorer.astro';
+import ComputeCredit from '../../components/ComputeCredit.astro';
 import { COPY, withBase } from '../../data/site-copy';
 
 const c = COPY.ja;
@@ -19,6 +20,7 @@ const c = COPY.ja;
         <a class="pgm-btn" href={withBase('/ja/docs/benchmarks-guide/')}>{c.curveSection.protocolLabel}</a>
       </div>
       <EfficiencyCurveExplorer locale="ja" showTable={true} />
+      <ComputeCredit locale="ja" />
     </div>
   </section>
 </SiteChrome>
