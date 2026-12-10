@@ -716,19 +716,81 @@ public sealed partial class SettingsWindow : Window
             doc.Stability60s.CvPercent,
             result.SavedJsonPath ?? doc.BuildDefaultFileName());
 
-        var dlg = new ContentDialog
+        int selectedTrack = 0; // 0 = keep local, 1 = GitHub PR, 2 = anonymous worker
+        ContentDialog? dlg = null;
+
+        var bodyPanel = new StackPanel { Spacing = 14 };
+        bodyPanel.Children.Add(new TextBlock
+        {
+            Text = summary,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        });
+
+        var actionsPanel = new StackPanel { Spacing = 8 };
+
+        var ghBtn = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 8, 12, 8),
+            Content = new TextBlock
+            {
+                Text = ViewModel.Loc.MeasureCurveUploadGitHub,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            }
+        };
+        if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out object? accentStyleObj)
+            && accentStyleObj is Style accentStyle)
+        {
+            ghBtn.Style = accentStyle;
+        }
+
+        var anonBtn = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 8, 12, 8),
+            Content = new TextBlock
+            {
+                Text = ViewModel.Loc.MeasureCurveUploadAnonymous,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            }
+        };
+
+        ghBtn.Click += (_, _) =>
+        {
+            selectedTrack = 1;
+            ghBtn.IsEnabled = false;
+            anonBtn.IsEnabled = false;
+            dlg?.Hide();
+        };
+        anonBtn.Click += (_, _) =>
+        {
+            selectedTrack = 2;
+            ghBtn.IsEnabled = false;
+            anonBtn.IsEnabled = false;
+            dlg?.Hide();
+        };
+
+        actionsPanel.Children.Add(ghBtn);
+        actionsPanel.Children.Add(anonBtn);
+        bodyPanel.Children.Add(actionsPanel);
+
+        dlg = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
             Title = ViewModel.Loc.MeasureCurveCompleteTitle,
-            Content = new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = ViewModel.Loc.MeasureCurveUploadGitHub,
-            SecondaryButtonText = ViewModel.Loc.MeasureCurveUploadAnonymous,
+            Content = bodyPanel,
             CloseButtonText = ViewModel.Loc.MeasureCurveKeepLocal,
-            DefaultButton = ContentDialogButton.Primary
+            DefaultButton = ContentDialogButton.None
         };
+        dlg.Opened += (_, _) => ghBtn.Focus(FocusState.Programmatic);
 
-        ContentDialogResult choice = await dlg.ShowAsync();
-        if (choice == ContentDialogResult.None)
+        await dlg.ShowAsync();
+        if (selectedTrack == 0)
         {
             return;
         }
@@ -738,7 +800,7 @@ public sealed partial class SettingsWindow : Window
             using var client = new CurveSubmissionClient();
             CurveSubmissionResult uploadRes;
 
-            if (choice == ContentDialogResult.Primary)
+            if (selectedTrack == 1)
             {
                 DeviceFlowPrompt prompt = await client.StartGitHubDeviceFlowAsync();
                 MainViewModel.OpenExternalGitHubUrl(prompt.VerificationUri);

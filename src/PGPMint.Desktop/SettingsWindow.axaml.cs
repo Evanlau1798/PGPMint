@@ -801,17 +801,53 @@ public sealed partial class SettingsWindow : Window
         };
         var panel = new StackPanel { Spacing = 14, Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap });
-        var btnRow = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8, LineSpacing = 8 };
-        var keepBtn = new Button { Content = _strings["MeasureCurveKeepLocal"] };
-        keepBtn.Click += (_, _) => { choice = 0; dlg.Close(); };
-        var anonBtn = new Button { Content = _strings["MeasureCurveUploadAnonymous"] };
-        anonBtn.Click += (_, _) => { choice = 2; dlg.Close(); };
-        var ghBtn = new Button { Content = _strings["MeasureCurveUploadGitHub"] };
+        var btnStack = new StackPanel { Spacing = 8 };
+        var ghBtn = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 8),
+            Classes = { "accent" },
+            IsDefault = true,
+            Content = new TextBlock
+            {
+                Text = _strings["MeasureCurveUploadGitHub"],
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            }
+        };
         ghBtn.Click += (_, _) => { choice = 1; dlg.Close(); };
-        btnRow.Children.Add(keepBtn);
-        btnRow.Children.Add(anonBtn);
-        btnRow.Children.Add(ghBtn);
-        panel.Children.Add(btnRow);
+        var anonBtn = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 8),
+            Content = new TextBlock
+            {
+                Text = _strings["MeasureCurveUploadAnonymous"],
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            }
+        };
+        anonBtn.Click += (_, _) => { choice = 2; dlg.Close(); };
+        var keepBtn = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 8),
+            IsCancel = true,
+            Content = new TextBlock
+            {
+                Text = _strings["MeasureCurveKeepLocal"],
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            }
+        };
+        keepBtn.Click += (_, _) => { choice = 0; dlg.Close(); };
+        btnStack.Children.Add(ghBtn);
+        btnStack.Children.Add(anonBtn);
+        btnStack.Children.Add(keepBtn);
+        panel.Children.Add(btnStack);
         dlg.Content = panel;
 
         await dlg.ShowDialog(this);
